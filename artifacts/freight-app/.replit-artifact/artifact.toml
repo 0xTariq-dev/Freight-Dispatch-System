@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Freight Manager"
+version = "1.0.0"
+id = "artifacts/freight-app"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 26230
+
+[services.development]
+run = "pnpm --filter @workspace/freight-app run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/freight-app", "run", "build" ]
+publicDir = "artifacts/freight-app/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "26230"
+BASE_PATH = "/"

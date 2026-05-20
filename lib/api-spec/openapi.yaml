@@ -3,20 +3,29 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Freight and delivery company management API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: clients
+    description: Client management
+  - name: items
+    description: Item/product catalog management
+  - name: deliveries
+    description: Delivery order management
+  - name: receipts
+    description: Receipt management
+  - name: dashboard
+    description: Dashboard analytics
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +33,471 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Clients ──────────────────────────────────────────────────────────────────
+  /clients:
+    get:
+      operationId: listClients
+      tags: [clients]
+      summary: List all clients
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: List of clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Client"
+    post:
+      operationId: createClient
+      tags: [clients]
+      summary: Create a client
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+
+  /clients/{id}:
+    get:
+      operationId: getClient
+      tags: [clients]
+      summary: Get a client by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateClient
+      tags: [clients]
+      summary: Update a client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+    delete:
+      operationId: deleteClient
+      tags: [clients]
+      summary: Delete a client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Items ─────────────────────────────────────────────────────────────────────
+  /items:
+    get:
+      operationId: listItems
+      tags: [items]
+      summary: List all items
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: category
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: List of items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Item"
+    post:
+      operationId: createItem
+      tags: [items]
+      summary: Create an item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+
+  /items/{id}:
+    get:
+      operationId: getItem
+      tags: [items]
+      summary: Get an item by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateItem
+      tags: [items]
+      summary: Update an item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+    delete:
+      operationId: deleteItem
+      tags: [items]
+      summary: Delete an item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Deliveries ────────────────────────────────────────────────────────────────
+  /deliveries:
+    get:
+      operationId: listDeliveries
+      tags: [deliveries]
+      summary: List all deliveries
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, in_transit, delivered, cancelled]
+        - name: clientId
+          in: query
+          schema: { type: integer }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: List of deliveries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Delivery"
+    post:
+      operationId: createDelivery
+      tags: [deliveries]
+      summary: Create a delivery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+
+  /deliveries/{id}:
+    get:
+      operationId: getDelivery
+      tags: [deliveries]
+      summary: Get a delivery by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Delivery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateDelivery
+      tags: [deliveries]
+      summary: Update a delivery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+    delete:
+      operationId: deleteDelivery
+      tags: [deliveries]
+      summary: Delete a delivery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "204":
+          description: Deleted
+
+  /deliveries/{id}/status:
+    patch:
+      operationId: updateDeliveryStatus
+      tags: [deliveries]
+      summary: Update delivery status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryStatusUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+
+  # ── Receipts ──────────────────────────────────────────────────────────────────
+  /receipts:
+    get:
+      operationId: listReceipts
+      tags: [receipts]
+      summary: List all receipts
+      parameters:
+        - name: clientId
+          in: query
+          schema: { type: integer }
+        - name: deliveryId
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: List of receipts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Receipt"
+    post:
+      operationId: createReceipt
+      tags: [receipts]
+      summary: Create a receipt for a delivery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+
+  /receipts/{id}:
+    get:
+      operationId: getReceipt
+      tags: [receipts]
+      summary: Get a receipt by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Receipt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "404":
+          description: Not found
+
+  # ── Dashboard ─────────────────────────────────────────────────────────────────
+  /dashboard/stats:
+    get:
+      operationId: getDashboardStats
+      tags: [dashboard]
+      summary: Dashboard summary statistics
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /dashboard/recent-deliveries:
+    get:
+      operationId: getRecentDeliveries
+      tags: [dashboard]
+      summary: Recent deliveries (last 10)
+      responses:
+        "200":
+          description: Recent deliveries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Delivery"
+
+  /dashboard/revenue-by-month:
+    get:
+      operationId: getRevenueByMonth
+      tags: [dashboard]
+      summary: Monthly revenue for the last 12 months
+      responses:
+        "200":
+          description: Revenue by month
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MonthlyRevenue"
+
+  /dashboard/delivery-status-breakdown:
+    get:
+      operationId: getDeliveryStatusBreakdown
+      tags: [dashboard]
+      summary: Count of deliveries per status
+      responses:
+        "200":
+          description: Status breakdown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryStatusBreakdown"
+
+  # ── Excel Export ──────────────────────────────────────────────────────────────
+  /reports/deliveries-excel:
+    get:
+      operationId: exportDeliveriesExcel
+      tags: [dashboard]
+      summary: Export deliveries report as Excel file
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: status
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Excel file
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+
+  /reports/clients-excel:
+    get:
+      operationId: exportClientsExcel
+      tags: [dashboard]
+      summary: Export clients report as Excel file
+      responses:
+        "200":
+          description: Excel file
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +505,219 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    # ── Client ──────────────────────────────────────────────────────────────────
+    Client:
+      type: object
+      required: [id, name, email, phone, address, createdAt]
+      properties:
+        id:          { type: integer }
+        name:        { type: string }
+        email:       { type: string }
+        phone:       { type: string }
+        address:     { type: string }
+        company:     { type: ["string", "null"] }
+        notes:       { type: ["string", "null"] }
+        createdAt:   { type: string, format: date-time }
+
+    ClientInput:
+      type: object
+      required: [name, email, phone, address]
+      properties:
+        name:    { type: string, minLength: 1 }
+        email:   { type: string }
+        phone:   { type: string }
+        address: { type: string }
+        company: { type: string }
+        notes:   { type: string }
+
+    ClientUpdate:
+      type: object
+      properties:
+        name:    { type: string, minLength: 1 }
+        email:   { type: string }
+        phone:   { type: string }
+        address: { type: string }
+        company: { type: string }
+        notes:   { type: string }
+
+    # ── Item ────────────────────────────────────────────────────────────────────
+    Item:
+      type: object
+      required: [id, name, description, category, unitPrice, unit, createdAt]
+      properties:
+        id:          { type: integer }
+        name:        { type: string }
+        description: { type: ["string", "null"] }
+        category:    { type: string }
+        unitPrice:   { type: number }
+        unit:        { type: string }
+        weight:      { type: ["number", "null"] }
+        dimensions:  { type: ["string", "null"] }
+        createdAt:   { type: string, format: date-time }
+
+    ItemInput:
+      type: object
+      required: [name, category, unitPrice, unit]
+      properties:
+        name:        { type: string, minLength: 1 }
+        description: { type: string }
+        category:    { type: string }
+        unitPrice:   { type: number, minimum: 0 }
+        unit:        { type: string }
+        weight:      { type: number }
+        dimensions:  { type: string }
+
+    ItemUpdate:
+      type: object
+      properties:
+        name:        { type: string, minLength: 1 }
+        description: { type: string }
+        category:    { type: string }
+        unitPrice:   { type: number, minimum: 0 }
+        unit:        { type: string }
+        weight:      { type: number }
+        dimensions:  { type: string }
+
+    # ── Delivery ────────────────────────────────────────────────────────────────
+    DeliveryLineItem:
+      type: object
+      required: [itemId, itemName, quantity, unitPrice, total]
+      properties:
+        itemId:    { type: integer }
+        itemName:  { type: string }
+        quantity:  { type: number }
+        unitPrice: { type: number }
+        total:     { type: number }
+
+    DeliveryLineItemInput:
+      type: object
+      required: [itemId, quantity, unitPrice]
+      properties:
+        itemId:    { type: integer }
+        quantity:  { type: number, minimum: 0 }
+        unitPrice: { type: number, minimum: 0 }
+
+    Delivery:
+      type: object
+      required: [id, trackingNumber, clientId, clientName, originAddress, destinationAddress, status, totalAmount, lineItems, scheduledDate, createdAt]
+      properties:
+        id:                 { type: integer }
+        trackingNumber:     { type: string }
+        clientId:           { type: integer }
+        clientName:         { type: string }
+        originAddress:      { type: string }
+        destinationAddress: { type: string }
+        status:
+          type: string
+          enum: [pending, in_transit, delivered, cancelled]
+        totalAmount:        { type: number }
+        notes:              { type: ["string", "null"] }
+        scheduledDate:      { type: string, format: date }
+        deliveredAt:        { type: ["string", "null"], format: date-time }
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryLineItem"
+        createdAt:          { type: string, format: date-time }
+
+    DeliveryInput:
+      type: object
+      required: [clientId, originAddress, destinationAddress, scheduledDate, lineItems]
+      properties:
+        clientId:           { type: integer }
+        originAddress:      { type: string }
+        destinationAddress: { type: string }
+        scheduledDate:      { type: string, format: date }
+        notes:              { type: string }
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryLineItemInput"
+
+    DeliveryUpdate:
+      type: object
+      properties:
+        clientId:           { type: integer }
+        originAddress:      { type: string }
+        destinationAddress: { type: string }
+        scheduledDate:      { type: string, format: date }
+        notes:              { type: string }
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryLineItemInput"
+
+    DeliveryStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending, in_transit, delivered, cancelled]
+
+    # ── Receipt ─────────────────────────────────────────────────────────────────
+    Receipt:
+      type: object
+      required: [id, receiptNumber, deliveryId, clientId, clientName, lineItems, subtotal, tax, totalAmount, issuedAt]
+      properties:
+        id:            { type: integer }
+        receiptNumber: { type: string }
+        deliveryId:    { type: integer }
+        trackingNumber: { type: string }
+        clientId:      { type: integer }
+        clientName:    { type: string }
+        clientEmail:   { type: string }
+        clientPhone:   { type: string }
+        clientAddress: { type: string }
+        lineItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryLineItem"
+        subtotal:      { type: number }
+        tax:           { type: number }
+        totalAmount:   { type: number }
+        notes:         { type: ["string", "null"] }
+        issuedAt:      { type: string, format: date-time }
+
+    ReceiptInput:
+      type: object
+      required: [deliveryId]
+      properties:
+        deliveryId: { type: integer }
+        notes:      { type: string }
+        taxRate:    { type: number }
+
+    # ── Dashboard ───────────────────────────────────────────────────────────────
+    DashboardStats:
+      type: object
+      required: [totalClients, totalDeliveries, activeDeliveries, completedDeliveries, totalRevenue, monthlyRevenue, pendingDeliveries]
+      properties:
+        totalClients:        { type: integer }
+        totalDeliveries:     { type: integer }
+        activeDeliveries:    { type: integer }
+        completedDeliveries: { type: integer }
+        pendingDeliveries:   { type: integer }
+        cancelledDeliveries: { type: integer }
+        totalRevenue:        { type: number }
+        monthlyRevenue:      { type: number }
+
+    MonthlyRevenue:
+      type: object
+      required: [month, year, revenue, deliveryCount]
+      properties:
+        month:         { type: integer }
+        year:          { type: integer }
+        label:         { type: string }
+        revenue:       { type: number }
+        deliveryCount: { type: integer }
+
+    DeliveryStatusBreakdown:
+      type: object
+      required: [pending, in_transit, delivered, cancelled]
+      properties:
+        pending:    { type: integer }
+        in_transit: { type: integer }
+        delivered:  { type: integer }
+        cancelled:  { type: integer }
