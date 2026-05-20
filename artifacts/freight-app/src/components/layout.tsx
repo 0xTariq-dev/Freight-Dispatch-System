@@ -12,21 +12,21 @@ export function Layout({ children }: LayoutProps) {
   const { data: health } = useHealthCheck();
 
   const navigation = [
-    { name: "Dashboard", href: "/", icon: BarChart3 },
-    { name: "Deliveries", href: "/deliveries", icon: Truck },
-    { name: "Clients", href: "/clients", icon: Users },
-    { name: "Items", href: "/items", icon: Package },
-    { name: "Receipts", href: "/receipts", icon: FileText },
-    { name: "Reports", href: "/reports", icon: BarChart3 },
+    { name: "لوحة التحكم", href: "/", icon: BarChart3 },
+    { name: "الشحنات", href: "/deliveries", icon: Truck },
+    { name: "العملاء", href: "/clients", icon: Users },
+    { name: "الأصناف", href: "/items", icon: Package },
+    { name: "الإيصالات", href: "/receipts", icon: FileText },
+    { name: "التقارير", href: "/reports", icon: BarChart3 },
   ];
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
-      <div className="hidden md:flex w-64 flex-col bg-sidebar border-r border-sidebar-border">
+      {/* Sidebar — sits on the right in RTL */}
+      <div className="hidden md:flex w-64 flex-col bg-sidebar border-l border-sidebar-border">
         <div className="flex h-16 items-center px-6 border-b border-sidebar-border">
-          <Truck className="h-6 w-6 text-sidebar-primary mr-2" />
-          <span className="text-lg font-bold text-sidebar-foreground">Freight Manager</span>
+          <Truck className="h-6 w-6 text-sidebar-primary ml-2" />
+          <span className="text-lg font-bold text-sidebar-foreground">مدير الشحن</span>
         </div>
         <nav className="flex-1 overflow-y-auto py-4 flex flex-col justify-between">
           <ul className="space-y-1 px-3">
@@ -42,18 +42,18 @@ export function Layout({ children }: LayoutProps) {
                         : "text-sidebar-foreground hover:bg-sidebar-accent/50"
                     }`}
                   >
-                    <item.icon className="mr-3 h-5 w-5 flex-shrink-0" />
+                    <item.icon className="ml-3 h-5 w-5 flex-shrink-0" />
                     {item.name}
                   </Link>
                 </li>
               );
             })}
           </ul>
-          
+
           <div className="px-6 py-4 mt-auto">
             <div className="flex items-center gap-2 text-xs text-sidebar-foreground/60">
               <Activity className="h-3 w-3" />
-              <span>System: {health?.status === "ok" ? "Online" : "Connecting..."}</span>
+              <span>النظام: {health?.status === "ok" ? "متصل" : "جارٍ الاتصال..."}</span>
             </div>
           </div>
         </nav>
@@ -62,10 +62,10 @@ export function Layout({ children }: LayoutProps) {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header className="md:hidden flex h-16 items-center border-b px-4 bg-background">
-          <Button variant="ghost" size="icon" className="-ml-2 mr-2">
+          <Button variant="ghost" size="icon" className="-mr-2 ml-2">
             <Menu className="h-6 w-6" />
           </Button>
-          <span className="text-lg font-bold">Freight Manager</span>
+          <span className="text-lg font-bold">مدير الشحن</span>
         </header>
         <main className="flex-1 overflow-y-auto">
           <div className="container mx-auto p-4 md:p-8 max-w-7xl">

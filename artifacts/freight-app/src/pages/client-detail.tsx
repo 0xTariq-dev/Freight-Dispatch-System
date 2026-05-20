@@ -1,14 +1,13 @@
-import { useState } from "react";
 import { Link, useRoute } from "wouter";
 import { Layout } from "@/components/layout";
-import { 
+import {
   useGetClient, getGetClientQueryKey,
   useListDeliveries, getListDeliveriesQueryKey
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChevronLeft, Mail, Phone, MapPin, Building, Calendar } from "lucide-react";
+import { ChevronRight, Mail, Phone, MapPin, Building, Calendar } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 
@@ -25,11 +24,11 @@ export default function ClientDetail() {
   });
 
   const getStatusBadge = (status: string) => {
-    switch(status) {
-      case 'delivered': return <Badge className="bg-green-500">Delivered</Badge>;
-      case 'in_transit': return <Badge className="bg-blue-500">In Transit</Badge>;
-      case 'cancelled': return <Badge variant="destructive">Cancelled</Badge>;
-      default: return <Badge variant="secondary">Pending</Badge>;
+    switch (status) {
+      case 'delivered': return <Badge className="bg-green-500">مُسلَّم</Badge>;
+      case 'in_transit': return <Badge className="bg-blue-500">في الطريق</Badge>;
+      case 'cancelled': return <Badge variant="destructive">ملغي</Badge>;
+      default: return <Badge variant="secondary">معلق</Badge>;
     }
   };
 
@@ -38,10 +37,10 @@ export default function ClientDetail() {
       <div className="space-y-6">
         <div className="flex items-center gap-4">
           <Button variant="outline" size="icon" asChild>
-            <Link href="/clients"><ChevronLeft className="h-4 w-4" /></Link>
+            <Link href="/clients"><ChevronRight className="h-4 w-4" /></Link>
           </Button>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">Client Profile</h1>
+            <h1 className="text-3xl font-bold tracking-tight">ملف العميل</h1>
           </div>
         </div>
 
@@ -77,11 +76,11 @@ export default function ClientDetail() {
                   )}
                   <div className="flex items-center gap-3 text-muted-foreground">
                     <Calendar className="h-4 w-4" />
-                    <span>Client since {format(new Date(client.createdAt), 'MMM d, yyyy')}</span>
+                    <span>عميل منذ {format(new Date(client.createdAt), 'dd/MM/yyyy')}</span>
                   </div>
                   {client.notes && (
                     <div className="mt-4 pt-4 border-t border-border">
-                      <h4 className="font-medium text-sm mb-1 text-foreground">Notes</h4>
+                      <h4 className="font-medium text-sm mb-1 text-foreground">ملاحظات</h4>
                       <p className="text-sm text-muted-foreground">{client.notes}</p>
                     </div>
                   )}
@@ -90,11 +89,11 @@ export default function ClientDetail() {
             </CardContent>
           </Card>
         ) : (
-          <p>Client not found.</p>
+          <p>العميل غير موجود.</p>
         )}
 
-        <h2 className="text-2xl font-bold tracking-tight mt-8">Delivery History</h2>
-        
+        <h2 className="text-2xl font-bold tracking-tight mt-8">سجل الشحنات</h2>
+
         <Card>
           <CardContent className="p-0">
             {deliveriesLoading ? (
@@ -103,35 +102,35 @@ export default function ClientDetail() {
               </div>
             ) : deliveries?.length === 0 ? (
               <div className="text-center py-10">
-                <p className="text-muted-foreground">No deliveries found for this client.</p>
+                <p className="text-muted-foreground">لم يتم العثور على شحنات لهذا العميل.</p>
                 <Button variant="outline" className="mt-4" asChild>
-                  <Link href="/deliveries">Create Delivery</Link>
+                  <Link href="/deliveries">إنشاء شحنة</Link>
                 </Button>
               </div>
             ) : (
               <div className="relative w-full overflow-auto">
                 <table className="w-full caption-bottom text-sm">
                   <thead className="[&_tr]:border-b">
-                    <tr className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted">
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Tracking Number</th>
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Date</th>
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Destination</th>
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Status</th>
-                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">Amount</th>
+                    <tr className="border-b transition-colors hover:bg-muted/50">
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">رقم التتبع</th>
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">التاريخ</th>
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">الوجهة</th>
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">الحالة</th>
+                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">المبلغ</th>
                     </tr>
                   </thead>
                   <tbody className="[&_tr:last-child]:border-0">
                     {deliveries?.map((delivery) => (
-                      <tr key={delivery.id} className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted">
+                      <tr key={delivery.id} className="border-b transition-colors hover:bg-muted/50">
                         <td className="p-4 align-middle font-medium">
                           <Link href={`/deliveries/${delivery.id}`} className="hover:underline text-primary">
                             {delivery.trackingNumber}
                           </Link>
                         </td>
-                        <td className="p-4 align-middle">{format(new Date(delivery.scheduledDate), 'MMM d, yyyy')}</td>
+                        <td className="p-4 align-middle">{format(new Date(delivery.scheduledDate), 'dd/MM/yyyy')}</td>
                         <td className="p-4 align-middle max-w-[200px] truncate">{delivery.destinationAddress}</td>
                         <td className="p-4 align-middle">{getStatusBadge(delivery.status)}</td>
-                        <td className="p-4 align-middle text-right">${delivery.totalAmount.toFixed(2)}</td>
+                        <td className="p-4 align-middle text-left">${delivery.totalAmount.toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>

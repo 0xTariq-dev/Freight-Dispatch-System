@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { Layout } from "@/components/layout";
-import { 
+import {
   useListReceipts, getListReceiptsQueryKey
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -18,8 +18,8 @@ export default function Receipts() {
     <Layout>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Receipts</h1>
-          <p className="text-muted-foreground mt-1">View and print financial records.</p>
+          <h1 className="text-3xl font-bold tracking-tight">الإيصالات</h1>
+          <p className="text-muted-foreground mt-1">عرض وطباعة السجلات المالية.</p>
         </div>
 
         <Card>
@@ -31,29 +31,31 @@ export default function Receipts() {
               </div>
             ) : receipts?.length === 0 ? (
               <div className="text-center py-10">
-                <p className="text-muted-foreground">No receipts found.</p>
+                <p className="text-muted-foreground">لم يتم العثور على إيصالات.</p>
               </div>
             ) : (
               <div className="relative w-full overflow-auto">
                 <table className="w-full caption-bottom text-sm">
                   <thead className="[&_tr]:border-b">
-                    <tr className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted">
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Receipt Number</th>
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Client</th>
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Tracking Number</th>
-                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">Date Issued</th>
-                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">Total</th>
-                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">Action</th>
+                    <tr className="border-b transition-colors hover:bg-muted/50">
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">رقم الإيصال</th>
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">العميل</th>
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">رقم التتبع</th>
+                      <th className="h-12 px-4 text-right align-middle font-medium text-muted-foreground">تاريخ الإصدار</th>
+                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">الإجمالي</th>
+                      <th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">عرض</th>
                     </tr>
                   </thead>
                   <tbody className="[&_tr:last-child]:border-0">
                     {receipts?.map((receipt) => (
-                      <tr key={receipt.id} className="border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted">
-                        <td className="p-4 align-middle font-medium flex items-center gap-2">
-                          <FileText className="h-4 w-4 text-muted-foreground" />
-                          <Link href={`/receipts/${receipt.id}`} className="hover:underline text-primary">
-                            {receipt.receiptNumber}
-                          </Link>
+                      <tr key={receipt.id} className="border-b transition-colors hover:bg-muted/50">
+                        <td className="p-4 align-middle font-medium">
+                          <div className="flex items-center gap-2">
+                            <FileText className="h-4 w-4 text-muted-foreground" />
+                            <Link href={`/receipts/${receipt.id}`} className="hover:underline text-primary">
+                              {receipt.receiptNumber}
+                            </Link>
+                          </div>
                         </td>
                         <td className="p-4 align-middle">{receipt.clientName}</td>
                         <td className="p-4 align-middle">
@@ -64,14 +66,14 @@ export default function Receipts() {
                         <td className="p-4 align-middle text-muted-foreground">
                           <div className="flex items-center gap-2">
                             <Calendar className="h-3 w-3" />
-                            {format(new Date(receipt.issuedAt), "MMM d, yyyy")}
+                            {format(new Date(receipt.issuedAt), "dd/MM/yyyy")}
                           </div>
                         </td>
-                        <td className="p-4 align-middle text-right font-medium">${receipt.totalAmount.toFixed(2)}</td>
-                        <td className="p-4 align-middle text-right">
-                           <Button variant="ghost" size="icon" asChild>
-                             <Link href={`/receipts/${receipt.id}`}><Eye className="h-4 w-4" /></Link>
-                           </Button>
+                        <td className="p-4 align-middle text-left font-medium">${receipt.totalAmount.toFixed(2)}</td>
+                        <td className="p-4 align-middle text-left">
+                          <Button variant="ghost" size="icon" asChild>
+                            <Link href={`/receipts/${receipt.id}`}><Eye className="h-4 w-4" /></Link>
+                          </Button>
                         </td>
                       </tr>
                     ))}

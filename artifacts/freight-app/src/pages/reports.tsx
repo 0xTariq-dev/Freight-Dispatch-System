@@ -12,7 +12,7 @@ export default function Reports() {
   const [toDate, setToDate] = useState("");
   const [isExportingDeliveries, setIsExportingDeliveries] = useState(false);
   const [isExportingClients, setIsExportingClients] = useState(false);
-  
+
   const { toast } = useToast();
 
   const handleExportDeliveries = async () => {
@@ -21,10 +21,10 @@ export default function Reports() {
       const params = new URLSearchParams();
       if (fromDate) params.append("from", new Date(fromDate).toISOString());
       if (toDate) params.append("to", new Date(toDate).toISOString());
-      
+
       const response = await fetch(`/api/reports/deliveries-excel?${params.toString()}`);
       if (!response.ok) throw new Error("Failed to export");
-      
+
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -34,10 +34,10 @@ export default function Reports() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      
-      toast({ title: "Export successful" });
-    } catch (error) {
-      toast({ title: "Export failed", variant: "destructive" });
+
+      toast({ title: "تم التصدير بنجاح" });
+    } catch {
+      toast({ title: "فشل التصدير", variant: "destructive" });
     } finally {
       setIsExportingDeliveries(false);
     }
@@ -48,7 +48,7 @@ export default function Reports() {
       setIsExportingClients(true);
       const response = await fetch('/api/reports/clients-excel');
       if (!response.ok) throw new Error("Failed to export");
-      
+
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -58,10 +58,10 @@ export default function Reports() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      
-      toast({ title: "Export successful" });
-    } catch (error) {
-      toast({ title: "Export failed", variant: "destructive" });
+
+      toast({ title: "تم التصدير بنجاح" });
+    } catch {
+      toast({ title: "فشل التصدير", variant: "destructive" });
     } finally {
       setIsExportingClients(false);
     }
@@ -71,55 +71,55 @@ export default function Reports() {
     <Layout>
       <div className="space-y-6 max-w-4xl mx-auto">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Reports & Export</h1>
-          <p className="text-muted-foreground mt-1">Download your data for external analysis.</p>
+          <h1 className="text-3xl font-bold tracking-tight">التقارير والتصدير</h1>
+          <p className="text-muted-foreground mt-1">تنزيل بياناتك للتحليل الخارجي.</p>
         </div>
 
         <div className="grid gap-6 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-green-600" /> Deliveries Export</CardTitle>
-              <CardDescription>Export your delivery history to Excel.</CardDescription>
+              <CardTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-green-600" /> تصدير الشحنات</CardTitle>
+              <CardDescription>تصدير سجل شحناتك إلى ملف Excel.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>From Date</Label>
+                  <Label>من تاريخ</Label>
                   <Input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} />
                 </div>
                 <div className="space-y-2">
-                  <Label>To Date</Label>
+                  <Label>إلى تاريخ</Label>
                   <Input type="date" value={toDate} onChange={e => setToDate(e.target.value)} />
                 </div>
               </div>
-              <Button 
-                className="w-full" 
-                onClick={handleExportDeliveries} 
+              <Button
+                className="w-full"
+                onClick={handleExportDeliveries}
                 disabled={isExportingDeliveries}
               >
-                <Download className="mr-2 h-4 w-4" /> 
-                {isExportingDeliveries ? "Exporting..." : "Download Excel"}
+                <Download className="ml-2 h-4 w-4" />
+                {isExportingDeliveries ? "جارٍ التصدير..." : "تنزيل Excel"}
               </Button>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-green-600" /> Clients Export</CardTitle>
-              <CardDescription>Download a complete list of your clients.</CardDescription>
+              <CardTitle className="flex items-center gap-2"><FileSpreadsheet className="h-5 w-5 text-green-600" /> تصدير العملاء</CardTitle>
+              <CardDescription>تنزيل قائمة كاملة بعملائك.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Exports all client data including contact information, address, and total deliveries count.
+                يصدر جميع بيانات العملاء بما فيها معلومات الاتصال والعنوان.
               </p>
-              <Button 
-                className="w-full" 
+              <Button
+                className="w-full"
                 variant="secondary"
-                onClick={handleExportClients} 
+                onClick={handleExportClients}
                 disabled={isExportingClients}
               >
-                <Download className="mr-2 h-4 w-4" /> 
-                {isExportingClients ? "Exporting..." : "Download Excel"}
+                <Download className="ml-2 h-4 w-4" />
+                {isExportingClients ? "جارٍ التصدير..." : "تنزيل Excel"}
               </Button>
             </CardContent>
           </Card>
