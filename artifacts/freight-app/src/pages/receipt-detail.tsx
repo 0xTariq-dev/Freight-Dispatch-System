@@ -4,7 +4,7 @@ import { useGetReceipt, getGetReceiptQueryKey } from "@workspace/api-client-reac
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Printer, ChevronRight, Truck } from "lucide-react";
-import { format } from "date-fns";
+import { formatCurrency, formatDate, toAr } from "@/lib/format";
 
 export default function ReceiptDetail() {
   const [, params] = useRoute("/receipts/:id");
@@ -51,12 +51,12 @@ export default function ReceiptDetail() {
               </div>
               <p className="text-sm text-gray-500">١٢٣ شارع اللوجستيات</p>
               <p className="text-sm text-gray-500">القاهرة، مصر</p>
-              <p className="text-sm text-gray-500">info@freightmanager.app</p>
+              <p className="text-sm text-gray-500 " dir="ltr">info@freightmanager.app</p>
             </div>
             <div className="text-left">
               <h1 className="text-4xl font-light text-gray-300 uppercase tracking-widest mb-2">إيصال</h1>
               <p className="font-medium text-lg">{receipt.receiptNumber}</p>
-              <p className="text-sm text-gray-500 mt-1">التاريخ: {format(new Date(receipt.issuedAt), "dd/MM/yyyy")}</p>
+              <p className="text-sm text-gray-500 mt-1">التاريخ: {formatDate(receipt.issuedAt)}</p>
               <p className="text-sm text-gray-500">مرجع التتبع: {receipt.trackingNumber}</p>
             </div>
           </div>
@@ -65,8 +65,8 @@ export default function ReceiptDetail() {
             <h3 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4">فاتورة إلى</h3>
             <p className="font-bold text-lg">{receipt.clientName}</p>
             {receipt.clientAddress && <p className="text-gray-600">{receipt.clientAddress}</p>}
-            {receipt.clientEmail && <p className="text-gray-600">{receipt.clientEmail}</p>}
-            {receipt.clientPhone && <p className="text-gray-600">{receipt.clientPhone}</p>}
+            {receipt.clientEmail && <p className="text-gray-600" dir="ltr">{receipt.clientEmail}</p>}
+            {receipt.clientPhone && <p className="text-gray-600" dir="ltr">{receipt.clientPhone}</p>}
           </div>
 
           <div className="mb-8">
@@ -83,9 +83,9 @@ export default function ReceiptDetail() {
                 {receipt.lineItems.map((item, idx) => (
                   <tr key={idx} className="border-b border-gray-100 last:border-0">
                     <td className="py-4 font-medium">{item.itemName}</td>
-                    <td className="py-4 text-left text-gray-600">{item.quantity}</td>
-                    <td className="py-4 text-left text-gray-600">${item.unitPrice.toFixed(2)}</td>
-                    <td className="py-4 text-left font-medium">${item.total.toFixed(2)}</td>
+                    <td className="py-4 text-left text-gray-600">{toAr(item.quantity)}</td>
+                    <td className="py-4 text-left text-gray-600" dir="ltr">{formatCurrency(item.unitPrice)}</td>
+                    <td className="py-4 text-left font-medium" dir="ltr">{formatCurrency(item.total)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -96,15 +96,15 @@ export default function ReceiptDetail() {
             <div className="w-1/2 space-y-3">
               <div className="flex justify-between text-gray-600">
                 <span>المجموع الجزئي</span>
-                <span>${receipt.subtotal.toFixed(2)}</span>
+                <span dir="ltr">{formatCurrency(receipt.subtotal)}</span>
               </div>
               <div className="flex justify-between text-gray-600">
-                <span>الضريبة (10%)</span>
-                <span>${receipt.tax.toFixed(2)}</span>
+                <span>الضريبة (١٠٪)</span>
+                <span dir="ltr">{formatCurrency(receipt.tax)}</span>
               </div>
               <div className="flex justify-between text-xl font-bold border-t pt-3">
                 <span>الإجمالي</span>
-                <span>${receipt.totalAmount.toFixed(2)}</span>
+                <span dir="ltr">{formatCurrency(receipt.totalAmount)}</span>
               </div>
             </div>
           </div>

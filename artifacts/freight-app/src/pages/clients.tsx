@@ -119,10 +119,10 @@ export default function Clients() {
                     <FormItem><FormLabel>الاسم</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="email" render={({ field }) => (
-                    <FormItem><FormLabel>البريد الإلكتروني</FormLabel><FormControl><Input type="email" {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>البريد الإلكتروني</FormLabel><FormControl><Input type="email" dir="ltr" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="phone" render={({ field }) => (
-                    <FormItem><FormLabel>الهاتف</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>الهاتف</FormLabel><FormControl><Input dir="ltr" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="company" render={({ field }) => (
                     <FormItem><FormLabel>الشركة</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
@@ -184,8 +184,8 @@ export default function Clients() {
                         </td>
                         <td className="p-4 align-middle">{client.company || '-'}</td>
                         <td className="p-4 align-middle text-muted-foreground">
-                          <div>{client.email}</div>
-                          <div>{client.phone}</div>
+                          <div dir="ltr" className="text-right">{client.email}</div>
+                          <div dir="ltr" className="text-right">{client.phone}</div>
                         </td>
                         <td className="p-4 align-middle text-left">
                           <DropdownMenu>

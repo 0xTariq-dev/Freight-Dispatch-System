@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Package, CheckCircle2, Clock, DollarSign } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency, toAr } from "@/lib/format";
 
 export default function Dashboard() {
   const { data: stats, isLoading: statsLoading } = useGetDashboardStats({
@@ -62,7 +63,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {statsLoading ? <Skeleton className="h-8 w-20" /> : stats?.totalDeliveries}
+                {statsLoading ? <Skeleton className="h-8 w-20" /> : toAr(stats?.totalDeliveries ?? 0)}
               </div>
             </CardContent>
           </Card>
@@ -73,7 +74,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {statsLoading ? <Skeleton className="h-8 w-20" /> : stats?.activeDeliveries}
+                {statsLoading ? <Skeleton className="h-8 w-20" /> : toAr(stats?.activeDeliveries ?? 0)}
               </div>
             </CardContent>
           </Card>
@@ -84,7 +85,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {statsLoading ? <Skeleton className="h-8 w-20" /> : stats?.completedDeliveries}
+                {statsLoading ? <Skeleton className="h-8 w-20" /> : toAr(stats?.completedDeliveries ?? 0)}
               </div>
             </CardContent>
           </Card>
@@ -95,7 +96,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {statsLoading ? <Skeleton className="h-8 w-20" /> : `$${stats?.totalRevenue.toLocaleString()}`}
+                {statsLoading ? <Skeleton className="h-8 w-20" /> : formatCurrency(stats?.totalRevenue ?? 0)}
               </div>
             </CardContent>
           </Card>
@@ -114,8 +115,11 @@ export default function Dashboard() {
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={revenue}>
                       <XAxis dataKey="label" fontSize={12} tickLine={false} axisLine={false} />
-                      <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `$${value}`} />
-                      <Tooltip cursor={{ fill: 'transparent' }} formatter={(value) => [`$${value}`, 'الإيراد']} />
+                      <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `${toAr(v)} ج.م`} />
+                      <Tooltip
+                        cursor={{ fill: 'transparent' }}
+                        formatter={(value: number) => [formatCurrency(value), 'الإيراد']}
+                      />
                       <Bar dataKey="revenue" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
@@ -149,7 +153,7 @@ export default function Dashboard() {
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                           ))}
                         </Pie>
-                        <Tooltip formatter={(value, name) => [value, name]} />
+                        <Tooltip formatter={(value, name) => [toAr(value as number), name]} />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
@@ -195,7 +199,7 @@ export default function Dashboard() {
                         <td className="p-4 align-middle font-medium">{delivery.trackingNumber}</td>
                         <td className="p-4 align-middle">{delivery.clientName}</td>
                         <td className="p-4 align-middle">{getStatusBadge(delivery.status)}</td>
-                        <td className="p-4 align-middle text-left">${delivery.totalAmount.toFixed(2)}</td>
+                        <td className="p-4 align-middle text-left" dir="ltr">{formatCurrency(delivery.totalAmount)}</td>
                       </tr>
                     ))}
                     {recent?.length === 0 && (

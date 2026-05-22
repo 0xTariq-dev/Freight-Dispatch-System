@@ -19,8 +19,8 @@ export default function Reports() {
     try {
       setIsExportingDeliveries(true);
       const params = new URLSearchParams();
-      if (fromDate) params.append("from", new Date(fromDate).toISOString());
-      if (toDate) params.append("to", new Date(toDate).toISOString());
+      if (fromDate) params.append("from", fromDate);
+      if (toDate) params.append("to", toDate);
 
       const response = await fetch(`/api/reports/deliveries-excel?${params.toString()}`);
       if (!response.ok) throw new Error("Failed to export");

@@ -1,136 +1,166 @@
 import { Router, type IRouter } from "express";
 import { gte, lte, and, eq } from "drizzle-orm";
-import { sql } from "drizzle-orm";
 import { db, deliveriesTable, clientsTable } from "@workspace/db";
-import type { DeliveryLineItemRecord } from "@workspace/db";
 import ExcelJS from "exceljs";
 
 const router: IRouter = Router();
 
+function parseDate(value: string | undefined): Date | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 router.get("/reports/deliveries-excel", async (req, res): Promise<void> => {
-  const { from, to, status } = req.query as Record<string, string | undefined>;
+  try {
+    const { from, to, status } = req.query as Record<string, string | undefined>;
 
-  const conditions = [];
-  if (from) conditions.push(gte(deliveriesTable.createdAt, new Date(from)));
-  if (to) conditions.push(lte(deliveriesTable.createdAt, new Date(to + "T23:59:59Z")));
-  if (status) conditions.push(eq(deliveriesTable.status, status));
+    const conditions = [];
 
-  const deliveries =
-    conditions.length > 0
-      ? await db
-          .select()
-          .from(deliveriesTable)
-          .where(and(...conditions))
-          .orderBy(deliveriesTable.createdAt)
-      : await db.select().from(deliveriesTable).orderBy(deliveriesTable.createdAt);
+    const fromDate = parseDate(from);
+    if (fromDate) conditions.push(gte(deliveriesTable.createdAt, fromDate));
 
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Freight Manager";
-  workbook.created = new Date();
+    const toDate = parseDate(to);
+    if (toDate) {
+      const endOfDay = new Date(toDate);
+      endOfDay.setUTCHours(23, 59, 59, 999);
+      conditions.push(lte(deliveriesTable.createdAt, endOfDay));
+    }
 
-  const sheet = workbook.addWorksheet("Deliveries");
+    if (status) conditions.push(eq(deliveriesTable.status, status));
 
-  sheet.columns = [
-    { header: "ID", key: "id", width: 8 },
-    { header: "Tracking Number", key: "trackingNumber", width: 22 },
-    { header: "Client", key: "clientName", width: 28 },
-    { header: "Origin", key: "originAddress", width: 35 },
-    { header: "Destination", key: "destinationAddress", width: 35 },
-    { header: "Status", key: "status", width: 14 },
-    { header: "Total Amount ($)", key: "totalAmount", width: 18 },
-    { header: "Scheduled Date", key: "scheduledDate", width: 16 },
-    { header: "Delivered At", key: "deliveredAt", width: 22 },
-    { header: "Created At", key: "createdAt", width: 22 },
-  ];
+    const deliveries =
+      conditions.length > 0
+        ? await db
+            .select()
+            .from(deliveriesTable)
+            .where(and(...conditions))
+            .orderBy(deliveriesTable.createdAt)
+        : await db.select().from(deliveriesTable).orderBy(deliveriesTable.createdAt);
 
-  // Style header row
-  const headerRow = sheet.getRow(1);
-  headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
-  headerRow.alignment = { vertical: "middle", horizontal: "center" };
-  headerRow.height = 22;
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "مدير الشحن";
 
-  for (const d of deliveries) {
-    sheet.addRow({
-      id: d.id,
-      trackingNumber: d.trackingNumber,
-      clientName: d.clientName,
-      originAddress: d.originAddress,
-      destinationAddress: d.destinationAddress,
-      status: d.status,
-      totalAmount: parseFloat(d.totalAmount ?? "0"),
-      scheduledDate: d.scheduledDate,
-      deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : "",
-      createdAt: d.createdAt.toISOString(),
-    });
-  }
+    const sheet = workbook.addWorksheet("الشحنات");
 
-  // Alternate row coloring
-  for (let i = 2; i <= sheet.rowCount; i++) {
-    const row = sheet.getRow(i);
-    if (i % 2 === 0) {
-      row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F4FA" } };
+    sheet.columns = [
+      { header: "رقم", key: "id", width: 8 },
+      { header: "رقم التتبع", key: "trackingNumber", width: 22 },
+      { header: "العميل", key: "clientName", width: 28 },
+      { header: "عنوان الإرسال", key: "originAddress", width: 35 },
+      { header: "عنوان التسليم", key: "destinationAddress", width: 35 },
+      { header: "الحالة", key: "status", width: 14 },
+      { header: "المبلغ الإجمالي (ج.م)", key: "totalAmount", width: 20 },
+      { header: "تاريخ الجدول", key: "scheduledDate", width: 16 },
+      { header: "تاريخ التسليم", key: "deliveredAt", width: 22 },
+      { header: "تاريخ الإنشاء", key: "createdAt", width: 22 },
+    ];
+
+    const headerRow = sheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+    headerRow.alignment = { vertical: "middle", horizontal: "center" };
+    headerRow.height = 22;
+
+    const statusMap: Record<string, string> = {
+      pending: "معلق",
+      in_transit: "في الطريق",
+      delivered: "مُسلَّم",
+      cancelled: "ملغي",
+    };
+
+    for (const d of deliveries) {
+      sheet.addRow({
+        id: d.id,
+        trackingNumber: d.trackingNumber,
+        clientName: d.clientName,
+        originAddress: d.originAddress,
+        destinationAddress: d.destinationAddress,
+        status: statusMap[d.status] ?? d.status,
+        totalAmount: parseFloat(d.totalAmount ?? "0"),
+        scheduledDate: d.scheduledDate,
+        deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : "",
+        createdAt: d.createdAt.toISOString(),
+      });
+    }
+
+    for (let i = 2; i <= sheet.rowCount; i++) {
+      const row = sheet.getRow(i);
+      if (i % 2 === 0) {
+        row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F4FA" } };
+      }
+    }
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="deliveries-report-${Date.now()}.xlsx"`);
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    req.log.error(err, "deliveries-excel export failed");
+    if (!res.headersSent) {
+      res.status(500).json({ error: "فشل تصدير الملف" });
     }
   }
-
-  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  res.setHeader("Content-Disposition", `attachment; filename="deliveries-report-${Date.now()}.xlsx"`);
-
-  await workbook.xlsx.write(res);
-  res.end();
 });
 
-router.get("/reports/clients-excel", async (_req, res): Promise<void> => {
-  const clients = await db.select().from(clientsTable).orderBy(clientsTable.name);
+router.get("/reports/clients-excel", async (req, res): Promise<void> => {
+  try {
+    const clients = await db.select().from(clientsTable).orderBy(clientsTable.name);
 
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Freight Manager";
-  workbook.created = new Date();
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "مدير الشحن";
 
-  const sheet = workbook.addWorksheet("Clients");
+    const sheet = workbook.addWorksheet("العملاء");
 
-  sheet.columns = [
-    { header: "ID", key: "id", width: 8 },
-    { header: "Name", key: "name", width: 28 },
-    { header: "Company", key: "company", width: 28 },
-    { header: "Email", key: "email", width: 30 },
-    { header: "Phone", key: "phone", width: 18 },
-    { header: "Address", key: "address", width: 40 },
-    { header: "Notes", key: "notes", width: 40 },
-    { header: "Created At", key: "createdAt", width: 22 },
-  ];
+    sheet.columns = [
+      { header: "رقم", key: "id", width: 8 },
+      { header: "الاسم", key: "name", width: 28 },
+      { header: "الشركة", key: "company", width: 28 },
+      { header: "البريد الإلكتروني", key: "email", width: 30 },
+      { header: "الهاتف", key: "phone", width: 18 },
+      { header: "العنوان", key: "address", width: 40 },
+      { header: "ملاحظات", key: "notes", width: 40 },
+      { header: "تاريخ الإنشاء", key: "createdAt", width: 22 },
+    ];
 
-  const headerRow = sheet.getRow(1);
-  headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
-  headerRow.alignment = { vertical: "middle", horizontal: "center" };
-  headerRow.height = 22;
+    const headerRow = sheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    headerRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A5F" } };
+    headerRow.alignment = { vertical: "middle", horizontal: "center" };
+    headerRow.height = 22;
 
-  for (const c of clients) {
-    sheet.addRow({
-      id: c.id,
-      name: c.name,
-      company: c.company ?? "",
-      email: c.email,
-      phone: c.phone,
-      address: c.address,
-      notes: c.notes ?? "",
-      createdAt: c.createdAt.toISOString(),
-    });
-  }
+    for (const c of clients) {
+      sheet.addRow({
+        id: c.id,
+        name: c.name,
+        company: c.company ?? "",
+        email: c.email,
+        phone: c.phone,
+        address: c.address,
+        notes: c.notes ?? "",
+        createdAt: c.createdAt.toISOString(),
+      });
+    }
 
-  for (let i = 2; i <= sheet.rowCount; i++) {
-    const row = sheet.getRow(i);
-    if (i % 2 === 0) {
-      row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F4FA" } };
+    for (let i = 2; i <= sheet.rowCount; i++) {
+      const row = sheet.getRow(i);
+      if (i % 2 === 0) {
+        row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F4FA" } };
+      }
+    }
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="clients-report-${Date.now()}.xlsx"`);
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    req.log.error(err, "clients-excel export failed");
+    if (!res.headersSent) {
+      res.status(500).json({ error: "فشل تصدير الملف" });
     }
   }
-
-  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  res.setHeader("Content-Disposition", `attachment; filename="clients-report-${Date.now()}.xlsx"`);
-
-  await workbook.xlsx.write(res);
-  res.end();
 });
 
 export default router;

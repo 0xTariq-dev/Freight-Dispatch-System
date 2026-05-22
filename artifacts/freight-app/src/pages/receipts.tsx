@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FileText, Eye, Calendar } from "lucide-react";
-import { format } from "date-fns";
+import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function Receipts() {
   const { data: receipts, isLoading } = useListReceipts({}, {
@@ -66,10 +66,10 @@ export default function Receipts() {
                         <td className="p-4 align-middle text-muted-foreground">
                           <div className="flex items-center gap-2">
                             <Calendar className="h-3 w-3" />
-                            {format(new Date(receipt.issuedAt), "dd/MM/yyyy")}
+                            {formatDate(receipt.issuedAt)}
                           </div>
                         </td>
-                        <td className="p-4 align-middle text-left font-medium">${receipt.totalAmount.toFixed(2)}</td>
+                        <td className="p-4 align-middle text-left font-medium" dir="ltr">{formatCurrency(receipt.totalAmount)}</td>
                         <td className="p-4 align-middle text-left">
                           <Button variant="ghost" size="icon" asChild>
                             <Link href={`/receipts/${receipt.id}`}><Eye className="h-4 w-4" /></Link>

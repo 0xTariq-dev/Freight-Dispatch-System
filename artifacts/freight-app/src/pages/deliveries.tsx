@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Search, Plus, Trash2, Calendar as CalendarIcon, Eye } from "lucide-react";
+import { formatCurrency, formatDate } from "@/lib/format";
 import { format } from "date-fns";
 
 export default function Deliveries() {
@@ -155,7 +156,7 @@ export default function Deliveries() {
                     <Select value={selectedItemId} onValueChange={setSelectedItemId}>
                       <SelectTrigger className="flex-1"><SelectValue placeholder="اختر صنفاً" /></SelectTrigger>
                       <SelectContent>
-                        {items?.map(i => <SelectItem key={i.id} value={i.id.toString()}>{i.name} - ${i.unitPrice}</SelectItem>)}
+                        {items?.map(i => <SelectItem key={i.id} value={i.id.toString()}>{i.name} — {formatCurrency(i.unitPrice)}</SelectItem>)}
                       </SelectContent>
                     </Select>
                     <Input type="number" min="1" className="w-24" value={selectedQuantity} onChange={e => setSelectedQuantity(parseInt(e.target.value))} />
@@ -168,15 +169,15 @@ export default function Deliveries() {
                         <div key={li._id} className="flex justify-between items-center bg-muted/50 p-2 rounded text-sm">
                           <span>{li.quantity}× {li.itemName}</span>
                           <div className="flex items-center gap-4">
-                            <span>${(li.quantity * li.unitPrice).toFixed(2)}</span>
+                            <span dir="ltr">{formatCurrency(li.quantity * li.unitPrice)}</span>
                             <Button variant="ghost" size="icon" className="h-6 w-6 text-destructive" onClick={() => removeLineItem(li._id)}>
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
                         </div>
                       ))}
-                      <div className="text-left font-bold pt-2 border-t text-sm">
-                        الإجمالي: ${newDelivery.lineItems.reduce((acc, curr) => acc + (curr.quantity * curr.unitPrice), 0).toFixed(2)}
+                      <div className="text-right font-bold pt-2 border-t text-sm">
+                        الإجمالي: {formatCurrency(newDelivery.lineItems.reduce((acc, curr) => acc + (curr.quantity * curr.unitPrice), 0))}
                       </div>
                     </div>
                   )}
@@ -256,12 +257,12 @@ export default function Deliveries() {
                         <td className="p-4 align-middle text-muted-foreground">
                           <div className="flex items-center gap-2">
                             <CalendarIcon className="h-3 w-3" />
-                            {format(new Date(delivery.scheduledDate), "dd/MM/yyyy")}
+                            {formatDate(delivery.scheduledDate)}
                           </div>
                         </td>
                         <td className="p-4 align-middle max-w-[200px] truncate">{delivery.destinationAddress}</td>
                         <td className="p-4 align-middle">{getStatusBadge(delivery.status)}</td>
-                        <td className="p-4 align-middle text-left">${delivery.totalAmount.toFixed(2)}</td>
+                        <td className="p-4 align-middle text-left" dir="ltr">{formatCurrency(delivery.totalAmount)}</td>
                         <td className="p-4 align-middle text-left">
                           <Button variant="ghost" size="icon" asChild>
                             <Link href={`/deliveries/${delivery.id}`}><Eye className="h-4 w-4" /></Link>

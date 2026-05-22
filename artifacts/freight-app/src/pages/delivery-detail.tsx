@@ -12,8 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronRight, MapPin, Truck, Calendar, Clock, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
+import { formatCurrency, formatDate, toAr } from "@/lib/format";
 
 export default function DeliveryDetail() {
   const [, params] = useRoute("/deliveries/:id");
@@ -139,7 +139,7 @@ export default function DeliveryDetail() {
                 <div className="mt-1 bg-muted p-2 rounded-full"><Calendar className="h-4 w-4 text-muted-foreground" /></div>
                 <div>
                   <p className="text-sm font-medium">تاريخ الجدول</p>
-                  <p className="text-sm text-muted-foreground">{format(new Date(delivery.scheduledDate), "dd/MM/yyyy")}</p>
+                  <p className="text-sm text-muted-foreground">{formatDate(delivery.scheduledDate)}</p>
                 </div>
               </div>
               {delivery.deliveredAt && (
@@ -147,7 +147,7 @@ export default function DeliveryDetail() {
                   <div className="mt-1 bg-green-500/10 p-2 rounded-full"><Clock className="h-4 w-4 text-green-600" /></div>
                   <div>
                     <p className="text-sm font-medium">تاريخ التسليم</p>
-                    <p className="text-sm text-muted-foreground">{format(new Date(delivery.deliveredAt), "dd/MM/yyyy HH:mm")}</p>
+                    <p className="text-sm text-muted-foreground">{formatDate(delivery.deliveredAt)}</p>
                   </div>
                 </div>
               )}
@@ -164,16 +164,16 @@ export default function DeliveryDetail() {
                   <div key={idx} className="flex justify-between items-center border-b pb-2 last:border-0 last:pb-0">
                     <div>
                       <p className="font-medium text-sm">{item.itemName}</p>
-                      <p className="text-xs text-muted-foreground">{item.quantity} × ${item.unitPrice.toFixed(2)}</p>
+                      <p className="text-xs text-muted-foreground">{toAr(item.quantity)} × {formatCurrency(item.unitPrice)}</p>
                     </div>
-                    <p className="font-medium">${item.total.toFixed(2)}</p>
+                    <p className="font-medium" dir="ltr">{formatCurrency(item.total)}</p>
                   </div>
                 ))}
               </div>
             </CardContent>
             <CardFooter className="bg-muted/30 border-t flex justify-between items-center py-4">
               <span className="font-bold">المبلغ الإجمالي</span>
-              <span className="font-bold text-xl">${delivery.totalAmount.toFixed(2)}</span>
+              <span className="font-bold text-xl" dir="ltr">{formatCurrency(delivery.totalAmount)}</span>
             </CardFooter>
           </Card>
         </div>

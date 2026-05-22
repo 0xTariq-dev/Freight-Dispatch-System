@@ -17,6 +17,7 @@ import { Search, Plus, MoreHorizontal, FileEdit, Trash2 } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { formatCurrency, toAr } from "@/lib/format";
 
 const formSchema = z.object({
   name: z.string().min(1, "الاسم مطلوب"),
@@ -128,11 +129,11 @@ export default function Items() {
                     )} />
                   </div>
                   <FormField control={form.control} name="unitPrice" render={({ field }) => (
-                    <FormItem><FormLabel>سعر الوحدة ($)</FormLabel><FormControl><Input type="number" step="0.01" {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>سعر الوحدة (ج.م)</FormLabel><FormControl><Input type="number" step="0.01" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <div className="grid grid-cols-2 gap-4">
                     <FormField control={form.control} name="weight" render={({ field }) => (
-                      <FormItem><FormLabel>الوزن</FormLabel><FormControl><Input type="number" step="0.01" {...field} value={field.value || ""} /></FormControl><FormMessage /></FormItem>
+                      <FormItem><FormLabel>الوزن (كجم)</FormLabel><FormControl><Input type="number" step="0.01" {...field} value={field.value || ""} /></FormControl><FormMessage /></FormItem>
                     )} />
                     <FormField control={form.control} name="dimensions" render={({ field }) => (
                       <FormItem><FormLabel>الأبعاد</FormLabel><FormControl><Input {...field} placeholder="طول×عرض×ارتفاع" /></FormControl><FormMessage /></FormItem>
@@ -188,9 +189,9 @@ export default function Items() {
                       <tr key={item.id} className="border-b transition-colors hover:bg-muted/50">
                         <td className="p-4 align-middle font-medium">{item.name}</td>
                         <td className="p-4 align-middle">{item.category}</td>
-                        <td className="p-4 align-middle">${item.unitPrice.toFixed(2)} / {item.unit}</td>
+                        <td className="p-4 align-middle">{formatCurrency(item.unitPrice)} / {item.unit}</td>
                         <td className="p-4 align-middle text-muted-foreground text-xs">
-                          {item.weight ? `${item.weight}كجم` : ''}
+                          {item.weight ? `${toAr(item.weight)}كجم` : ''}
                           {item.weight && item.dimensions ? ' • ' : ''}
                           {item.dimensions || ''}
                         </td>

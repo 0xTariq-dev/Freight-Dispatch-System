@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChevronRight, Mail, Phone, MapPin, Building, Calendar } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { format } from "date-fns";
+import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function ClientDetail() {
   const [, params] = useRoute("/clients/:id");
@@ -55,28 +55,28 @@ export default function ClientDetail() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-4">
                   <div className="flex items-center gap-3 text-muted-foreground">
-                    <Mail className="h-4 w-4" />
-                    <span>{client.email}</span>
+                    <Mail className="h-4 w-4 flex-shrink-0" />
+                    <span dir="ltr">{client.email}</span>
                   </div>
                   <div className="flex items-center gap-3 text-muted-foreground">
-                    <Phone className="h-4 w-4" />
-                    <span>{client.phone}</span>
+                    <Phone className="h-4 w-4 flex-shrink-0" />
+                    <span dir="ltr">{client.phone}</span>
                   </div>
                   <div className="flex items-start gap-3 text-muted-foreground">
-                    <MapPin className="h-4 w-4 mt-1" />
+                    <MapPin className="h-4 w-4 mt-1 flex-shrink-0" />
                     <span>{client.address}</span>
                   </div>
                 </div>
                 <div className="space-y-4">
                   {client.company && (
                     <div className="flex items-center gap-3 text-muted-foreground">
-                      <Building className="h-4 w-4" />
+                      <Building className="h-4 w-4 flex-shrink-0" />
                       <span>{client.company}</span>
                     </div>
                   )}
                   <div className="flex items-center gap-3 text-muted-foreground">
-                    <Calendar className="h-4 w-4" />
-                    <span>عميل منذ {format(new Date(client.createdAt), 'dd/MM/yyyy')}</span>
+                    <Calendar className="h-4 w-4 flex-shrink-0" />
+                    <span>عميل منذ {formatDate(client.createdAt)}</span>
                   </div>
                   {client.notes && (
                     <div className="mt-4 pt-4 border-t border-border">
@@ -127,10 +127,10 @@ export default function ClientDetail() {
                             {delivery.trackingNumber}
                           </Link>
                         </td>
-                        <td className="p-4 align-middle">{format(new Date(delivery.scheduledDate), 'dd/MM/yyyy')}</td>
+                        <td className="p-4 align-middle">{formatDate(delivery.scheduledDate)}</td>
                         <td className="p-4 align-middle max-w-[200px] truncate">{delivery.destinationAddress}</td>
                         <td className="p-4 align-middle">{getStatusBadge(delivery.status)}</td>
-                        <td className="p-4 align-middle text-left">${delivery.totalAmount.toFixed(2)}</td>
+                        <td className="p-4 align-middle text-left" dir="ltr">{formatCurrency(delivery.totalAmount)}</td>
                       </tr>
                     ))}
                   </tbody>
