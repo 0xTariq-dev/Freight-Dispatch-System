@@ -1,5 +1,12 @@
-import { Router, type IRouter } from "express";
+import {
+  Router,
+  type IRouter,
+  type Request,
+  type Response,
+  type NextFunction,
+} from "express";
 import healthRouter from "./health";
+import authRouter from "./auth";
 import clientsRouter from "./clients";
 import itemsRouter from "./items";
 import deliveriesRouter from "./deliveries";
@@ -9,7 +16,20 @@ import reportsRouter from "./reports";
 
 const router: IRouter = Router();
 
+// Public — no auth required
+router.use(authRouter);
 router.use(healthRouter);
+
+// Auth guard
+router.use((req: Request, res: Response, next: NextFunction): void => {
+  if (req.session?.userId) {
+    next();
+    return;
+  }
+  res.status(401).json({ error: "غير مصرح" });
+});
+
+// Protected routes
 router.use(clientsRouter);
 router.use(itemsRouter);
 router.use(deliveriesRouter);

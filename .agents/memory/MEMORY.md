@@ -1,0 +1,1 @@
+- [connect-pg-simple session table](connect-pg-session.md) — createTableIfMissing fails with esbuild bundles; create user_sessions table manually via psql.
