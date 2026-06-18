@@ -9,7 +9,6 @@ import {
   Menu,
   Activity,
   X,
-  KeyRound,
   LogOut,
   ChevronDown,
 } from "lucide-react";
@@ -19,11 +18,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useHealthCheck } from "@workspace/api-client-react";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@workspace/replit-auth-web";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -44,31 +42,35 @@ export function Layout({ children }: LayoutProps) {
     { name: "التقارير", href: "/reports", icon: BarChart3 },
   ];
 
-  const handleLogout = async () => {
-    await logout();
-  };
+  const displayName =
+    user?.firstName ||
+    (user?.email ? user.email.split("@")[0] : null) ||
+    "المستخدم";
+
+  const initials = displayName[0]?.toUpperCase() ?? "م";
 
   const UserMenu = () => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="flex items-center gap-2 w-full px-3 py-2 rounded-md text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors">
-          <div className="bg-sidebar-primary/20 rounded-full w-7 h-7 flex items-center justify-center flex-shrink-0 text-sidebar-primary font-bold text-xs">
-            {user?.username?.[0]?.toUpperCase() ?? "?"}
-          </div>
-          <span className="flex-1 text-right truncate">{user?.username}</span>
+          {user?.profileImageUrl ? (
+            <img
+              src={user.profileImageUrl}
+              alt={displayName}
+              className="w-7 h-7 rounded-full object-cover flex-shrink-0"
+            />
+          ) : (
+            <div className="bg-sidebar-primary/20 rounded-full w-7 h-7 flex items-center justify-center flex-shrink-0 text-sidebar-primary font-bold text-xs">
+              {initials}
+            </div>
+          )}
+          <span className="flex-1 text-right truncate">{displayName}</span>
           <ChevronDown className="h-3 w-3 opacity-60" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="w-48">
-        <DropdownMenuItem asChild>
-          <Link href="/change-password" className="cursor-pointer flex items-center">
-            <KeyRound className="ml-2 h-4 w-4" />
-            تغيير كلمة المرور
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
+      <DropdownMenuContent align="end" side="top" className="w-44">
         <DropdownMenuItem
-          onClick={handleLogout}
+          onClick={logout}
           className="text-destructive focus:text-destructive cursor-pointer"
         >
           <LogOut className="ml-2 h-4 w-4" />
@@ -175,21 +177,22 @@ export function Layout({ children }: LayoutProps) {
                   <Activity className="h-3 w-3" />
                   <span>النظام: {health?.status === "ok" ? "متصل" : "جارٍ الاتصال..."}</span>
                 </div>
-                <div
-                  className="flex items-center gap-2 px-3 py-1.5 text-sm text-sidebar-foreground cursor-pointer hover:bg-sidebar-accent/50 rounded-md"
-                  onClick={() => { setOpen(false); }}
-                >
-                  <Link
-                    href="/change-password"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-2 w-full"
-                  >
-                    <KeyRound className="h-4 w-4" />
-                    تغيير كلمة المرور
-                  </Link>
+                <div className="flex items-center gap-3 px-3 py-1.5 text-sm text-sidebar-foreground">
+                  {user?.profileImageUrl ? (
+                    <img
+                      src={user.profileImageUrl}
+                      alt={displayName}
+                      className="w-7 h-7 rounded-full object-cover flex-shrink-0"
+                    />
+                  ) : (
+                    <div className="bg-sidebar-primary/20 rounded-full w-7 h-7 flex items-center justify-center flex-shrink-0 text-sidebar-primary font-bold text-xs">
+                      {initials}
+                    </div>
+                  )}
+                  <span className="truncate text-sm">{displayName}</span>
                 </div>
                 <button
-                  onClick={() => { setOpen(false); handleLogout(); }}
+                  onClick={() => { setOpen(false); logout(); }}
                   className="flex items-center gap-2 w-full px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 rounded-md transition-colors"
                 >
                   <LogOut className="h-4 w-4" />

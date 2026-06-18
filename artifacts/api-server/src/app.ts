@@ -1,13 +1,10 @@
 import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
-import session from "express-session";
-import connectPgSimple from "connect-pg-simple";
+import cookieParser from "cookie-parser";
+import { authMiddleware } from "./middlewares/authMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { pool } from "@workspace/db";
-
-const PgSession = connectPgSimple(session);
 
 const app: Express = express();
 
@@ -33,33 +30,11 @@ app.use(
   }),
 );
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ credentials: true, origin: true }));
+app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-if (!process.env.SESSION_SECRET) {
-  logger.warn(
-    "SESSION_SECRET is not set — sessions are insecure. Set this environment variable.",
-  );
-}
-
-app.use(
-  session({
-    store: new PgSession({
-      pool,
-      tableName: "user_sessions",
-    }),
-    secret: process.env.SESSION_SECRET ?? "change-me-insecure-default",
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    },
-  }),
-);
+app.use(authMiddleware);
 
 app.use("/api", router);
 

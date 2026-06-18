@@ -22,7 +22,7 @@ router.use(healthRouter);
 
 // Auth guard
 router.use((req: Request, res: Response, next: NextFunction): void => {
-  if (req.session?.userId) {
+  if (req.isAuthenticated()) {
     next();
     return;
   }

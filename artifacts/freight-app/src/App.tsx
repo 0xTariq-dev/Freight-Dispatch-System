@@ -1,8 +1,9 @@
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useEffect } from "react";
+import { useAuth } from "@workspace/replit-auth-web";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import Clients from "@/pages/clients";
@@ -13,43 +14,31 @@ import DeliveryDetail from "@/pages/delivery-detail";
 import Receipts from "@/pages/receipts";
 import ReceiptDetail from "@/pages/receipt-detail";
 import Reports from "@/pages/reports";
-import Login from "@/pages/login";
-import ChangePassword from "@/pages/change-password";
-import { AuthProvider, useAuth } from "@/lib/auth";
 
 const queryClient = new QueryClient();
 
 function AppInner() {
-  const { user, isLoading } = useAuth();
-  const [location, setLocation] = useLocation();
+  const { isLoading, isAuthenticated, login } = useAuth();
 
   useEffect(() => {
-    if (isLoading) return;
-
-    const isLoginPage = location === "/login";
-    const isChangePwPage = location === "/change-password";
-
-    if (!user && !isLoginPage) {
-      setLocation("/login");
-    } else if (user?.mustChangePassword && !isChangePwPage) {
-      setLocation("/change-password");
-    } else if (user && !user.mustChangePassword && isLoginPage) {
-      setLocation("/");
+    if (!isLoading && !isAuthenticated) {
+      login();
     }
-  }, [user, isLoading, location, setLocation]);
+  }, [isLoading, isAuthenticated, login]);
 
-  if (isLoading) {
+  if (isLoading || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      <div className="min-h-screen flex items-center justify-center bg-background" dir="rtl">
+        <div className="flex flex-col items-center gap-4">
+          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary" />
+          <p className="text-sm text-muted-foreground">جارٍ تسجيل الدخول...</p>
+        </div>
       </div>
     );
   }
 
   return (
     <Switch>
-      <Route path="/login" component={Login} />
-      <Route path="/change-password" component={ChangePassword} />
       <Route path="/" component={Dashboard} />
       <Route path="/clients" component={Clients} />
       <Route path="/clients/:id" component={ClientDetail} />
@@ -69,9 +58,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <AuthProvider>
-            <AppInner />
-          </AuthProvider>
+          <AppInner />
         </WouterRouter>
         <Toaster />
       </TooltipProvider>
