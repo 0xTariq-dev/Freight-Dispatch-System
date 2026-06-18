@@ -208,6 +208,13 @@ export interface DeliveryStatusBreakdown {
   cancelled: number;
 }
 
+export interface LocalLoginRequest {
+  /** @minLength 1 */
+  username: string;
+  /** @minLength 1 */
+  password: string;
+}
+
 export interface AuthUser {
   id: string;
   /** @nullable */

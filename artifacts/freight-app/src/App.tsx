@@ -32,7 +32,7 @@ function AppInner() {
   }
 
   if (!isAuthenticated) {
-    return <LoginPage onLogin={login} />;
+    return <LoginPage onReplitLogin={login} />;
   }
 
   return (

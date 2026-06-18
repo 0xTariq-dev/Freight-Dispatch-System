@@ -500,6 +500,36 @@ paths:
                 type: string
                 format: binary
 
+  /auth/local/login:
+    post:
+      tags: [Auth]
+      operationId: localLogin
+      summary: Login with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalLoginRequest'
+      responses:
+        '200':
+          description: Login successful.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+        '401':
+          description: Invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '400':
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /auth/user:
     get:
       tags: [Auth]
@@ -856,6 +886,16 @@ components:
         cancelled:  { type: integer }
 
     # ── Auth ─────────────────────────────────────────────────────────────────────
+    LocalLoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
     AuthUser:
       type: object
       required: [id, email, firstName, lastName, profileImageUrl]

@@ -42,6 +42,7 @@ import type {
   ListDeliveriesParams,
   ListItemsParams,
   ListReceiptsParams,
+  LocalLoginRequest,
   LogoutSuccess,
   MobileTokenExchangeRequest,
   MobileTokenExchangeSuccess,
@@ -2033,6 +2034,77 @@ export function useExportClientsExcel<TData = Awaited<ReturnType<typeof exportCl
 
 
 
+
+export const getLocalLoginUrl = () => {
+
+
+
+
+  return `/api/auth/local/login`
+}
+
+/**
+ * @summary Login with username and password
+ */
+export const localLogin = async (localLoginRequest: LocalLoginRequest, options?: RequestInit): Promise<AuthUserEnvelope> => {
+
+  return customFetch<AuthUserEnvelope>(getLocalLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      localLoginRequest,)
+  }
+);}
+
+
+
+
+export const getLocalLoginMutationOptions = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof localLogin>>, TError,{data: BodyType<LocalLoginRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof localLogin>>, TError,{data: BodyType<LocalLoginRequest>}, TContext> => {
+
+const mutationKey = ['localLogin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof localLogin>>, {data: BodyType<LocalLoginRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  localLogin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LocalLoginMutationResult = NonNullable<Awaited<ReturnType<typeof localLogin>>>
+    export type LocalLoginMutationBody = BodyType<LocalLoginRequest>
+    export type LocalLoginMutationError = ErrorType<ErrorEnvelope>
+
+    /**
+ * @summary Login with username and password
+ */
+export const useLocalLogin = <TError = ErrorType<ErrorEnvelope>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof localLogin>>, TError,{data: BodyType<LocalLoginRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof localLogin>>,
+        TError,
+        {data: BodyType<LocalLoginRequest>},
+        TContext
+      > => {
+      return useMutation(getLocalLoginMutationOptions(options));
+    }
 
 export const getGetCurrentAuthUserUrl = () => {
 

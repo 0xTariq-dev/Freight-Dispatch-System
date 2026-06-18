@@ -35,6 +35,7 @@ export * from './listDeliveriesParams';
 export * from './listDeliveriesStatus';
 export * from './listItemsParams';
 export * from './listReceiptsParams';
+export * from './localLoginRequest';
 export * from './logoutSuccess';
 export * from './mobileTokenExchangeRequest';
 export * from './mobileTokenExchangeSuccess';
