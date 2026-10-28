@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -163,10 +163,24 @@ function LoginPage() {
 
 function Shell({ children, logout }: { children: ReactNode; logout: () => void }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(() => {
+    try {
+      return window.localStorage.getItem('freight-sidebar-pinned') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [location] = useLocation();
   const current = routes.find(r => r.path === location || (r.path !== '/' && location.startsWith(r.path)))?.label || 'مساحة العمل';
-  return <div className="app-shell" dir="rtl">
-    <C1Sidebar routes={routes} current={current} mobileOpen={mobileOpen} logout={logout} onNavigate={()=>setMobileOpen(false)}/>
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('freight-sidebar-pinned', String(sidebarPinned));
+    } catch {
+      // Keep the current in-memory preference when storage is unavailable.
+    }
+  }, [sidebarPinned]);
+  return <div className={`app-shell ${sidebarPinned ? 'sidebar-pinned' : 'sidebar-unpinned'}`} dir="rtl">
+    <C1Sidebar routes={routes} current={current} mobileOpen={mobileOpen} pinned={sidebarPinned} logout={logout} onNavigate={()=>setMobileOpen(false)} onTogglePinned={()=>setSidebarPinned(pinned => !pinned)}/>
     {mobileOpen && <Button variant="ghost" size="icon" className="mobile-scrim" aria-label="إغلاق القائمة" onClick={()=>setMobileOpen(false)}/>}
     <div className="workspace">
       <header className="topbar"><Button variant="ghost" size="icon" className="icon-button mobile-menu" aria-label="فتح القائمة" aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={20}/></Button><div className="crumb"><span>مساحة العمل</span><b>/</b><strong>{current}</strong></div><div className="topbar-end"><span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat('ar-SA',{dateStyle:'full'}).format(new Date())}</span><ThemeToggleButton/><span className="user-badge"><UserRound size={17}/></span></div></header>

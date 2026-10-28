@@ -1,7 +1,7 @@
 import { useState, type FocusEvent, type MouseEvent } from 'react';
 import { Link } from 'wouter';
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, Truck } from 'lucide-react';
+import { LogOut, Pin, PinOff, Truck } from 'lucide-react';
 import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
 
 export type SidebarRoute = {
@@ -15,19 +15,23 @@ type C1SidebarProps = {
   routes: SidebarRoute[];
   current: string;
   mobileOpen: boolean;
+  pinned: boolean;
   logout: () => void;
   onNavigate: () => void;
+  onTogglePinned: () => void;
 };
 
 export function C1Sidebar({
   routes,
   current,
   mobileOpen,
+  pinned,
   logout,
   onNavigate,
+  onTogglePinned,
 }: C1SidebarProps) {
   const [hovered, setHovered] = useState(false);
-  const expanded = hovered || mobileOpen;
+  const expanded = pinned || hovered || mobileOpen;
 
   function onPointerEnter() {
     if (window.matchMedia('(min-width: 761px)').matches) setHovered(true);
@@ -53,16 +57,45 @@ export function C1Sidebar({
       onBlurCapture={onBlur}
       aria-label="التنقل الرئيسي"
     >
-      <Link
-        href="/"
-        className="sidebar-brand"
-        onClick={onNavigate}
-        aria-label="فريت مانجر — نظرة عامة"
-        title="فريت مانجر"
-      >
-        <span className="brand-symbol"><Truck size={20} aria-hidden="true" /></span>
-        <span className="sidebar-brand-copy">فريت مانجر<small>مركز العمليات</small></span>
-      </Link>
+      <div className="sidebar-brand-row">
+        <Button
+          type="button"
+          variant="ghost"
+          className="sidebar-brand-toggle"
+          onClick={onTogglePinned}
+          aria-label={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+          aria-expanded={expanded}
+          aria-pressed={pinned}
+          title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+          data-testid="button-sidebar-toggle"
+        >
+          <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
+            <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
+          </span>
+        </Button>
+        <Link
+          href="/"
+          className="sidebar-brand sidebar-brand-copy"
+          onClick={onNavigate}
+          aria-label="فريت مانجر — نظرة عامة"
+          title="فريت مانجر"
+        >
+          <span>فريت مانجر<small>مركز العمليات</small></span>
+        </Link>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="sidebar-pin-button"
+          onClick={onTogglePinned}
+          aria-label={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
+          aria-pressed={pinned}
+          title={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
+          data-testid="button-sidebar-pin"
+        >
+          {pinned ? <Pin size={17} aria-hidden="true" /> : <PinOff size={17} aria-hidden="true" />}
+        </Button>
+      </div>
       <div className="side-section-label">القائمة الرئيسية</div>
       <nav id="primary-navigation" className="side-nav">
         {routes.map(({ key, path, label, icon: Icon }) => (
