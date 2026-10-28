@@ -5,17 +5,17 @@ import {
   DataGridContainer,
   dataGridFeatures,
   type DataGridFeatures,
-} from '@/components/reui/data-grid/data-grid';
-import { DataGridPagination } from '@/components/reui/data-grid/data-grid-pagination';
-import { DataGridScrollArea } from '@/components/reui/data-grid/data-grid-scroll-area';
-import { DataGridTable } from '@/components/reui/data-grid/data-grid-table';
+} from '@workspace/askolo-design-system/components/reui/data-grid/data-grid';
+import { DataGridPagination } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-pagination';
+import { DataGridScrollArea } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-scroll-area';
+import { DataGridTable } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-table';
 import {
   Frame,
   FrameDescription,
   FrameHeader,
   FramePanel,
   FrameTitle,
-} from '@/components/reui/frame';
+} from '@workspace/askolo-design-system/components/reui/frame';
 
 const arabicGridLabels = {
   sortAscending: 'ترتيب تصاعدي',
