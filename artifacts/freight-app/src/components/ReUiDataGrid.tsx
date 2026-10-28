@@ -10,12 +10,14 @@ import { DataGridPagination } from '@workspace/askolo-design-system/components/r
 import { DataGridScrollArea } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-scroll-area';
 import { DataGridTable } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-table';
 import {
-  Frame,
   FrameDescription,
   FrameHeader,
-  FramePanel,
   FrameTitle,
 } from '@workspace/askolo-design-system/components/reui/frame';
+import {
+  CardFrame as Frame,
+  CardFramePanel as FramePanel,
+} from '@/components/CardSurfaces';
 
 const arabicGridLabels = {
   sortAscending: 'ترتيب تصاعدي',

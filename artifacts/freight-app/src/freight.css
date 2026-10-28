@@ -1,4 +1,3 @@
-:root { color-scheme: light; }
 * { box-sizing: border-box; }
 html, body, #root { min-width: 320px; min-height: 100%; background: var(--color-background); }
 body { margin: 0; font-family: var(--font-sans); color: var(--color-foreground); }
@@ -33,6 +32,10 @@ a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; bor
 .crumb b { color: var(--color-border); font-weight: 400; }
 .crumb strong { color: var(--color-foreground); font-weight: 600; }
 .topbar-end { display: flex; align-items: center; gap: calc(var(--spacing) * 4); }
+.theme-toggle-button { display: grid; width: 40px; min-width: 40px; height: 40px; place-items: center; padding: 0; color: var(--color-foreground); background: var(--color-background); border: 1px solid var(--color-border); border-radius: var(--radius-md); transition: color .18s, background-color .18s, border-color .18s; }
+.theme-toggle-button:hover { color: var(--color-primary); background: var(--color-accent); border-color: var(--color-ring); }
+.theme-toggle-button:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+.theme-toggle-button svg { width: 18px; height: 18px; }
 .today { display: flex; align-items: center; gap: calc(var(--spacing) * 2); color: var(--color-muted-foreground); font-size: .72rem; }
 .user-badge { display: grid; width: 34px; height: 34px; place-items: center; color: var(--color-primary-foreground); background: var(--color-primary); border-radius: 50%; }
 .mobile-menu { display: none !important; }
@@ -62,9 +65,8 @@ a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; bor
 .skeleton-number { display: block; width: 96px; height: 22px; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--color-muted), var(--color-card), var(--color-muted)); background-size: 180% 100%; animation: shimmer 1.5s infinite; }
 .overview-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, .95fr); gap: calc(var(--spacing) * 4); margin-bottom: calc(var(--spacing) * 4); }
 .dashboard-panel { min-height: 274px; }
-.panel { border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-card); box-shadow: 0 2px 8px color-mix(in oklab, var(--color-foreground) 6%, transparent); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 3); }
-.panel-heading h2, .panel h2 { margin: calc(var(--spacing) * 1) 0 0; color: var(--color-foreground); font-size: 1rem; }
+.panel-heading h2, .issue-panel h2 { margin: calc(var(--spacing) * 1) 0 0; color: var(--color-foreground); font-size: 1rem; }
 .panel-icon { width: 35px; height: 35px; color: var(--color-accent-foreground); background: var(--color-accent); }
 .chart-wrap { display: flex; height: 184px; gap: calc(var(--spacing) * 3); margin-top: calc(var(--spacing) * 4); padding-top: calc(var(--spacing) * 2); }
 .chart-y { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: calc(var(--spacing) * 5); color: var(--color-muted-foreground); font-family: var(--font-mono); font-size: .62rem; }
@@ -197,7 +199,8 @@ table { width: 100%; border-collapse: collapse; }
 
 .login-page { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(420px, .95fr); background: var(--color-background); }
 .login-art { position: relative; display: flex; min-height: 100dvh; flex-direction: column; justify-content: space-between; overflow: hidden; padding: calc(var(--spacing) * 9) clamp(28px, 6vw, 86px); color: var(--color-invert-foreground); background: var(--color-invert); }
-.login-brand { z-index: 2; display: flex; align-items: center; gap: calc(var(--spacing) * 3); font-size: 1rem; font-weight: 700; }
+.login-brand { z-index: 2; display: flex; width: 100%; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 3); font-size: 1rem; font-weight: 700; }
+.login-brand-name { display: flex; align-items: center; gap: calc(var(--spacing) * 3); }
 .login-art-copy { z-index: 2; max-width: 470px; padding-bottom: calc(var(--spacing) * 9); }
 .login-art-copy .eyebrow { color: var(--color-accent); }
 .login-art-copy h1 { margin: calc(var(--spacing) * 3) 0 calc(var(--spacing) * 4); font-size: clamp(2.8rem, 6vw, 4.8rem); line-height: 1.16; letter-spacing: -.05em; font-weight: 700; }
