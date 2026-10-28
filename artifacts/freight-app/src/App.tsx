@@ -28,7 +28,7 @@ type Notice = { message: string; error?: boolean } | null;
 const statusNames: Record<DeliveryStatus, string> = {
   pending: 'قيد الانتظار', in_transit: 'في الطريق', delivered: 'تم التسليم', cancelled: 'ملغاة',
 };
-const money = (n?: number) => new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR', maximumFractionDigits: 0 }).format(n || 0);
+const money = (n?: number) => `${new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(n ?? 0)} (ج.م)`;
 const date = (value?: string) => value ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(value)) : '—';
 const routes: { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[] = [
   { key: 'dashboard', path: '/', label: 'نظرة عامة', icon: LayoutDashboard },
@@ -243,7 +243,7 @@ function ItemsPage() {
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات الصنف':'إضافة صنف للمخزون'} onClose={()=>setEditing(null)}>{editing>0&&itemDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات الصنف…</p>}<form className="form-grid" onSubmit={submit}>
       <Field label="اسم الصنف"><input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الفئة"><input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></Field>
-      <Field label="سعر الوحدة (ر.س)"><input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label="وحدة القياس"><input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
+      <Field label="سعر الوحدة (ج.م)"><input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label="وحدة القياس"><input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
       <Field label="الوزن (كجم)"><input type="number" min="0" step="0.1" value={form.weight} onChange={e=>setForm({...form,weight:e.target.value})}/></Field><Field label="الأبعاد"><input value={form.dimensions} onChange={e=>setForm({...form,dimensions:e.target.value})}/></Field>
       <Field label="الوصف" wide><textarea rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></Field>
       <div className="modal-actions"><button type="button" className="button button-outline" onClick={()=>setEditing(null)}>إلغاء</button><button className="button button-primary" disabled={create.isPending||update.isPending}>حفظ الصنف</button></div>
