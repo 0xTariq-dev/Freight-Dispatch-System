@@ -19,21 +19,27 @@ function getInitialPreferences(): ThemePreferences {
   }
 
   return {
-    accountThemeId: 'blueHorizon',
+    accountThemeId: mode === 'dark' ? 'openSpectrum' : 'blueHorizon',
     mode,
     surfaceStyles: {
       light: 'soft',
-      dark: 'tinted',
+      dark: 'soft',
     },
     spaceOverrides: {},
   };
 }
 
 export function FreightThemeProvider({ children }: { children: ReactNode }) {
-  const [defaultPreferences] = useState<ThemePreferences>(getInitialPreferences);
-  const persistPreferences = useCallback((preferences: ResolvedThemePreferences) => {
+  const [preferences, setPreferences] = useState<ThemePreferences>(getInitialPreferences);
+  const updatePreferences = useCallback((next: ResolvedThemePreferences) => {
+    const mode = next.mode;
+    setPreferences({
+      ...next,
+      accountThemeId: mode === 'dark' ? 'openSpectrum' : 'blueHorizon',
+      surfaceStyles: { ...next.surfaceStyles, dark: 'soft', light: 'soft' },
+    });
     try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, preferences.mode);
+      window.localStorage.setItem(THEME_STORAGE_KEY, mode);
     } catch {
       // The theme still changes for this session if storage is unavailable.
     }
@@ -41,8 +47,8 @@ export function FreightThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeProvider
-      defaultPreferences={defaultPreferences}
-      onChange={persistPreferences}
+      value={preferences}
+      onChange={updatePreferences}
     >
       {children}
     </ThemeProvider>

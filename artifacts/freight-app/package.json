@@ -32,6 +32,7 @@
     "wouter": "^3.3.5"
   },
   "dependencies": {
-    "@tanstack/react-table": "^9.3.1"
+    "@tanstack/react-table": "^9.3.1",
+    "cn": "0.4.0"
   }
 }

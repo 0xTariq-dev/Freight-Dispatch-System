@@ -5,9 +5,9 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
 import { useAuth } from '@workspace/replit-auth-web';
 import {
-  Activity, ArrowDownLeft, ArrowLeft, ArrowUpLeft, Box, CalendarDays,
-  Check, CircleAlert, Download, FileSpreadsheet, FileText,
-  LayoutDashboard, LogOut, Menu, Package, Plus, ReceiptText, Search, Truck, Users, X,
+  Activity, ArrowDownLeft, ArrowLeft, Box, CalendarDays,
+  Check, CircleAlert, Download, FileSpreadsheet, FileText, Trash2,
+  LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Truck, Users, X,
   UserRound,
 } from 'lucide-react';
 import {
@@ -21,6 +21,17 @@ import {
 } from '@workspace/api-client-react';
 import type { Delivery, DeliveryStatus, Item, Receipt } from '@workspace/api-client-react';
 import { Alert, AlertDescription, AlertTitle } from '@workspace/askolo-design-system/components/reui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@workspace/askolo-design-system/components/reui/ui/alert-dialog';
 import { Badge } from '@workspace/askolo-design-system/components/reui/badge';
 import { Card } from '@workspace/askolo-design-system/components/reui/ui/card';
 import { DataGridColumnHeader } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-column-header';
@@ -47,9 +58,10 @@ import {
   SelectValue,
 } from '@workspace/askolo-design-system/components/reui/ui/select';
 import { Textarea } from '@workspace/askolo-design-system/components/reui/ui/textarea';
+import { C1Sidebar } from '@/components/examples/c-sidebar-1';
+import { InlineEditField } from '@/components/examples/c-label-12';
 import { CardFrame as Frame, CardFramePanel as FramePanel } from '@/components/CardSurfaces';
 import { ReUiDataGrid } from '@/components/ReUiDataGrid';
-import { RowContextMenu } from '@/components/RowContextMenu';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import NotFound from '@/pages/not-found';
 
@@ -154,14 +166,7 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
   const [location] = useLocation();
   const current = routes.find(r => r.path === location || (r.path !== '/' && location.startsWith(r.path)))?.label || 'مساحة العمل';
   return <div className="app-shell" dir="rtl">
-    <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>
-      <Link href="/" className="sidebar-brand"><span className="brand-symbol"><Truck size={20}/></span><span>فريت مانجر<small>مركز العمليات</small></span></Link>
-      <div className="side-section-label">القائمة الرئيسية</div>
-      <nav id="primary-navigation" aria-label="التنقل الرئيسي" className="side-nav">
-        {routes.map(({key,path,label,icon:Icon})=><Link key={key} href={path} onClick={()=>setMobileOpen(false)} aria-current={current===label?'page':undefined} className={`side-link ${current===label?'active':''}`} data-testid={`link-nav-${key}`}><Icon size={18}/><span>{label}</span>{key==='deliveries' && <span className="nav-arrow"><ArrowUpLeft size={14}/></span>}</Link>)}
-      </nav>
-      <div className="sidebar-bottom"><div className="sidebar-note"><span className="note-dot"/><div><strong>حالة النظام</strong><small>الخدمات تعمل بشكل طبيعي</small></div></div><Button variant="ghost" className="side-link logout-link" onClick={logout} data-testid="button-logout"><LogOut size={18}/><span>تسجيل الخروج</span></Button></div>
-    </aside>
+    <C1Sidebar routes={routes} current={current} mobileOpen={mobileOpen} logout={logout} onNavigate={()=>setMobileOpen(false)}/>
     {mobileOpen && <Button variant="ghost" size="icon" className="mobile-scrim" aria-label="إغلاق القائمة" onClick={()=>setMobileOpen(false)}/>}
     <div className="workspace">
       <header className="topbar"><Button variant="ghost" size="icon" className="icon-button mobile-menu" aria-label="فتح القائمة" aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={20}/></Button><div className="crumb"><span>مساحة العمل</span><b>/</b><strong>{current}</strong></div><div className="topbar-end"><span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat('ar-SA',{dateStyle:'full'}).format(new Date())}</span><ThemeToggleButton/><span className="user-badge"><UserRound size={17}/></span></div></header>
@@ -182,6 +187,29 @@ function NoticeBar({ notice, close }: { notice: Notice; close: () => void }) {
     <Button type="button" variant="ghost" size="icon-sm" aria-label="إغلاق التنبيه" onClick={close}><X aria-hidden="true"/></Button>
   </Alert>;
   return <div role="status" className="notice"><span><Check aria-hidden="true" size={17}/></span>{notice.message}<Button type="button" variant="ghost" size="icon-sm" onClick={close} aria-label="إغلاق التنبيه"><X size={16}/></Button></div>;
+}
+function ConfirmDeleteDialog({ open, title, description, onCancel, onConfirm }: {
+  open:boolean;
+  title:string;
+  description:string;
+  onCancel:()=>void;
+  onConfirm:()=>void;
+}) {
+  return <AlertDialog open={open} onOpenChange={(next)=>{if(!next)onCancel();}}>
+    <AlertDialogContent size="sm">
+      <AlertDialogHeader>
+        <AlertDialogMedia className="bg-destructive/10 text-destructive">
+          <Trash2 aria-hidden="true"/>
+        </AlertDialogMedia>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel variant="outline" onClick={onCancel}>إلغاء</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" onClick={onConfirm}>حذف</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
 }
 function LoadingBlock() { return <div className="loading-block" aria-label="جارٍ التحميل"><i/><i/><i/></div>; }
 function QueryState({ loading, error, retry, empty, children }: { loading:boolean; error:boolean; retry:()=>void; empty?:boolean; children?:ReactNode }) {
@@ -210,8 +238,14 @@ function SearchBox({ value, onChange, placeholder='ابحث بالاسم أو ا
 function Modal({ title, onClose, children }: { title:string; onClose:()=>void; children:ReactNode }) {
   return <Dialog open onOpenChange={open=>{if(!open)onClose();}}><DialogContent className="modal" showCloseButton={false}><DialogHeader className="modal-header"><div><span className="eyebrow">بيانات السجل</span><DialogTitle className="modal-title">{title}</DialogTitle></div><DialogClose aria-label="إغلاق" render={<Button variant="ghost" size="icon-sm" className="icon-button"/>}><X size={19}/><span className="sr-only">إغلاق</span></DialogClose></DialogHeader>{children}</DialogContent></Dialog>;
 }
-function Field({ label, children, wide=false }: { label:string; children:ReactNode; wide?:boolean }) {
-  return <Label className={`field ${wide?'field-wide':''}`}><span>{label}</span>{children}</Label>;
+function Field({ label, children, wide=false, value, inlineEdit=false }: {
+  label:string;
+  children:ReactNode;
+  wide?:boolean;
+  value?:ReactNode;
+  inlineEdit?:boolean;
+}) {
+  return <InlineEditField label={label} value={value} inlineEditing={inlineEdit} className={`field ${wide?'field-wide':''}`}>{children}</InlineEditField>;
 }
 type SelectOption = { value:string; label:string };
 function AppSelect({ value, onValueChange, options, placeholder, id, ariaLabel, ariaLabelledBy, className, size='default', required=false }: {
@@ -250,7 +284,7 @@ function DashboardPage() {
   const rows=revenue.data||[];
   const recentRows=useMemo(()=>recent.data||[],[recent.data]);
   const recentColumns=useMemo<ColumnDef<DataGridFeatures,(typeof recentRows)[number]>[]>(()=>[
-    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=><RowContextMenu href={`/deliveries/${row.original.id}`} triggerClassName="tracking-link">{row.original.trackingNumber}</RowContextMenu>},
+    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=><Link href={`/deliveries/${row.original.id}`} className="tracking-link">{row.original.trackingNumber}</Link>},
     {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>},
     {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title="الوجهة"/>},
     {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title="الحالة"/>,cell:({row})=><StatusPill status={row.original.status}/>},
@@ -278,7 +312,7 @@ function DashboardPage() {
     </div>
     <section className="recent-section"><div className="panel-heading"><div><span className="eyebrow">آخر التحديثات</span><h2>أحدث الشحنات</h2></div><Button variant="ghost" nativeButton={false} render={<Link href="/deliveries"/>}>كل الشحنات <ArrowLeft size={15}/></Button></div>
       <QueryState loading={recent.isLoading} error={recent.isError} retry={()=>recent.refetch()} empty={!recent.isLoading&&!!recent.data&&recent.data.length===0}>
-        <ReUiDataGrid title="الشحنات الأخيرة" description="متابعة مختصرة لأحدث الرحلات." data={recentRows} columns={recentColumns} emptyMessage="لا توجد شحنات حديثة."/>
+        <ReUiDataGrid title="الشحنات الأخيرة" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={recentRows} columns={recentColumns} emptyMessage="لا توجد شحنات حديثة." getRowActions={(delivery)=>({href:`/deliveries/${delivery.id}`})}/>
       </QueryState>
     </section>
   </div>;
@@ -299,9 +333,11 @@ function ClientsPage() {
   const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListClientsQueryKey()}),[qc]);
   const openForm=useCallback((client?:ClientRecord)=>{setEditing(client?.id??0);setForm(client?{name:client.name,email:client.email,phone:client.phone,address:client.address,company:client.company||'',notes:client.notes||''}:emptyClient);},[]);
   function submit(e:FormEvent) {e.preventDefault();const data={...form};const finish=()=>{setEditing(null);setNotice({message:editing?'تم تحديث بيانات العميل':'تمت إضافة العميل'});refresh();}; if(editing){update.mutate({id:editing,data},{onSuccess:finish,onError:()=>setNotice({message:'تعذر حفظ بيانات العميل',error:true})});}else{create.mutate({data},{onSuccess:finish,onError:()=>setNotice({message:'تعذر إضافة العميل',error:true})});}}
-  const del=useCallback((id:number,name:string)=>{if(!window.confirm(`هل تريد حذف العميل «${name}»؟`))return;remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف العميل'});refresh()},onError:()=>setNotice({message:'تعذر حذف العميل',error:true})});},[remove,refresh]);
+  const [deleteTarget,setDeleteTarget]=useState<{id:number;name:string}|null>(null);
+  const del=useCallback((id:number,name:string)=>setDeleteTarget({id,name}),[]);
+  const confirmDelete=useCallback(()=>{if(!deleteTarget)return;const {id}=deleteTarget;setDeleteTarget(null);remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف العميل'});refresh()},onError:()=>setNotice({message:'تعذر حذف العميل',error:true})});},[deleteTarget,remove,refresh]);
   const columns=useMemo<ColumnDef<DataGridFeatures,ClientRecord>[]>(()=>[
-    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>,cell:({row})=><RowContextMenu href={`/clients/${row.original.id}`} triggerClassName="entity-name detail-link" onEdit={()=>openForm(row.original)} onDelete={()=>del(row.original.id,row.original.name)}><span className="initial-avatar">{row.original.name.slice(0,1)}</span><strong>{row.original.name}</strong></RowContextMenu>},
+    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>,cell:({row})=><Link href={`/clients/${row.original.id}`} className="entity-name detail-link"><span className="initial-avatar">{row.original.name.slice(0,1)}</span><strong>{row.original.name}</strong></Link>},
     {accessorKey:'company',header:({column})=><DataGridColumnHeader column={column} title="الشركة"/>,cell:({row})=>row.original.company||'—'},
     {accessorKey:'phone',header:({column})=><DataGridColumnHeader column={column} title="الهاتف"/>,cell:({row})=><span dir="ltr" className="numeric">{row.original.phone}</span>},
     {accessorKey:'email',header:({column})=><DataGridColumnHeader column={column} title="البريد الإلكتروني"/>,cell:({row})=><span className="email-cell">{row.original.email}</span>},
@@ -310,14 +346,15 @@ function ClientsPage() {
   return <div className="page-enter"><PageHeading eyebrow="العلاقات التجارية" title="العملاء" description="إدارة جهات التواصل وعناوين الاستلام والتسليم." action={<Button type="button" onClick={()=>openForm()}><Plus size={17}/> إضافة عميل</Button>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم العميل أو الشركة أو الهاتف"/><span className="result-count">{filtered.length} عميل</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&clients.length===0}>
-      <ReUiDataGrid title="دليل العملاء" description="اضغط على اسم العميل لعرض بياناته." data={filtered} columns={columns} emptyMessage="لا توجد نتائج مطابقة."/>
+      <ReUiDataGrid title="دليل العملاء" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد نتائج مطابقة." getRowActions={(client)=>({href:`/clients/${client.id}`,onEdit:()=>openForm(client),onDelete:()=>del(client.id,client.name)})}/>
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات العميل':'إضافة عميل جديد'} onClose={()=>setEditing(null)}>{editing>0&&clientDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات العميل…</p>}<form className="form-grid" onSubmit={submit}>
-      <Field label="اسم العميل"><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الشركة"><Input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></Field>
-      <Field label="البريد الإلكتروني"><Input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></Field><Field label="رقم الهاتف"><Input required value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></Field>
-      <Field label="العنوان" wide><Input required value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></Field><Field label="ملاحظات" wide><Textarea rows={3} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field>
+      <Field label="اسم العميل" value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الشركة" value={form.company} inlineEdit={editing>0}><Input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></Field>
+      <Field label="البريد الإلكتروني" value={form.email} inlineEdit={editing>0}><Input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></Field><Field label="رقم الهاتف" value={form.phone} inlineEdit={editing>0}><Input required value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></Field>
+      <Field label="العنوان" value={form.address} inlineEdit={editing>0} wide><Input required value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit={editing>0} wide><Textarea rows={3} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field>
       <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEditing(null)}>إلغاء</Button><Button type="submit" disabled={create.isPending||update.isPending}>{create.isPending||update.isPending?'جارٍ الحفظ…':'حفظ بيانات العميل'}</Button></div>
     </form></Modal>}
+    <ConfirmDeleteDialog open={Boolean(deleteTarget)} title="حذف العميل؟" description={deleteTarget?`سيتم حذف العميل «${deleteTarget.name}». لا يمكن التراجع عن هذا الإجراء.`:''} onCancel={()=>setDeleteTarget(null)} onConfirm={confirmDelete}/>
   </div>;
 }
 
@@ -351,27 +388,30 @@ function ItemsPage() {
   const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListItemsQueryKey()}),[qc]);
   const openForm=useCallback((item?:Item)=>{setEditing(item?.id??0);setForm(item?{name:item.name,description:item.description||'',category:item.category,unitPrice:String(item.unitPrice),unit:item.unit,weight:item.weight?String(item.weight):'',dimensions:item.dimensions||''}:emptyItem);},[]);
   function submit(e:FormEvent){e.preventDefault();const data={name:form.name,description:form.description,category:form.category,unitPrice:Number(form.unitPrice),unit:form.unit,...(form.weight?{weight:Number(form.weight)}:{}),...(form.dimensions?{dimensions:form.dimensions}:{})};const done=()=>{setEditing(null);setNotice({message:editing?'تم تحديث الصنف':'تمت إضافة الصنف'});refresh();};if(editing)update.mutate({id:editing,data},{onSuccess:done,onError:()=>setNotice({message:'تعذر حفظ الصنف',error:true})});else create.mutate({data},{onSuccess:done,onError:()=>setNotice({message:'تعذر إضافة الصنف',error:true})});}
-  const del=useCallback((item:Item)=>{if(!window.confirm(`هل تريد حذف الصنف «${item.name}»؟`))return;remove.mutate({id:item.id},{onSuccess:()=>{setNotice({message:'تم حذف الصنف'});refresh()},onError:()=>setNotice({message:'تعذر حذف الصنف',error:true})});},[remove,refresh]);
+  const [deleteTarget,setDeleteTarget]=useState<Item|null>(null);
+  const del=useCallback((item:Item)=>setDeleteTarget(item),[]);
+  const confirmDelete=useCallback(()=>{if(!deleteTarget)return;const {id}=deleteTarget;setDeleteTarget(null);remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف الصنف'});refresh()},onError:()=>setNotice({message:'تعذر حذف الصنف',error:true})});},[deleteTarget,remove,refresh]);
   const columns=useMemo<ColumnDef<DataGridFeatures,Item>[]>(()=>[
-    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title="الصنف"/>,cell:({row})=><RowContextMenu href={`/items/${row.original.id}`} triggerClassName="entity-name detail-link" onEdit={()=>openForm(row.original)} onDelete={()=>del(row.original)}><span className="item-icon"><Package aria-hidden="true" size={17}/></span><strong>{row.original.name}</strong></RowContextMenu>},
+    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title="الصنف"/>,cell:({row})=><Link href={`/items/${row.original.id}`} className="entity-name detail-link"><span className="item-icon"><Package aria-hidden="true" size={17}/></span><strong>{row.original.name}</strong></Link>},
     {accessorKey:'category',header:({column})=><DataGridColumnHeader column={column} title="الفئة"/>,cell:({row})=><Badge variant="outline">{row.original.category}</Badge>},
     {accessorKey:'description',header:({column})=><DataGridColumnHeader column={column} title="الوصف"/>,cell:({row})=><span className="address-cell">{row.original.description||'—'}</span>},
     {accessorKey:'unitPrice',header:({column})=><DataGridColumnHeader column={column} title="سعر الوحدة"/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.unitPrice)}</span>},
     {accessorKey:'unit',header:({column})=><DataGridColumnHeader column={column} title="الوحدة"/>},
     {accessorKey:'weight',header:({column})=><DataGridColumnHeader column={column} title="الوزن"/>,cell:({row})=>row.original.weight?`${row.original.weight} كجم`:'—'},
-  ],[del,openForm]);
+  ],[]);
   return <div className="page-enter"><PageHeading eyebrow="إدارة المنتجات" title="المخزون" description="كتالوج الأصناف والأسعار والوحدات المستخدمة في الشحنات." action={<Button type="button" onClick={()=>openForm()}><Plus size={17}/> إضافة صنف</Button>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث عن صنف أو فئة"/><span className="result-count">{filtered.length} صنف</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&data.length===0}>
-      <ReUiDataGrid title="أصناف المخزون" description="اضغط على اسم الصنف لعرض بياناته." data={filtered} columns={columns} emptyMessage="لا توجد أصناف مطابقة."/>
+      <ReUiDataGrid title="أصناف المخزون" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد أصناف مطابقة." getRowActions={(item)=>({href:`/items/${item.id}`,onEdit:()=>openForm(item),onDelete:()=>del(item)})}/>
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات الصنف':'إضافة صنف للمخزون'} onClose={()=>setEditing(null)}>{editing>0&&itemDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات الصنف…</p>}<form className="form-grid" onSubmit={submit}>
-      <Field label="اسم الصنف"><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الفئة"><Input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></Field>
-      <Field label="سعر الوحدة (ج.م)"><Input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label="وحدة القياس"><Input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
-      <Field label="الوزن (كجم)"><Input type="number" min="0" step="0.1" value={form.weight} onChange={e=>setForm({...form,weight:e.target.value})}/></Field><Field label="الأبعاد"><Input value={form.dimensions} onChange={e=>setForm({...form,dimensions:e.target.value})}/></Field>
-      <Field label="الوصف" wide><Textarea rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></Field>
+      <Field label="اسم الصنف" value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الفئة" value={form.category} inlineEdit={editing>0}><Input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></Field>
+      <Field label="سعر الوحدة (ج.م)" value={form.unitPrice} inlineEdit={editing>0}><Input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label="وحدة القياس" value={form.unit} inlineEdit={editing>0}><Input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
+      <Field label="الوزن (كجم)" value={form.weight} inlineEdit={editing>0}><Input type="number" min="0" step="0.1" value={form.weight} onChange={e=>setForm({...form,weight:e.target.value})}/></Field><Field label="الأبعاد" value={form.dimensions} inlineEdit={editing>0}><Input value={form.dimensions} onChange={e=>setForm({...form,dimensions:e.target.value})}/></Field>
+      <Field label="الوصف" value={form.description} inlineEdit={editing>0} wide><Textarea rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></Field>
       <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEditing(null)}>إلغاء</Button><Button type="submit" disabled={create.isPending||update.isPending}>حفظ الصنف</Button></div>
     </form></Modal>}
+    <ConfirmDeleteDialog open={Boolean(deleteTarget)} title="حذف الصنف؟" description={deleteTarget?`سيتم حذف الصنف «${deleteTarget.name}». لا يمكن التراجع عن هذا الإجراء.`:''} onCancel={()=>setDeleteTarget(null)} onConfirm={confirmDelete}/>
   </div>;
 }
 
@@ -404,20 +444,22 @@ function DeliveriesPage() {
   const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()}),[qc]);
   function submit(e:FormEvent){e.preventDefault();const client=clients.data?.find(c=>c.id===Number(form.clientId));if(!client){setNotice({message:'اختر عميلاً صالحاً للشحنة',error:true});return;}const item=items.data?.find(i=>i.id===Number(form.itemId));if(!item){setNotice({message:'اختر صنفاً صالحاً للشحنة',error:true});return;}create.mutate({data:{clientId:client.id,originAddress:form.originAddress,destinationAddress:form.destinationAddress,scheduledDate:new Date(form.scheduledDate).toISOString(),notes:form.notes,lineItems:[{itemId:item.id,quantity:Number(form.quantity),unitPrice:item.unitPrice}]}},{onSuccess:d=>{setOpen(false);setForm(emptyDelivery);setNotice({message:`تم إنشاء الشحنة ${d.trackingNumber}`});refresh();},onError:()=>setNotice({message:'تعذر إنشاء الشحنة',error:true})});}
   const status=useCallback((d:Delivery,next:DeliveryStatus)=>{updateStatus.mutate({id:d.id,data:{status:next}},{onSuccess:()=>{setNotice({message:`تم تحديث الحالة إلى ${statusNames[next]}`});refresh();qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});},onError:()=>setNotice({message:'تعذر تحديث حالة الشحنة',error:true})});},[qc,refresh,updateStatus]);
-  const del=useCallback((d:Delivery)=>{if(!window.confirm(`حذف الشحنة ${d.trackingNumber}؟`))return;remove.mutate({id:d.id},{onSuccess:()=>{setNotice({message:'تم حذف الشحنة'});refresh()},onError:()=>setNotice({message:'تعذر حذف الشحنة',error:true})});},[refresh,remove]);
+  const [deleteTarget,setDeleteTarget]=useState<Delivery|null>(null);
+  const del=useCallback((delivery:Delivery)=>setDeleteTarget(delivery),[]);
+  const confirmDelete=useCallback(()=>{if(!deleteTarget)return;const {id}=deleteTarget;setDeleteTarget(null);remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف الشحنة'});refresh()},onError:()=>setNotice({message:'تعذر حذف الشحنة',error:true})});},[deleteTarget,refresh,remove]);
   const columns=useMemo<ColumnDef<DataGridFeatures,Delivery>[]>(()=>[
-    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=><RowContextMenu href={`/deliveries/${row.original.id}`} triggerClassName="tracking-link" onDelete={()=>del(row.original)}>{row.original.trackingNumber}</RowContextMenu>},
+    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=><Link href={`/deliveries/${row.original.id}`} className="tracking-link">{row.original.trackingNumber}</Link>},
     {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>},
     {accessorKey:'originAddress',header:({column})=><DataGridColumnHeader column={column} title="من"/>,cell:({row})=><span className="address-cell">{row.original.originAddress}</span>},
     {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title="إلى"/>,cell:({row})=><span className="address-cell">{row.original.destinationAddress}</span>},
     {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title="موعد التسليم"/>,cell:({row})=>date(row.original.scheduledDate)},
     {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title="الحالة"/>,cell:({row})=><div className="status-select"><AppSelect value={row.original.status} onValueChange={value=>{if(value)status(row.original,value as DeliveryStatus)}} ariaLabel={`حالة الشحنة ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div>},
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title="الإجمالي"/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
-  ],[del,status]);
+  ],[status]);
   return <div className="page-enter"><PageHeading eyebrow="إدارة النقل" title="الشحنات" description="تابع حالة الإرسال ومواعيد التسليم وتفاصيل كل رحلة." action={<Button type="button" onClick={()=>setOpen(true)}><Plus size={17}/> إنشاء شحنة</Button>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="رقم التتبع أو العميل أو العنوان"/><div className="filter-select"><span>الحالة</span><AppSelect value={filter||'all'} onValueChange={value=>setFilter(value==='all'?'':value||'')} ariaLabel="تصفية الشحنات حسب الحالة" className="filter-trigger" size="sm" options={[{value:'all',label:'كل الحالات'},...Object.entries(statusNames).map(([value,label])=>({value,label}))]}/></div><span className="result-count">{filtered.length} شحنة</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}>
-      <ReUiDataGrid title="سجل الشحنات" description="افتح رقم التتبع لعرض تفاصيل الرحلة." data={filtered} columns={columns} emptyMessage="لا توجد شحنات مطابقة."/>
+      <ReUiDataGrid title="سجل الشحنات" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد شحنات مطابقة." getRowActions={(delivery)=>({href:`/deliveries/${delivery.id}`,onDelete:()=>del(delivery)})}/>
     </QueryState>
     {open&&<Modal title="إنشاء شحنة جديدة" onClose={()=>setOpen(false)}><form className="form-grid" onSubmit={submit}>
       <SelectField label="العميل" value={form.clientId||null} onValueChange={value=>setForm({...form,clientId:value||''})} placeholder="اختر العميل" required options={(clients.data||[]).map(c=>({value:String(c.id),label:c.name}))}/>
@@ -427,6 +469,7 @@ function DeliveriesPage() {
       <Field label="ملاحظات" wide><Textarea rows={3} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field>
       <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setOpen(false)}>إلغاء</Button><Button type="submit" disabled={create.isPending}>{create.isPending?'جارٍ الإنشاء…':'إنشاء الشحنة'}</Button></div>
     </form></Modal>}
+    <ConfirmDeleteDialog open={Boolean(deleteTarget)} title="حذف الشحنة؟" description={deleteTarget?`سيتم حذف الشحنة «${deleteTarget.trackingNumber}». لا يمكن التراجع عن هذا الإجراء.`:''} onCancel={()=>setDeleteTarget(null)} onConfirm={confirmDelete}/>
   </div>;
 }
 

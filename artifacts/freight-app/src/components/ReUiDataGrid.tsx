@@ -1,14 +1,22 @@
-import type { ReactNode } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { useTable, type ColumnDef } from '@tanstack/react-table';
+import { Eye, Pencil, Trash2 } from 'lucide-react';
 import {
   DataGrid,
   DataGridContainer,
   dataGridFeatures,
   type DataGridFeatures,
 } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid';
-import { DataGridPagination } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-pagination';
 import { DataGridScrollArea } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-scroll-area';
 import { DataGridTable } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-table';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@workspace/askolo-design-system/components/reui/ui/context-menu';
 import {
   FrameDescription,
   FrameHeader,
@@ -18,6 +26,8 @@ import {
   CardFrame as Frame,
   CardFramePanel as FramePanel,
 } from '@/components/CardSurfaces';
+import { C5Pagination } from '@/components/examples/c-pagination-5';
+import { Link } from 'wouter';
 
 const arabicGridLabels = {
   sortAscending: 'ترتيب تصاعدي',
@@ -63,6 +73,11 @@ type ReUiDataGridProps<TData extends object> = {
   emptyMessage?: ReactNode;
   className?: string;
   wrapFrame?: boolean;
+  getRowActions?: (row: TData) => {
+    href: string;
+    onEdit?: () => void;
+    onDelete?: () => void;
+  };
 };
 
 export function ReUiDataGrid<TData extends object>({
@@ -74,12 +89,27 @@ export function ReUiDataGrid<TData extends object>({
   emptyMessage = 'لا توجد سجلات مطابقة',
   className,
   wrapFrame = true,
+  getRowActions,
 }: ReUiDataGridProps<TData>) {
+  const [contextRow, setContextRow] = useState<TData | null>(null);
   const table = useTable({
     features: dataGridFeatures,
     data,
     columns,
   });
+
+  const captureRowContext = (event: React.MouseEvent<HTMLDivElement>) => {
+    const rowElement = (event.target as HTMLElement).closest<HTMLTableRowElement>('tbody tr[data-row-id]');
+    if (!rowElement) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    const index = Number(rowElement.dataset.rowId);
+    setContextRow(Number.isInteger(index) ? data[index] ?? null : null);
+  };
+
+  const rowActions = contextRow && getRowActions ? getRowActions(contextRow) : undefined;
 
   const grid = (
     <DataGrid
@@ -92,13 +122,54 @@ export function ReUiDataGrid<TData extends object>({
       tableClassNames={{ base: 'min-w-[720px]' }}
     >
       <DataGridContainer>
-        <DataGridScrollArea orientation="horizontal">
-          <DataGridTable />
-        </DataGridScrollArea>
+        <div className="data-grid-table-padding">
+          <DataGridScrollArea orientation="horizontal">
+            <DataGridTable />
+          </DataGridScrollArea>
+        </div>
       </DataGridContainer>
-      <DataGridPagination sizes={[5, 10, 25, 50]} />
+      <div className="data-grid-pagination-padding">
+        <C5Pagination table={table} recordCount={data.length} labels={arabicGridLabels} />
+      </div>
     </DataGrid>
   );
+
+  const gridWithRowMenu = getRowActions ? (
+    <ContextMenu open={Boolean(contextRow)} onOpenChange={(open) => { if (!open) setContextRow(null); }}>
+      <ContextMenuTrigger
+        render={<div className="data-grid-context-surface" onContextMenuCapture={captureRowContext} />}
+      >
+        {grid}
+      </ContextMenuTrigger>
+      {rowActions && (
+        <ContextMenuContent>
+          <ContextMenuGroup>
+            <ContextMenuItem render={<Link href={rowActions.href} />}>
+              <Eye aria-hidden="true" />
+              عرض التفاصيل
+            </ContextMenuItem>
+            {rowActions.onEdit && (
+              <ContextMenuItem onClick={rowActions.onEdit}>
+                <Pencil aria-hidden="true" />
+                تعديل
+              </ContextMenuItem>
+            )}
+          </ContextMenuGroup>
+          {rowActions.onDelete && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuGroup>
+                <ContextMenuItem variant="destructive" onClick={rowActions.onDelete}>
+                  <Trash2 aria-hidden="true" />
+                  حذف
+                </ContextMenuItem>
+              </ContextMenuGroup>
+            </>
+          )}
+        </ContextMenuContent>
+      )}
+    </ContextMenu>
+  ) : grid;
 
   if (!wrapFrame) {
     return (
@@ -107,7 +178,7 @@ export function ReUiDataGrid<TData extends object>({
           <FrameTitle>{title}</FrameTitle>
           {description && <FrameDescription>{description}</FrameDescription>}
         </div>
-        {grid}
+        {gridWithRowMenu}
       </div>
     );
   }
@@ -119,7 +190,7 @@ export function ReUiDataGrid<TData extends object>({
           <FrameTitle>{title}</FrameTitle>
           {description && <FrameDescription>{description}</FrameDescription>}
         </FrameHeader>
-        {grid}
+        {gridWithRowMenu}
       </FramePanel>
     </Frame>
   );
