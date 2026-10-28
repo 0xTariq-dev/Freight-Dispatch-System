@@ -225,12 +225,12 @@ function StatusPill({ status }: { status: DeliveryStatus }) {
 type LineItemRow={itemId:number;itemName:string;quantity:number;unitPrice:number;total:number};
 function LineItemsGrid({title,lines,wrapFrame=true}:{title:string;lines:LineItemRow[];wrapFrame?:boolean}) {
   const columns=useMemo<ColumnDef<DataGridFeatures,LineItemRow>[]>(()=>[
-    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title="الصنف"/>},
+    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title="الصنف"/>,cell:({row})=><Link href={`/items/${row.original.itemId}`} className="detail-link">{row.original.itemName}</Link>},
     {accessorKey:'quantity',header:({column})=><DataGridColumnHeader column={column} title="الكمية"/>},
     {accessorKey:'unitPrice',header:({column})=><DataGridColumnHeader column={column} title="سعر الوحدة"/>,cell:({row})=>money(row.original.unitPrice)},
     {accessorKey:'total',header:({column})=><DataGridColumnHeader column={column} title="الإجمالي"/>,cell:({row})=><span className="numeric">{money(row.original.total)}</span>},
   ],[]);
-  return <ReUiDataGrid title={title} data={lines} columns={columns} emptyMessage="لا توجد أصناف." className="line-items-grid" wrapFrame={wrapFrame}/>;
+  return <ReUiDataGrid title={title} data={lines} columns={columns} emptyMessage="لا توجد أصناف." className="line-items-grid" wrapFrame={wrapFrame} getRowActions={(line)=>({href:`/items/${line.itemId}`})}/>;
 }
 function SearchBox({ value, onChange, placeholder='ابحث بالاسم أو الرقم' }: { value:string; onChange:(v:string)=>void; placeholder?:string }) {
   return <div className="search-box" role="search"><Search size={17}/><Input className="search-input" aria-label={placeholder} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/>{value && <Button type="button" variant="ghost" size="icon-xs" aria-label="مسح البحث" onClick={()=>onChange('')}><X size={15}/></Button>}</div>;
@@ -348,7 +348,7 @@ function ClientsPage() {
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&clients.length===0}>
       <ReUiDataGrid title="دليل العملاء" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد نتائج مطابقة." getRowActions={(client)=>({href:`/clients/${client.id}`,onEdit:()=>openForm(client),onDelete:()=>del(client.id,client.name)})}/>
     </QueryState>
-    {editing!==null&&<Modal title={editing?'تعديل بيانات العميل':'إضافة عميل جديد'} onClose={()=>setEditing(null)}>{editing>0&&clientDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات العميل…</p>}<form className="form-grid" onSubmit={submit}>
+    {editing!==null&&<Modal title={editing?'تعديل بيانات العميل':'إضافة عميل جديد'} onClose={()=>setEditing(null)}>{editing>0&&clientDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات العميل…</p>}<form className="form-grid" onSubmit={submit} key={editing}>
       <Field label="اسم العميل" value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الشركة" value={form.company} inlineEdit={editing>0}><Input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></Field>
       <Field label="البريد الإلكتروني" value={form.email} inlineEdit={editing>0}><Input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></Field><Field label="رقم الهاتف" value={form.phone} inlineEdit={editing>0}><Input required value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></Field>
       <Field label="العنوان" value={form.address} inlineEdit={editing>0} wide><Input required value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit={editing>0} wide><Textarea rows={3} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field>
@@ -404,7 +404,7 @@ function ItemsPage() {
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&data.length===0}>
       <ReUiDataGrid title="أصناف المخزون" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد أصناف مطابقة." getRowActions={(item)=>({href:`/items/${item.id}`,onEdit:()=>openForm(item),onDelete:()=>del(item)})}/>
     </QueryState>
-    {editing!==null&&<Modal title={editing?'تعديل بيانات الصنف':'إضافة صنف للمخزون'} onClose={()=>setEditing(null)}>{editing>0&&itemDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات الصنف…</p>}<form className="form-grid" onSubmit={submit}>
+    {editing!==null&&<Modal title={editing?'تعديل بيانات الصنف':'إضافة صنف للمخزون'} onClose={()=>setEditing(null)}>{editing>0&&itemDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات الصنف…</p>}<form className="form-grid" onSubmit={submit} key={editing}>
       <Field label="اسم الصنف" value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الفئة" value={form.category} inlineEdit={editing>0}><Input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></Field>
       <Field label="سعر الوحدة (ج.م)" value={form.unitPrice} inlineEdit={editing>0}><Input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label="وحدة القياس" value={form.unit} inlineEdit={editing>0}><Input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
       <Field label="الوزن (كجم)" value={form.weight} inlineEdit={editing>0}><Input type="number" min="0" step="0.1" value={form.weight} onChange={e=>setForm({...form,weight:e.target.value})}/></Field><Field label="الأبعاد" value={form.dimensions} inlineEdit={editing>0}><Input value={form.dimensions} onChange={e=>setForm({...form,dimensions:e.target.value})}/></Field>
@@ -494,7 +494,7 @@ function DeliveryDetailPage() {
     </div>
     <LineItemsGrid title="الأصناف المشحونة" lines={d.lineItems}/>
     <div className="total-line"><span>إجمالي الشحنة</span><strong>{money(d.totalAmount)}</strong></div>
-    {edit&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق"><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة"><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم"><Input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" wide><Textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEdit(false)}>إلغاء</Button><Button type="submit" disabled={update.isPending}>حفظ التغييرات</Button></div></form></Modal>}
+    {edit&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق" value={form.originAddress} inlineEdit><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة" value={form.destinationAddress} inlineEdit><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم" value={form.scheduledDate} inlineEdit><Input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit wide><Textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEdit(false)}>إلغاء</Button><Button type="submit" disabled={update.isPending}>حفظ التغييرات</Button></div></form></Modal>}
   </div>;
 }
 function InfoLine({label,value,mono=false}:{label:string;value:string;mono?:boolean}){return <div className="info-line"><span>{label}</span><strong className={mono?'mono':''}>{value}</strong></div>}
@@ -504,7 +504,7 @@ function ReceiptsPage() {
   const [selected,setSelected]=useState(''),[notice,setNotice]=useState<Notice>(null),[search,setSearch]=useState('');
   const list=query.data||[],filtered=useMemo(()=>list.filter(r=>`${r.receiptNumber} ${r.clientName} ${r.trackingNumber||''}`.toLowerCase().includes(search.toLowerCase())),[list,search]);
   const columns=useMemo<ColumnDef<DataGridFeatures,Receipt>[]>(()=>[
-    {accessorKey:'receiptNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم الإيصال"/>,cell:({row})=><RowContextMenu href={`/receipts/${row.original.id}`} triggerClassName="tracking-link">{row.original.receiptNumber}</RowContextMenu>},
+    {accessorKey:'receiptNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم الإيصال"/>,cell:({row})=><Link href={`/receipts/${row.original.id}`} className="tracking-link">{row.original.receiptNumber}</Link>},
     {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=>row.original.trackingNumber||'—'},
     {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>},
     {accessorKey:'issuedAt',header:({column})=><DataGridColumnHeader column={column} title="تاريخ الإصدار"/>,cell:({row})=>date(row.original.issuedAt)},
@@ -514,7 +514,7 @@ function ReceiptsPage() {
   return <div className="page-enter"><PageHeading eyebrow="المستندات المالية" title="الإيصالات" description="إصدار إيصالات مرتبطة بالشحنات والرجوع إلى المستندات السابقة."/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <Card className="issue-panel"><div className="issue-icon"><ReceiptText size={21}/></div><div className="issue-copy"><span className="eyebrow">إيصال جديد</span><h2>إنشاء إيصال من شحنة</h2><p>اختر الشحنة لإصدار إيصال يتضمن تفاصيل العميل والأصناف والقيمة.</p></div><form className="issue-form" onSubmit={issue}><AppSelect value={selected||null} onValueChange={value=>setSelected(value||'')} ariaLabel="الشحنة" placeholder="اختر شحنة" className="issue-select" required options={(deliveries.data||[]).map(d=>({value:String(d.id),label:`${d.trackingNumber} · ${d.clientName}`}))}/><Button type="submit" disabled={!selected||create.isPending}><Plus size={16}/>{create.isPending?'جارٍ الإصدار…':'إصدار الإيصال'}</Button></form></Card>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الإيصال أو العميل"/><span className="result-count">{filtered.length} إيصال</span></div>
-    <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><ReUiDataGrid title="سجل الإيصالات" description="افتح رقم الإيصال لعرض المستند الكامل." data={filtered} columns={columns} emptyMessage="لا توجد إيصالات مطابقة."/></QueryState>
+    <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><ReUiDataGrid title="سجل الإيصالات" description="انقر بزر الفأرة الأيمن على أي صف لعرض المستند." data={filtered} columns={columns} emptyMessage="لا توجد إيصالات مطابقة." getRowActions={(receipt)=>({href:`/receipts/${receipt.id}`})}/></QueryState>
   </div>;
 }
 function ReceiptDetailPage() {

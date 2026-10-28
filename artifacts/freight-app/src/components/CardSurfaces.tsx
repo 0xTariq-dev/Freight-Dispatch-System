@@ -4,8 +4,7 @@ import {
   FramePanel as AskoloFramePanel,
 } from '@workspace/askolo-design-system/components/reui/frame';
 
-const CARD_SURFACE_CLASS =
-  'shadow-md dark:shadow-[0_8px_20px_color-mix(in_oklab,var(--color-background)_78%,transparent)] motion-safe:transition-[transform,box-shadow] motion-safe:hover:-translate-y-0.5 motion-safe:hover:shadow-lg dark:motion-safe:hover:shadow-[0_12px_26px_color-mix(in_oklab,var(--color-background)_86%,transparent)] focus-within:shadow-lg dark:focus-within:shadow-[0_12px_26px_color-mix(in_oklab,var(--color-background)_86%,transparent)]';
+const CARD_SURFACE_CLASS = 'freight-card-surface';
 
 export function CardFrame({
   className,

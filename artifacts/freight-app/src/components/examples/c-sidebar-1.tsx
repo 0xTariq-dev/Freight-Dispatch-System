@@ -64,7 +64,7 @@ export function C1Sidebar({
         <span className="sidebar-brand-copy">فريت مانجر<small>مركز العمليات</small></span>
       </Link>
       <div className="side-section-label">القائمة الرئيسية</div>
-      <nav className="side-nav">
+      <nav id="primary-navigation" className="side-nav">
         {routes.map(({ key, path, label, icon: Icon }) => (
           <Link
             key={key}

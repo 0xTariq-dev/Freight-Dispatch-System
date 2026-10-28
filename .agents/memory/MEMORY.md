@@ -1,3 +1,4 @@
 - [connect-pg-simple session table](connect-pg-session.md) — createTableIfMissing fails with esbuild bundles; create user_sessions table manually via psql.
 - [Replit Auth integration](replit-auth-integration.md) — full Replit Auth (OIDC + custom sessions) replaced password auth; key decisions and tsconfig quirks documented.
 - [Askolo grid compatibility](askolo-grid-compatibility.md) — keep TanStack table and virtual versions aligned across the design system and consumers that share its grid types.
+- [Freight Manager dark theme](freight-manager-theme.md) — use black/gray near-black dark surfaces instead of the navy/blue variant, following Askolo tokens.

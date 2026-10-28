@@ -105,8 +105,9 @@ export function ReUiDataGrid<TData extends object>({
       event.stopPropagation();
       return;
     }
-    const index = Number(rowElement.dataset.rowId);
-    setContextRow(Number.isInteger(index) ? data[index] ?? null : null);
+    const rowId = rowElement.dataset.rowId;
+    const row = table.getRowModel().rows.find((candidate) => candidate.id === rowId);
+    setContextRow(row?.original ?? null);
   };
 
   const rowActions = contextRow && getRowActions ? getRowActions(contextRow) : undefined;
