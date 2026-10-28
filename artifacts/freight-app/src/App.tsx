@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
 import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
 import { useAuth } from '@workspace/replit-auth-web';
 import {
@@ -19,10 +20,24 @@ import {
   useListReceipts, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
 } from '@workspace/api-client-react';
 import type { Delivery, DeliveryStatus, Item, Receipt } from '@workspace/api-client-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/reui/alert';
+import { Badge } from '@/components/reui/badge';
+import { DataGridColumnHeader } from '@/components/reui/data-grid/data-grid-column-header';
+import {
+  Frame,
+  FrameDescription,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from '@/components/reui/frame';
+import { Button } from '@/components/reui/ui/button';
+import { ReUiDataGrid } from '@/components/ReUiDataGrid';
 import NotFound from '@/pages/not-found';
 import './index.css';
 
 const queryClient = new QueryClient();
+type DataGridFeatures = import('@/components/reui/data-grid/data-grid').DataGridFeatures;
+type ClientRecord = { id:number; name:string; email:string; phone:string; address:string; company?:string|null; notes?:string|null };
 type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | 'reports';
 type Notice = { message: string; error?: boolean } | null;
 const statusNames: Record<DeliveryStatus, string> = {
@@ -58,7 +73,9 @@ function AuthenticatedRoutes() {
     <Switch>
       <Route path="/" component={DashboardPage}/>
       <Route path="/clients" component={ClientsPage}/>
+      <Route path="/clients/:id" component={ClientDetailPage}/>
       <Route path="/items" component={ItemsPage}/>
+      <Route path="/items/:id" component={ItemDetailPage}/>
       <Route path="/deliveries" component={DeliveriesPage}/>
       <Route path="/deliveries/:id" component={DeliveryDetailPage}/>
       <Route path="/receipts" component={ReceiptsPage}/>
@@ -98,17 +115,17 @@ function LoginPage() {
       <div className="art-foot"><span>إدارة الشحن بوضوح</span><span>01 — 06</span></div>
     </section>
     <section className="login-panel">
-      <div className="login-form-wrap"><span className="eyebrow">مرحباً بعودتك</span><h2>تسجيل الدخول</h2><p className="muted">أدخل بيانات حسابك للوصول إلى مساحة العمليات.</p>
+      <Frame spacing="lg" className="login-form-frame"><FramePanel><div className="login-form-wrap"><span className="eyebrow">مرحباً بعودتك</span><h2>تسجيل الدخول</h2><p className="muted">أدخل بيانات حسابك للوصول إلى مساحة العمليات.</p>
         <form onSubmit={submit} className="form-stack">
           <label>اسم المستخدم<input autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)} placeholder="اسم المستخدم" data-testid="input-username"/></label>
           <label>كلمة المرور<input autoComplete="current-password" type="password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="كلمة المرور" data-testid="input-password"/></label>
-          {error && <div role="alert" className="form-error"><CircleAlert size={17}/>{error}</div>}
-          <button className="button button-primary button-wide" disabled={busy} data-testid="button-local-login">{busy ? 'جارٍ تسجيل الدخول…' : 'دخول إلى مساحة العمل'}<ArrowLeft size={17}/></button>
+          {error && <Alert variant="destructive"><CircleAlert aria-hidden="true"/><AlertTitle>{error}</AlertTitle></Alert>}
+          <Button type="submit" className="button-wide" disabled={busy} data-testid="button-local-login">{busy ? 'جارٍ تسجيل الدخول…' : 'دخول إلى مساحة العمل'}<ArrowLeft aria-hidden="true"/></Button>
         </form>
         <div className="login-divider"><span>أو</span></div>
-        <button className="button button-outline button-wide" onClick={auth.login} data-testid="button-provider-login"><span className="provider-mark">R</span>الدخول عبر حساب Replit</button>
+        <Button type="button" variant="outline" className="button-wide" onClick={auth.login} data-testid="button-provider-login"><span className="provider-mark">R</span>الدخول عبر حساب Replit</Button>
         <p className="login-secure"><span/> جلسة آمنة ومحمية</p>
-      </div>
+      </div></FramePanel></Frame>
       <div className="login-footer">فريت مانجر <span>•</span> إدارة يومك من نقطة واحدة</div>
     </section>
   </main>;
@@ -141,18 +158,33 @@ function PageHeading({ eyebrow, title, description, action }: { eyebrow: string;
 }
 function NoticeBar({ notice, close }: { notice: Notice; close: () => void }) {
   if (!notice) return null;
-  return <div role="status" className={`notice ${notice.error?'notice-error':''}`}><span>{notice.error?<CircleAlert size={17}/>:<Check size={17}/>}</span>{notice.message}<button onClick={close} aria-label="إغلاق التنبيه"><X size={16}/></button></div>;
+  if (notice.error) return <Alert variant="destructive" className="reui-notice">
+    <CircleAlert aria-hidden="true"/>
+    <AlertTitle>{notice.message}</AlertTitle>
+    <Button type="button" variant="ghost" size="icon-sm" aria-label="إغلاق التنبيه" onClick={close}><X aria-hidden="true"/></Button>
+  </Alert>;
+  return <div role="status" className="notice"><span><Check aria-hidden="true" size={17}/></span>{notice.message}<button type="button" onClick={close} aria-label="إغلاق التنبيه"><X size={16}/></button></div>;
 }
 function LoadingBlock() { return <div className="loading-block" aria-label="جارٍ التحميل"><i/><i/><i/></div>; }
 function QueryState({ loading, error, retry, empty, children }: { loading:boolean; error:boolean; retry:()=>void; empty?:boolean; children?:ReactNode }) {
   if (loading) return <LoadingBlock/>;
-  if (error) return <div className="state-panel"><CircleAlert/><strong>تعذر تحميل البيانات</strong><span>تحقق من الاتصال ثم حاول مرة أخرى.</span><button className="button button-outline" onClick={retry}>إعادة المحاولة</button></div>;
-  if (empty) return <div className="state-panel"><Box/><strong>لا توجد بيانات بعد</strong><span>ستظهر السجلات هنا عند إضافتها إلى النظام.</span></div>;
+  if (error) return <Alert variant="destructive" className="query-alert"><CircleAlert aria-hidden="true"/><AlertTitle>تعذر تحميل البيانات</AlertTitle><AlertDescription>تحقق من الاتصال ثم حاول مرة أخرى.</AlertDescription><Button type="button" variant="outline" onClick={retry}>إعادة المحاولة</Button></Alert>;
+  if (empty) return <Frame spacing="sm" className="empty-frame"><FramePanel><div className="state-panel"><Box aria-hidden="true"/><strong>لا توجد بيانات بعد</strong><span>ستظهر السجلات هنا عند إضافتها إلى النظام.</span></div></FramePanel></Frame>;
   return <>{children}</>;
 }
-function StatusPill({ status }: { status: DeliveryStatus }) { return <span className={`status-pill status-${status}`}><i/>{statusNames[status]}</span>; }
-function DataTable({ headers, children, empty }: { headers:string[]; children:ReactNode; empty?:boolean }) {
-  return <div className="table-frame"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{empty?<tr><td colSpan={headers.length}><div className="inline-empty">لا توجد نتائج مطابقة</div></td></tr>:children}</tbody></table></div>;
+function StatusPill({ status }: { status: DeliveryStatus }) {
+  const variant = status === 'delivered' ? 'success-light' : status === 'cancelled' ? 'destructive-light' : status === 'pending' ? 'warning-light' : 'info-light';
+  return <Badge variant={variant} radius="full">{statusNames[status]}</Badge>;
+}
+type LineItemRow={itemId:number;itemName:string;quantity:number;unitPrice:number;total:number};
+function LineItemsGrid({title,lines,wrapFrame=true}:{title:string;lines:LineItemRow[];wrapFrame?:boolean}) {
+  const columns=useMemo<ColumnDef<DataGridFeatures,LineItemRow>[]>(()=>[
+    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title="الصنف"/>},
+    {accessorKey:'quantity',header:({column})=><DataGridColumnHeader column={column} title="الكمية"/>},
+    {accessorKey:'unitPrice',header:({column})=><DataGridColumnHeader column={column} title="سعر الوحدة"/>,cell:({row})=>money(row.original.unitPrice)},
+    {accessorKey:'total',header:({column})=><DataGridColumnHeader column={column} title="الإجمالي"/>,cell:({row})=><span className="numeric">{money(row.original.total)}</span>},
+  ],[]);
+  return <ReUiDataGrid title={title} data={lines} columns={columns} emptyMessage="لا توجد أصناف." className="line-items-grid" wrapFrame={wrapFrame}/>;
 }
 function SearchBox({ value, onChange, placeholder='ابحث بالاسم أو الرقم' }: { value:string; onChange:(v:string)=>void; placeholder?:string }) {
   return <label className="search-box"><Search size={17}/><input aria-label={placeholder} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/>{value && <button type="button" aria-label="مسح البحث" onClick={()=>onChange('')}><X size={15}/></button>}</label>;
@@ -168,6 +200,15 @@ function DashboardPage() {
   const stats=useGetDashboardStats(), recent=useGetRecentDeliveries(), revenue=useGetRevenueByMonth(), breakdown=useGetDeliveryStatusBreakdown();
   const stat=stats.data;
   const rows=revenue.data||[];
+  const recentRows=useMemo(()=>recent.data||[],[recent.data]);
+  const recentColumns=useMemo<ColumnDef<DataGridFeatures,(typeof recentRows)[number]>[]>(()=>[
+    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=><Link className="tracking-link" href={`/deliveries/${row.original.id}`}>{row.original.trackingNumber}</Link>},
+    {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>},
+    {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title="الوجهة"/>},
+    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title="الحالة"/>,cell:({row})=><StatusPill status={row.original.status}/>},
+    {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title="القيمة"/>,cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
+    {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title="التاريخ"/>,cell:({row})=>date(row.original.scheduledDate)},
+  ],[]);
   const maxRevenue=Math.max(...rows.map(r=>r.revenue),1);
   return <div className="page-enter">
     <PageHeading eyebrow="ملخص العمليات" title="صباح الخير، أهلاً بك" description="هذه صورة سريعة لما يجري في عملياتك اليوم." action={<Link href="/deliveries" className="button button-primary"><Plus size={17}/> شحنة جديدة</Link>}/>
@@ -179,23 +220,23 @@ function DashboardPage() {
       <StatCard title="إيرادات كلية" value={stat?money(stat.totalRevenue):undefined} icon={ArrowDownLeft} detail="إجمالي الإيرادات المسجلة" accent="blue"/>
     </div>
     <div className="overview-grid">
-      <section className="panel revenue-panel"><div className="panel-heading"><div><span className="eyebrow">الأداء المالي</span><h2>الإيرادات الشهرية</h2></div><span className="panel-icon"><Activity size={18}/></span></div>
+      <Frame spacing="sm" className="dashboard-panel"><FramePanel><FrameHeader><div><span className="eyebrow">الأداء المالي</span><FrameTitle>الإيرادات الشهرية</FrameTitle></div><span className="panel-icon"><Activity size={18}/></span></FrameHeader>
         {revenue.isLoading?<LoadingBlock/>:revenue.isError?<RetryInline onClick={()=>revenue.refetch()}/>:rows.length===0?<div className="compact-empty">لا توجد بيانات إيرادات لهذه الفترة.</div>:<div className="chart-wrap"><div className="chart-y"><span>{money(maxRevenue)}</span><span>{money(maxRevenue/2)}</span><span>٠</span></div><div className="chart-bars">{rows.map((r,i)=><div className="bar-column" key={`${r.year}-${r.month}`} title={`${r.label||r.month}: ${money(r.revenue)}`}><span className="bar-value">{money(r.revenue)}</span><div className="bar-track"><div className={`bar ${i===rows.length-1?'bar-current':''}`} style={{height:`${Math.max(4,(r.revenue/maxRevenue)*100)}%`}}/></div><span className="bar-label">{r.label||r.month}</span></div>)}</div></div>}
-      </section>
-      <section className="panel status-panel"><div className="panel-heading"><div><span className="eyebrow">حركة الأسطول</span><h2>حالة الشحنات</h2></div><Link href="/deliveries" className="subtle-link">عرض الكل <ArrowLeft size={14}/></Link></div>
+      </FramePanel></Frame>
+      <Frame spacing="sm" className="dashboard-panel"><FramePanel><FrameHeader><div><span className="eyebrow">حركة الأسطول</span><FrameTitle>حالة الشحنات</FrameTitle></div><Link href="/deliveries" className="subtle-link">عرض الكل <ArrowLeft size={14}/></Link></FrameHeader>
         {breakdown.isLoading?<LoadingBlock/>:breakdown.isError?<RetryInline onClick={()=>breakdown.refetch()}/>:<div className="status-list">{(['in_transit','pending','delivered','cancelled'] as DeliveryStatus[]).map((s,i)=>{const count=breakdown.data?.[s]??0;const total=Object.values(breakdown.data||{}).reduce((a,b)=>a+b,0)||1;return <div className="status-row" key={s}><span className={`status-marker marker-${s}`}/><span>{statusNames[s]}</span><strong>{count}</strong><div className="mini-progress"><i style={{width:`${count/total*100}%`,animationDelay:`${i*80}ms`}}/></div></div>})}</div>}
         <div className="status-summary"><span>قيد التنفيذ</span><strong>{stat?.activeDeliveries??'—'}</strong><small>شحنة نشطة الآن</small></div>
-      </section>
+      </FramePanel></Frame>
     </div>
-    <section className="panel recent-panel"><div className="panel-heading"><div><span className="eyebrow">آخر التحديثات</span><h2>أحدث الشحنات</h2></div><Link href="/deliveries" className="button button-quiet">كل الشحنات <ArrowLeft size={15}/></Link></div>
+    <section className="recent-section"><div className="panel-heading"><div><span className="eyebrow">آخر التحديثات</span><h2>أحدث الشحنات</h2></div><Link href="/deliveries" className="button button-quiet">كل الشحنات <ArrowLeft size={15}/></Link></div>
       <QueryState loading={recent.isLoading} error={recent.isError} retry={()=>recent.refetch()} empty={!recent.isLoading&&!!recent.data&&recent.data.length===0}>
-        <DataTable headers={['رقم التتبع','العميل','الوجهة','الحالة','القيمة','التاريخ']}>{(recent.data||[]).map(d=><tr key={d.id}><td><Link className="tracking-link" href={`/deliveries/${d.id}`}>{d.trackingNumber}</Link></td><td>{d.clientName}</td><td className="address-cell">{d.destinationAddress}</td><td><StatusPill status={d.status}/></td><td className="numeric">{money(d.totalAmount)}</td><td>{date(d.scheduledDate)}</td></tr>)}</DataTable>
+        <ReUiDataGrid title="الشحنات الأخيرة" description="متابعة مختصرة لأحدث الرحلات." data={recentRows} columns={recentColumns} emptyMessage="لا توجد شحنات حديثة."/>
       </QueryState>
     </section>
   </div>;
 }
 function StatCard({title,value,icon:Icon,detail,accent}:{title:string;value?:string|number;icon:typeof Users;detail:string;accent:string}) {
-  return <article className={`stat-card stat-${accent}`}><div className="stat-top"><span>{title}</span><span className="stat-icon"><Icon size={19}/></span></div><strong>{value===undefined?<span className="skeleton-number"/>:value}</strong><small>{detail}</small></article>;
+  return <Frame spacing="sm" className={`stat-card stat-${accent}`}><FramePanel className="stat-card-panel"><div className="stat-top"><FrameTitle>{title}</FrameTitle><span className="stat-icon"><Icon aria-hidden="true" size={19}/></span></div><strong className="stat-value">{value===undefined?<span className="skeleton-number"/>:value}</strong><FrameDescription className="stat-detail">{detail}</FrameDescription></FramePanel></Frame>;
 }
 function RetryInline({onClick}:{onClick:()=>void}) { return <div className="compact-empty">تعذر التحميل. <button onClick={onClick}>إعادة المحاولة</button></div>; }
 
@@ -206,15 +247,23 @@ function ClientsPage() {
   const [search,setSearch]=useState(''), [editing,setEditing]=useState<number|null>(null), [form,setForm]=useState<ClientForm>(emptyClient), [notice,setNotice]=useState<Notice>(null);
   const clientDetail=useGetClient(editing&&editing>0?editing:0);
   const clients=query.data||[];
-  const filtered=clients.filter(c=>`${c.name} ${c.company||''} ${c.phone} ${c.email}`.toLowerCase().includes(search.toLowerCase()));
-  const refresh=()=>qc.invalidateQueries({queryKey:getListClientsQueryKey()});
-  function openForm(client?: (typeof clients)[number]) { setEditing(client?.id??0);setForm(client?{name:client.name,email:client.email,phone:client.phone,address:client.address,company:client.company||'',notes:client.notes||''}:emptyClient); }
+  const filtered=useMemo(()=>clients.filter(c=>`${c.name} ${c.company||''} ${c.phone} ${c.email}`.toLowerCase().includes(search.toLowerCase())),[clients,search]);
+  const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListClientsQueryKey()}),[qc]);
+  const openForm=useCallback((client?:ClientRecord)=>{setEditing(client?.id??0);setForm(client?{name:client.name,email:client.email,phone:client.phone,address:client.address,company:client.company||'',notes:client.notes||''}:emptyClient);},[]);
   function submit(e:FormEvent) {e.preventDefault();const data={...form};const finish=()=>{setEditing(null);setNotice({message:editing?'تم تحديث بيانات العميل':'تمت إضافة العميل'});refresh();}; if(editing){update.mutate({id:editing,data},{onSuccess:finish,onError:()=>setNotice({message:'تعذر حفظ بيانات العميل',error:true})});}else{create.mutate({data},{onSuccess:finish,onError:()=>setNotice({message:'تعذر إضافة العميل',error:true})});}}
-  function del(id:number,name:string){if(!window.confirm(`هل تريد حذف العميل «${name}»؟`))return;remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف العميل'});refresh()},onError:()=>setNotice({message:'تعذر حذف العميل',error:true})});}
+  const del=useCallback((id:number,name:string)=>{if(!window.confirm(`هل تريد حذف العميل «${name}»؟`))return;remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف العميل'});refresh()},onError:()=>setNotice({message:'تعذر حذف العميل',error:true})});},[remove,refresh]);
+  const columns=useMemo<ColumnDef<DataGridFeatures,ClientRecord>[]>(()=>[
+    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>,cell:({row})=><Link className="entity-name detail-link" href={`/clients/${row.original.id}`}><span className="initial-avatar">{row.original.name.slice(0,1)}</span><strong>{row.original.name}</strong></Link>},
+    {accessorKey:'company',header:({column})=><DataGridColumnHeader column={column} title="الشركة"/>,cell:({row})=>row.original.company||'—'},
+    {accessorKey:'phone',header:({column})=><DataGridColumnHeader column={column} title="الهاتف"/>,cell:({row})=><span dir="ltr" className="numeric">{row.original.phone}</span>},
+    {accessorKey:'email',header:({column})=><DataGridColumnHeader column={column} title="البريد الإلكتروني"/>,cell:({row})=><span className="email-cell">{row.original.email}</span>},
+    {accessorKey:'address',header:({column})=><DataGridColumnHeader column={column} title="العنوان"/>,cell:({row})=><span className="address-cell">{row.original.address}</span>},
+    {id:'actions',header:'إجراءات',enableSorting:false,cell:({row})=><div className="row-actions"><Button type="button" variant="ghost" size="sm" onClick={()=>openForm(row.original)}>تعديل</Button><Button type="button" variant="destructive" size="sm" onClick={()=>del(row.original.id,row.original.name)}>حذف</Button></div>},
+  ],[del,openForm]);
   return <div className="page-enter"><PageHeading eyebrow="العلاقات التجارية" title="العملاء" description="إدارة جهات التواصل وعناوين الاستلام والتسليم." action={<button className="button button-primary" onClick={()=>openForm()}><Plus size={17}/> إضافة عميل</button>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم العميل أو الشركة أو الهاتف"/><span className="result-count">{filtered.length} عميل</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&clients.length===0}>
-      <DataTable headers={['العميل','الشركة','الهاتف','البريد الإلكتروني','العنوان','إجراءات']} empty={filtered.length===0}>{filtered.map(c=><tr key={c.id}><td><div className="entity-name"><span className="initial-avatar">{c.name.slice(0,1)}</span><strong>{c.name}</strong></div></td><td>{c.company||'—'}</td><td dir="ltr" className="numeric">{c.phone}</td><td className="email-cell">{c.email}</td><td className="address-cell">{c.address}</td><td><div className="row-actions"><button onClick={()=>openForm(c)} aria-label={`تعديل ${c.name}`} className="text-action">تعديل</button><button onClick={()=>del(c.id,c.name)} aria-label={`حذف ${c.name}`} className="text-action danger">حذف</button></div></td></tr>)}</DataTable>
+      <ReUiDataGrid title="دليل العملاء" description="اضغط على اسم العميل لعرض بياناته." data={filtered} columns={columns} emptyMessage="لا توجد نتائج مطابقة."/>
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات العميل':'إضافة عميل جديد'} onClose={()=>setEditing(null)}>{editing>0&&clientDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات العميل…</p>}<form className="form-grid" onSubmit={submit}>
       <Field label="اسم العميل"><input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الشركة"><input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></Field>
@@ -225,21 +274,50 @@ function ClientsPage() {
   </div>;
 }
 
+function ClientDetailPage() {
+  const params=useParams<{id:string}>(), id=Number(params.id);
+  if(!Number.isSafeInteger(id)||id<1)return <NotFound/>;
+  return <ClientDetailRecord clientId={id}/>;
+}
+function ClientDetailRecord({clientId}:{clientId:number}) {
+  const query=useGetClient(clientId);
+  if(query.isLoading)return <LoadingBlock/>;
+  if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
+  const client=query.data;
+  return <div className="page-enter">
+    <div className="back-line"><Link href="/clients" className="subtle-link"><ArrowLeft size={15}/> العودة إلى العملاء</Link></div>
+    <PageHeading eyebrow="ملف العميل" title={client.name} description={client.company||'تفاصيل التواصل والعنوان المسجل.'}/>
+    <div className="client-detail-grid">
+      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات التواصل</FrameTitle><FrameDescription>بيانات العميل المسجلة في النظام.</FrameDescription></FrameHeader><InfoLine label="الشركة" value={client.company||'—'}/><InfoLine label="رقم الهاتف" value={client.phone}/><InfoLine label="البريد الإلكتروني" value={client.email||'—'}/></FramePanel></Frame>
+      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>العنوان والملاحظات</FrameTitle><FrameDescription>معلومات مرتبطة بالتعاملات.</FrameDescription></FrameHeader><InfoLine label="العنوان" value={client.address}/><InfoLine label="ملاحظات" value={client.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
+    </div>
+  </div>;
+}
+
 type ItemForm={name:string;description:string;category:string;unitPrice:string;unit:string;weight:string;dimensions:string};
 const emptyItem:ItemForm={name:'',description:'',category:'عام',unitPrice:'',unit:'قطعة',weight:'',dimensions:''};
 function ItemsPage() {
   const query=useListItems(),qc=useQueryClient(),create=useCreateItem(),update=useUpdateItem(),remove=useDeleteItem();
   const [search,setSearch]=useState(''),[editing,setEditing]=useState<number|null>(null),[form,setForm]=useState<ItemForm>(emptyItem),[notice,setNotice]=useState<Notice>(null);
   const itemDetail=useGetItem(editing&&editing>0?editing:0);
-  const data=query.data||[], filtered=data.filter(i=>`${i.name} ${i.category} ${i.description||''}`.toLowerCase().includes(search.toLowerCase()));
-  const refresh=()=>qc.invalidateQueries({queryKey:getListItemsQueryKey()});
-  function openForm(item?:Item){setEditing(item?.id??0);setForm(item?{name:item.name,description:item.description||'',category:item.category,unitPrice:String(item.unitPrice),unit:item.unit,weight:item.weight?String(item.weight):'',dimensions:item.dimensions||''}:emptyItem);}
+  const data=query.data||[], filtered=useMemo(()=>data.filter(i=>`${i.name} ${i.category} ${i.description||''}`.toLowerCase().includes(search.toLowerCase())),[data,search]);
+  const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListItemsQueryKey()}),[qc]);
+  const openForm=useCallback((item?:Item)=>{setEditing(item?.id??0);setForm(item?{name:item.name,description:item.description||'',category:item.category,unitPrice:String(item.unitPrice),unit:item.unit,weight:item.weight?String(item.weight):'',dimensions:item.dimensions||''}:emptyItem);},[]);
   function submit(e:FormEvent){e.preventDefault();const data={name:form.name,description:form.description,category:form.category,unitPrice:Number(form.unitPrice),unit:form.unit,...(form.weight?{weight:Number(form.weight)}:{}),...(form.dimensions?{dimensions:form.dimensions}:{})};const done=()=>{setEditing(null);setNotice({message:editing?'تم تحديث الصنف':'تمت إضافة الصنف'});refresh();};if(editing)update.mutate({id:editing,data},{onSuccess:done,onError:()=>setNotice({message:'تعذر حفظ الصنف',error:true})});else create.mutate({data},{onSuccess:done,onError:()=>setNotice({message:'تعذر إضافة الصنف',error:true})});}
-  function del(item:Item){if(!window.confirm(`هل تريد حذف الصنف «${item.name}»؟`))return;remove.mutate({id:item.id},{onSuccess:()=>{setNotice({message:'تم حذف الصنف'});refresh()},onError:()=>setNotice({message:'تعذر حذف الصنف',error:true})});}
+  const del=useCallback((item:Item)=>{if(!window.confirm(`هل تريد حذف الصنف «${item.name}»؟`))return;remove.mutate({id:item.id},{onSuccess:()=>{setNotice({message:'تم حذف الصنف'});refresh()},onError:()=>setNotice({message:'تعذر حذف الصنف',error:true})});},[remove,refresh]);
+  const columns=useMemo<ColumnDef<DataGridFeatures,Item>[]>(()=>[
+    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title="الصنف"/>,cell:({row})=><Link className="entity-name detail-link" href={`/items/${row.original.id}`}><span className="item-icon"><Package aria-hidden="true" size={17}/></span><strong>{row.original.name}</strong></Link>},
+    {accessorKey:'category',header:({column})=><DataGridColumnHeader column={column} title="الفئة"/>,cell:({row})=><Badge variant="outline">{row.original.category}</Badge>},
+    {accessorKey:'description',header:({column})=><DataGridColumnHeader column={column} title="الوصف"/>,cell:({row})=><span className="address-cell">{row.original.description||'—'}</span>},
+    {accessorKey:'unitPrice',header:({column})=><DataGridColumnHeader column={column} title="سعر الوحدة"/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.unitPrice)}</span>},
+    {accessorKey:'unit',header:({column})=><DataGridColumnHeader column={column} title="الوحدة"/>},
+    {accessorKey:'weight',header:({column})=><DataGridColumnHeader column={column} title="الوزن"/>,cell:({row})=>row.original.weight?`${row.original.weight} كجم`:'—'},
+    {id:'actions',header:'إجراءات',enableSorting:false,cell:({row})=><div className="row-actions"><Button type="button" variant="ghost" size="sm" onClick={()=>openForm(row.original)}>تعديل</Button><Button type="button" variant="destructive" size="sm" onClick={()=>del(row.original)}>حذف</Button></div>},
+  ],[del,openForm]);
   return <div className="page-enter"><PageHeading eyebrow="إدارة المنتجات" title="المخزون" description="كتالوج الأصناف والأسعار والوحدات المستخدمة في الشحنات." action={<button className="button button-primary" onClick={()=>openForm()}><Plus size={17}/> إضافة صنف</button>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث عن صنف أو فئة"/><span className="result-count">{filtered.length} صنف</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&data.length===0}>
-      <DataTable headers={['الصنف','الفئة','الوصف','سعر الوحدة','الوحدة','الوزن','إجراءات']} empty={!filtered.length}>{filtered.map(i=><tr key={i.id}><td><div className="entity-name"><span className="item-icon"><Package size={17}/></span><strong>{i.name}</strong></div></td><td><span className="category-tag">{i.category}</span></td><td className="address-cell">{i.description||'—'}</td><td className="numeric">{money(i.unitPrice)}</td><td>{i.unit}</td><td>{i.weight?`${i.weight} كجم`:'—'}</td><td><div className="row-actions"><button onClick={()=>openForm(i)} className="text-action">تعديل</button><button onClick={()=>del(i)} className="text-action danger">حذف</button></div></td></tr>)}</DataTable>
+      <ReUiDataGrid title="أصناف المخزون" description="اضغط على اسم الصنف لعرض بياناته." data={filtered} columns={columns} emptyMessage="لا توجد أصناف مطابقة."/>
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات الصنف':'إضافة صنف للمخزون'} onClose={()=>setEditing(null)}>{editing>0&&itemDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات الصنف…</p>}<form className="form-grid" onSubmit={submit}>
       <Field label="اسم الصنف"><input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الفئة"><input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></Field>
@@ -251,20 +329,50 @@ function ItemsPage() {
   </div>;
 }
 
+function ItemDetailPage() {
+  const params=useParams<{id:string}>(), id=Number(params.id);
+  if(!Number.isSafeInteger(id)||id<1)return <NotFound/>;
+  return <ItemDetailRecord itemId={id}/>;
+}
+function ItemDetailRecord({itemId}:{itemId:number}) {
+  const query=useGetItem(itemId);
+  if(query.isLoading)return <LoadingBlock/>;
+  if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
+  const item=query.data;
+  return <div className="page-enter">
+    <div className="back-line"><Link href="/items" className="subtle-link"><ArrowLeft size={15}/> العودة إلى المخزون</Link></div>
+    <PageHeading eyebrow="تفاصيل المخزون" title={item.name} description={item.category}/>
+    <div className="client-detail-grid">
+      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>بيانات الصنف</FrameTitle><FrameDescription>الوصف والتصنيف المسجلان.</FrameDescription></FrameHeader><InfoLine label="الفئة" value={item.category}/><InfoLine label="الوحدة" value={item.unit}/><InfoLine label="الوصف" value={item.description||'لا يوجد وصف'}/></FramePanel></Frame>
+      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>التسعير والمقاييس</FrameTitle><FrameDescription>القيم المستخدمة عند إنشاء الشحنات.</FrameDescription></FrameHeader><InfoLine label="سعر الوحدة" value={money(item.unitPrice)}/><InfoLine label="الوزن" value={item.weight?`${item.weight} كجم`:'—'}/><InfoLine label="الأبعاد" value={item.dimensions||'—'}/></FramePanel></Frame>
+    </div>
+  </div>;
+}
+
 type DeliveryForm={clientId:string;originAddress:string;destinationAddress:string;scheduledDate:string;notes:string;itemId:string;quantity:string};
 const emptyDelivery:DeliveryForm={clientId:'',originAddress:'',destinationAddress:'',scheduledDate:new Date().toISOString().slice(0,10),notes:'',itemId:'',quantity:'1'};
 function DeliveriesPage() {
   const [search,setSearch]=useState(''),[filter,setFilter]=useState(''),[open,setOpen]=useState(false),[form,setForm]=useState<DeliveryForm>(emptyDelivery),[notice,setNotice]=useState<Notice>(null);
   const query=useListDeliveries(),clients=useListClients(),items=useListItems(),qc=useQueryClient(),create=useCreateDelivery(),updateStatus=useUpdateDeliveryStatus(),remove=useDeleteDelivery();
-  const list=query.data||[], filtered=list.filter(d=>(!filter||d.status===filter)&&`${d.trackingNumber} ${d.clientName} ${d.originAddress} ${d.destinationAddress}`.toLowerCase().includes(search.toLowerCase()));
-  const refresh=()=>qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()});
+  const list=query.data||[], filtered=useMemo(()=>list.filter(d=>(!filter||d.status===filter)&&`${d.trackingNumber} ${d.clientName} ${d.originAddress} ${d.destinationAddress}`.toLowerCase().includes(search.toLowerCase())),[list,filter,search]);
+  const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()}),[qc]);
   function submit(e:FormEvent){e.preventDefault();const item=items.data?.find(i=>i.id===Number(form.itemId));if(!item){setNotice({message:'اختر صنفاً صالحاً للشحنة',error:true});return;}create.mutate({data:{clientId:Number(form.clientId),originAddress:form.originAddress,destinationAddress:form.destinationAddress,scheduledDate:new Date(form.scheduledDate).toISOString(),notes:form.notes,lineItems:[{itemId:item.id,quantity:Number(form.quantity),unitPrice:item.unitPrice}]}},{onSuccess:d=>{setOpen(false);setForm(emptyDelivery);setNotice({message:`تم إنشاء الشحنة ${d.trackingNumber}`});refresh();},onError:()=>setNotice({message:'تعذر إنشاء الشحنة',error:true})});}
-  function status(d:Delivery,next:DeliveryStatus){updateStatus.mutate({id:d.id,data:{status:next}},{onSuccess:()=>{setNotice({message:`تم تحديث الحالة إلى ${statusNames[next]}`});refresh();qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});},onError:()=>setNotice({message:'تعذر تحديث حالة الشحنة',error:true})});}
-  function del(d:Delivery){if(!window.confirm(`حذف الشحنة ${d.trackingNumber}؟`))return;remove.mutate({id:d.id},{onSuccess:()=>{setNotice({message:'تم حذف الشحنة'});refresh()},onError:()=>setNotice({message:'تعذر حذف الشحنة',error:true})});}
+  const status=useCallback((d:Delivery,next:DeliveryStatus)=>{updateStatus.mutate({id:d.id,data:{status:next}},{onSuccess:()=>{setNotice({message:`تم تحديث الحالة إلى ${statusNames[next]}`});refresh();qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});},onError:()=>setNotice({message:'تعذر تحديث حالة الشحنة',error:true})});},[qc,refresh,updateStatus]);
+  const del=useCallback((d:Delivery)=>{if(!window.confirm(`حذف الشحنة ${d.trackingNumber}؟`))return;remove.mutate({id:d.id},{onSuccess:()=>{setNotice({message:'تم حذف الشحنة'});refresh()},onError:()=>setNotice({message:'تعذر حذف الشحنة',error:true})});},[refresh,remove]);
+  const columns=useMemo<ColumnDef<DataGridFeatures,Delivery>[]>(()=>[
+    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=><Link href={`/deliveries/${row.original.id}`} className="tracking-link">{row.original.trackingNumber}</Link>},
+    {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>},
+    {accessorKey:'originAddress',header:({column})=><DataGridColumnHeader column={column} title="من"/>,cell:({row})=><span className="address-cell">{row.original.originAddress}</span>},
+    {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title="إلى"/>,cell:({row})=><span className="address-cell">{row.original.destinationAddress}</span>},
+    {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title="موعد التسليم"/>,cell:({row})=>date(row.original.scheduledDate)},
+    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title="الحالة"/>,cell:({row})=><label className="status-select"><span className="sr-only">تغيير حالة {row.original.trackingNumber}</span><select value={row.original.status} onChange={e=>status(row.original,e.target.value as DeliveryStatus)} aria-label={`حالة الشحنة ${row.original.trackingNumber}`}>{Object.entries(statusNames).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label>},
+    {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title="الإجمالي"/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
+    {id:'actions',header:'إجراءات',enableSorting:false,cell:({row})=><div className="row-actions"><Link href={`/deliveries/${row.original.id}`} className="text-action">تفاصيل</Link><Button type="button" variant="destructive" size="sm" onClick={()=>del(row.original)}>حذف</Button></div>},
+  ],[del,status]);
   return <div className="page-enter"><PageHeading eyebrow="إدارة النقل" title="الشحنات" description="تابع حالة الإرسال ومواعيد التسليم وتفاصيل كل رحلة." action={<button className="button button-primary" onClick={()=>setOpen(true)}><Plus size={17}/> إنشاء شحنة</button>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="رقم التتبع أو العميل أو العنوان"/><label className="filter-select"><span>الحالة</span><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="">كل الحالات</option>{Object.entries(statusNames).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select><ChevronDown size={14}/></label><span className="result-count">{filtered.length} شحنة</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}>
-      <DataTable headers={['رقم التتبع','العميل','من','إلى','موعد التسليم','الحالة','الإجمالي','إجراءات']} empty={!filtered.length}>{filtered.map(d=><tr key={d.id}><td><Link href={`/deliveries/${d.id}`} className="tracking-link">{d.trackingNumber}</Link></td><td>{d.clientName}</td><td className="address-cell">{d.originAddress}</td><td className="address-cell">{d.destinationAddress}</td><td>{date(d.scheduledDate)}</td><td><label className="status-select"><span className="sr-only">تغيير حالة {d.trackingNumber}</span><select value={d.status} onChange={e=>status(d,e.target.value as DeliveryStatus)} aria-label={`حالة الشحنة ${d.trackingNumber}`}>{Object.entries(statusNames).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label></td><td className="numeric">{money(d.totalAmount)}</td><td><div className="row-actions"><Link href={`/deliveries/${d.id}`} className="text-action">تفاصيل</Link><button onClick={()=>del(d)} className="text-action danger">حذف</button></div></td></tr>)}</DataTable>
+      <ReUiDataGrid title="سجل الشحنات" description="افتح رقم التتبع لعرض تفاصيل الرحلة." data={filtered} columns={columns} emptyMessage="لا توجد شحنات مطابقة."/>
     </QueryState>
     {open&&<Modal title="إنشاء شحنة جديدة" onClose={()=>setOpen(false)}><form className="form-grid" onSubmit={submit}>
       <Field label="العميل"><select required value={form.clientId} onChange={e=>setForm({...form,clientId:e.target.value})}><option value="">اختر العميل</option>{(clients.data||[]).map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></Field>
@@ -285,11 +393,19 @@ function DeliveryDetailPage() {
   function save(e:FormEvent){e.preventDefault();if(!d)return;update.mutate({id:d.id,data:{originAddress:form.originAddress,destinationAddress:form.destinationAddress,scheduledDate:new Date(form.scheduledDate).toISOString(),notes:form.notes}},{onSuccess:()=>{setEdit(false);setNotice({message:'تم تحديث تفاصيل الشحنة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()});},onError:()=>setNotice({message:'تعذر تحديث الشحنة',error:true})});}
   function makeReceipt(){if(!d)return;receiptCreate.mutate({data:{deliveryId:d.id}},{onSuccess:r=>{setNotice({message:'تم إصدار الإيصال'});qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});window.location.assign(`/receipts/${r.id}`);},onError:()=>setNotice({message:'تعذر إصدار الإيصال',error:true})});}
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!d)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
-  return <div className="page-enter"><div className="back-line"><Link href="/deliveries" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الشحنات</Link></div><PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<><button className="button button-outline" onClick={editStart}>تعديل التفاصيل</button><button className="button button-primary" onClick={makeReceipt} disabled={receiptCreate.isPending}><ReceiptText size={16}/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</button></>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
-    <div className="detail-grid"><section className="panel detail-main"><div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><label className="filter-select"><span>تحديث الحالة</span><select value={d.status} onChange={e=>statusMut.mutate({id:d.id,data:{status:e.target.value as DeliveryStatus}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}>{Object.entries(statusNames).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label></div>
-      <div className="route-detail"><div className="route-point"><span className="route-circle origin"/><div><small>نقطة الانطلاق</small><strong>{d.originAddress}</strong></div></div><div className="route-connector"><i/></div><div className="route-point"><span className="route-circle destination"/><div><small>الوجهة</small><strong>{d.destinationAddress}</strong></div></div></div>
-      <div className="detail-subhead"><h2>الأصناف المشحونة</h2><span>{d.lineItems.length} صنف</span></div><DataTable headers={['الصنف','الكمية','سعر الوحدة','الإجمالي']}>{d.lineItems.map((line,i)=><tr key={`${line.itemId}-${i}`}><td>{line.itemName}</td><td>{line.quantity}</td><td>{money(line.unitPrice)}</td><td className="numeric">{money(line.total)}</td></tr>)}</DataTable><div className="total-line"><span>إجمالي الشحنة</span><strong>{money(d.totalAmount)}</strong></div>
-    </section><aside className="panel detail-aside"><span className="eyebrow">ملخص الشحنة</span><h2>معلومات أساسية</h2><InfoLine label="العميل" value={d.clientName}/><InfoLine label="رقم التتبع" value={d.trackingNumber} mono/><InfoLine label="تاريخ التسليم المتوقع" value={date(d.scheduledDate)}/><InfoLine label="تاريخ التسليم الفعلي" value={date(d.deliveredAt||undefined)}/><InfoLine label="ملاحظات" value={d.notes||'لا توجد ملاحظات'}/></aside></div>
+  return <div className="page-enter">
+    <div className="back-line"><Link href="/deliveries" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الشحنات</Link></div>
+    <PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<><Button type="button" variant="outline" onClick={editStart}>تعديل التفاصيل</Button><Button type="button" onClick={makeReceipt} disabled={receiptCreate.isPending}><ReceiptText aria-hidden="true"/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</Button></>}/>
+    <NoticeBar notice={notice} close={()=>setNotice(null)}/>
+    <div className="detail-grid">
+      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>مسار الشحنة</FrameTitle><FrameDescription>حالة الرحلة وعناوين الاستلام والتسليم.</FrameDescription></FrameHeader>
+        <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><label className="filter-select"><span>تحديث الحالة</span><select value={d.status} onChange={e=>statusMut.mutate({id:d.id,data:{status:e.target.value as DeliveryStatus}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}>{Object.entries(statusNames).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label></div>
+        <div className="route-detail"><div className="route-point"><span className="route-circle origin" aria-hidden="true"/><div><small>نقطة الانطلاق</small><strong>{d.originAddress}</strong></div></div><div className="route-connector" aria-hidden="true"><i/></div><div className="route-point"><span className="route-circle destination" aria-hidden="true"/><div><small>الوجهة</small><strong>{d.destinationAddress}</strong></div></div></div>
+      </FramePanel></Frame>
+      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات أساسية</FrameTitle><FrameDescription>ملخص الشحنة والتواريخ.</FrameDescription></FrameHeader><InfoLine label="العميل" value={d.clientName}/><InfoLine label="رقم التتبع" value={d.trackingNumber} mono/><InfoLine label="تاريخ التسليم المتوقع" value={date(d.scheduledDate)}/><InfoLine label="تاريخ التسليم الفعلي" value={date(d.deliveredAt||undefined)}/><InfoLine label="ملاحظات" value={d.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
+    </div>
+    <LineItemsGrid title="الأصناف المشحونة" lines={d.lineItems}/>
+    <div className="total-line"><span>إجمالي الشحنة</span><strong>{money(d.totalAmount)}</strong></div>
     {edit&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق"><input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة"><input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم"><input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" wide><textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><button type="button" className="button button-outline" onClick={()=>setEdit(false)}>إلغاء</button><button className="button button-primary" disabled={update.isPending}>حفظ التغييرات</button></div></form></Modal>}
   </div>;
 }
@@ -298,19 +414,38 @@ function InfoLine({label,value,mono=false}:{label:string;value:string;mono?:bool
 function ReceiptsPage() {
   const query=useListReceipts(),deliveries=useListDeliveries(),create=useCreateReceipt(),qc=useQueryClient();
   const [selected,setSelected]=useState(''),[notice,setNotice]=useState<Notice>(null),[search,setSearch]=useState('');
-  const list=query.data||[],filtered=list.filter(r=>`${r.receiptNumber} ${r.clientName} ${r.trackingNumber||''}`.toLowerCase().includes(search.toLowerCase()));
+  const list=query.data||[],filtered=useMemo(()=>list.filter(r=>`${r.receiptNumber} ${r.clientName} ${r.trackingNumber||''}`.toLowerCase().includes(search.toLowerCase())),[list,search]);
+  const columns=useMemo<ColumnDef<DataGridFeatures,Receipt>[]>(()=>[
+    {accessorKey:'receiptNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم الإيصال"/>,cell:({row})=><Link href={`/receipts/${row.original.id}`} className="tracking-link">{row.original.receiptNumber}</Link>},
+    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title="رقم التتبع"/>,cell:({row})=>row.original.trackingNumber||'—'},
+    {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title="العميل"/>},
+    {accessorKey:'issuedAt',header:({column})=><DataGridColumnHeader column={column} title="تاريخ الإصدار"/>,cell:({row})=>date(row.original.issuedAt)},
+    {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title="الإجمالي"/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
+    {id:'details',header:'التفاصيل',enableSorting:false,cell:({row})=><Link href={`/receipts/${row.original.id}`} className="text-action">عرض الإيصال</Link>},
+  ],[]);
   function issue(e:FormEvent){e.preventDefault();if(!selected)return;create.mutate({data:{deliveryId:Number(selected)}},{onSuccess:r=>{setSelected('');setNotice({message:'تم إصدار الإيصال'});qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});window.location.assign(`/receipts/${r.id}`)},onError:()=>setNotice({message:'تعذر إصدار الإيصال',error:true})});}
   return <div className="page-enter"><PageHeading eyebrow="المستندات المالية" title="الإيصالات" description="إصدار إيصالات مرتبطة بالشحنات والرجوع إلى المستندات السابقة."/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <section className="panel issue-panel"><div className="issue-icon"><ReceiptText size={21}/></div><div className="issue-copy"><span className="eyebrow">إيصال جديد</span><h2>إنشاء إيصال من شحنة</h2><p>اختر الشحنة لإصدار إيصال يتضمن تفاصيل العميل والأصناف والقيمة.</p></div><form className="issue-form" onSubmit={issue}><label className="sr-only" htmlFor="receipt-delivery">الشحنة</label><select id="receipt-delivery" required value={selected} onChange={e=>setSelected(e.target.value)}><option value="">اختر شحنة</option>{(deliveries.data||[]).map(d=><option value={d.id} key={d.id}>{d.trackingNumber} · {d.clientName}</option>)}</select><button className="button button-primary" disabled={!selected||create.isPending}><Plus size={16}/>{create.isPending?'جارٍ الإصدار…':'إصدار الإيصال'}</button></form></section>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الإيصال أو العميل"/><span className="result-count">{filtered.length} إيصال</span></div>
-    <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><DataTable headers={['رقم الإيصال','رقم التتبع','العميل','تاريخ الإصدار','الإجمالي','التفاصيل']} empty={!filtered.length}>{filtered.map(r=><tr key={r.id}><td><Link href={`/receipts/${r.id}`} className="tracking-link">{r.receiptNumber}</Link></td><td>{r.trackingNumber||'—'}</td><td>{r.clientName}</td><td>{date(r.issuedAt)}</td><td className="numeric">{money(r.totalAmount)}</td><td><Link href={`/receipts/${r.id}`} className="text-action">عرض الإيصال</Link></td></tr>)}</DataTable></QueryState>
+    <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><ReUiDataGrid title="سجل الإيصالات" description="افتح رقم الإيصال لعرض المستند الكامل." data={filtered} columns={columns} emptyMessage="لا توجد إيصالات مطابقة."/></QueryState>
   </div>;
 }
 function ReceiptDetailPage() {
   const params=useParams<{id:string}>(),id=Number(params.id),query=useGetReceipt(id);
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const r:Receipt=query.data;
-  return <div className="page-enter"><div className="back-line"><Link href="/receipts" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الإيصالات</Link></div><PageHeading eyebrow={`إيصال رقم ${r.receiptNumber}`} title="تفاصيل الإيصال" description={`صدر في ${date(r.issuedAt)}`} action={<button className="button button-outline" onClick={()=>window.print()}><FileText size={16}/> طباعة</button>}/><article className="receipt-paper"><div className="receipt-head"><div className="brand-symbol"><Truck size={20}/></div><div><span className="eyebrow">مستند مالي</span><h2>إيصال استلام</h2></div><strong className="receipt-no">{r.receiptNumber}</strong></div><div className="receipt-client"><div><small>العميل</small><strong>{r.clientName}</strong><span>{r.clientEmail||'—'}</span></div><div><small>رقم التتبع</small><strong className="mono">{r.trackingNumber||'—'}</strong><span>{date(r.issuedAt)}</span></div></div><DataTable headers={['الصنف','الكمية','سعر الوحدة','الإجمالي']}>{r.lineItems.map((line,i)=><tr key={`${line.itemId}-${i}`}><td>{line.itemName}</td><td>{line.quantity}</td><td>{money(line.unitPrice)}</td><td className="numeric">{money(line.total)}</td></tr>)}</DataTable><div className="receipt-totals"><InfoLine label="المجموع الفرعي" value={money(r.subtotal)}/><InfoLine label="الضريبة" value={money(r.tax)}/><div className="receipt-grand"><span>الإجمالي المستحق</span><strong>{money(r.totalAmount)}</strong></div></div>{r.notes&&<p className="receipt-note">{r.notes}</p>}</article></div>;
+  return <div className="page-enter">
+    <div className="back-line"><Link href="/receipts" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الإيصالات</Link></div>
+    <PageHeading eyebrow={`إيصال رقم ${r.receiptNumber}`} title="تفاصيل الإيصال" description={`صدر في ${date(r.issuedAt)}`} action={<Button type="button" variant="outline" onClick={()=>window.print()}><FileText aria-hidden="true"/> طباعة</Button>}/>
+    <Frame spacing="sm" className="receipt-paper"><FramePanel>
+      <FrameHeader><FrameTitle>إيصال استلام</FrameTitle><FrameDescription>مستند مالي صادر بتاريخ {date(r.issuedAt)}.</FrameDescription></FrameHeader>
+      <div className="receipt-head"><div className="brand-symbol"><Truck aria-hidden="true" size={20}/></div><div><span className="eyebrow">مستند مالي</span><strong className="receipt-no">{r.receiptNumber}</strong></div></div>
+      <div className="receipt-client"><div><small>العميل</small><strong>{r.clientName}</strong><span>{r.clientEmail||'—'}</span></div><div><small>رقم التتبع</small><strong className="mono">{r.trackingNumber||'—'}</strong><span>{date(r.issuedAt)}</span></div></div>
+      <LineItemsGrid title="تفاصيل الأصناف" lines={r.lineItems} wrapFrame={false}/>
+      <div className="receipt-totals"><InfoLine label="المجموع الفرعي" value={money(r.subtotal)}/><InfoLine label="الضريبة" value={money(r.tax)}/><div className="receipt-grand"><span>الإجمالي المستحق</span><strong>{money(r.totalAmount)}</strong></div></div>
+      {r.notes&&<p className="receipt-note">{r.notes}</p>}
+    </FramePanel></Frame>
+  </div>;
 }
 
 function ReportsPage() {
@@ -318,8 +453,8 @@ function ReportsPage() {
   const deliveries=useExportDeliveriesExcel({from:from||undefined,to:to||undefined,status:status||undefined},{query:{enabled:false,queryKey:['/api/reports/deliveries-excel',{from,to,status}]}});
   const clients=useExportClientsExcel({query:{enabled:false,queryKey:['/api/reports/clients-excel']}});
   async function download(query:typeof deliveries,name:string){try{const result=await query.refetch();if(!result.data)throw new Error();const blob=result.data instanceof Blob?result.data:new Blob([result.data as unknown as BlobPart],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);setNotice({message:'بدأ تنزيل الملف'});}catch{setNotice({message:'تعذر تصدير التقرير. حاول مرة أخرى.',error:true});}}
-  return <div className="page-enter"><PageHeading eyebrow="بيانات الأعمال" title="التقارير والتصدير" description="حمّل ملفات Excel للاستخدام في المراجعة والمشاركة."/><NoticeBar notice={notice} close={()=>setNotice(null)}/><div className="report-filters panel"><div><span className="eyebrow">تصفية الشحنات</span><h2>حدد نطاق التقرير</h2></div><div className="filter-fields"><Field label="من تاريخ"><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field><Field label="إلى تاريخ"><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field><Field label="حالة الشحنة"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="">كل الحالات</option>{Object.entries(statusNames).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></Field></div></div><div className="report-list"><ReportRow icon={Truck} title="تقرير الشحنات" detail="ملف Excel يتضمن الشحنات ضمن عوامل التصفية المحددة." button="تصدير الشحنات" busy={deliveries.isFetching} onClick={()=>download(deliveries,'freight-deliveries.xlsx')}/><ReportRow icon={Users} title="تقرير العملاء" detail="قائمة العملاء وبيانات التواصل والعناوين." button="تصدير العملاء" busy={clients.isFetching} onClick={()=>download(clients,'freight-clients.xlsx')}/></div></div>;
+  return <div className="page-enter"><PageHeading eyebrow="بيانات الأعمال" title="التقارير والتصدير" description="حمّل ملفات Excel للاستخدام في المراجعة والمشاركة."/><NoticeBar notice={notice} close={()=>setNotice(null)}/><Frame spacing="sm" className="report-filters"><FramePanel className="report-filters-panel"><FrameHeader><span className="eyebrow">تصفية الشحنات</span><FrameTitle>حدد نطاق التقرير</FrameTitle></FrameHeader><div className="filter-fields"><Field label="من تاريخ"><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field><Field label="إلى تاريخ"><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field><Field label="حالة الشحنة"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="">كل الحالات</option>{Object.entries(statusNames).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></Field></div></FramePanel></Frame><div className="report-list"><ReportRow icon={Truck} title="تقرير الشحنات" detail="ملف Excel يتضمن الشحنات ضمن عوامل التصفية المحددة." button="تصدير الشحنات" busy={deliveries.isFetching} onClick={()=>download(deliveries,'freight-deliveries.xlsx')}/><ReportRow icon={Users} title="تقرير العملاء" detail="قائمة العملاء وبيانات التواصل والعناوين." button="تصدير العملاء" busy={clients.isFetching} onClick={()=>download(clients,'freight-clients.xlsx')}/></div></div>;
 }
-function ReportRow({icon:Icon,title,detail,button,busy,onClick}:{icon:typeof Truck;title:string;detail:string;button:string;busy:boolean;onClick:()=>void}){return <section className="panel report-row"><div className="report-icon"><Icon size={20}/></div><div className="report-copy"><h2>{title}</h2><p>{detail}</p></div><button className="button button-outline" onClick={onClick} disabled={busy}><Download size={16}/>{busy?'جارٍ تجهيز الملف…':button}</button></section>}
+function ReportRow({icon:Icon,title,detail,button,busy,onClick}:{icon:typeof Truck;title:string;detail:string;button:string;busy:boolean;onClick:()=>void}){return <Frame spacing="sm" className="report-row"><FramePanel className="report-row-panel"><div className="report-row-content"><div className="report-icon"><Icon aria-hidden="true" size={20}/></div><div className="report-copy"><h2>{title}</h2><p>{detail}</p></div><Button type="button" variant="outline" onClick={onClick} disabled={busy}><Download aria-hidden="true"/>{busy?'جارٍ تجهيز الملف…':button}</Button></div></FramePanel></Frame>}
 
 export default App;

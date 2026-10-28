@@ -1,6 +1,6 @@
 {
     "$schema": "https://ui.shadcn.com/schema.json",
-    "style": "new-york",
+    "style": "radix-nova",
     "rsc": false,
     "tsx": true,
     "tailwind": {
@@ -13,8 +13,11 @@
     "aliases": {
       "components": "@/components",
       "utils": "@/lib/utils",
-      "ui": "@/components/ui",
+      "ui": "@/components/reui/ui",
       "lib": "@/lib",
       "hooks": "@/hooks"
+    },
+    "registries": {
+      "@reui": "https://reui.io/r/{style}/{name}.json"
     }
 }
