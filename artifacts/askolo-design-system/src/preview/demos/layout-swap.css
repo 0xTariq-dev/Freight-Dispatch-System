@@ -1,0 +1,93 @@
+.dashboard-resize-grid {
+  --dashboard-grid-gap: calc(var(--spacing) * 4);
+  --dashboard-row-size: calc(var(--spacing) * 2.5);
+  --dashboard-row-step: calc(var(--dashboard-row-size) + var(--dashboard-grid-gap));
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  grid-auto-rows: var(--dashboard-row-size);
+  gap: var(--dashboard-grid-gap);
+  isolation: isolate;
+}
+
+.dashboard-resize-item {
+  position: relative;
+  z-index: 1;
+  grid-column: 1 / -1;
+  grid-row: span var(--row-span);
+  min-width: 0;
+  min-height: 0;
+  transition: var(--dashboard-sort-transition, none);
+}
+
+.dashboard-resize-canvas {
+  --dashboard-dot-bleed: 3px;
+  --dashboard-dot-size: 2.5px;
+  --dashboard-guide-width-step: calc(
+    (100% - var(--dashboard-dot-bleed) - var(--dashboard-dot-bleed) + var(--dashboard-grid-gap)) /
+      12
+  );
+  inset: calc(0px - var(--dashboard-dot-bleed));
+  background-image: radial-gradient(
+      circle at var(--dashboard-dot-bleed) var(--dashboard-dot-bleed),
+      var(--color-primary) var(--dashboard-dot-size),
+      transparent var(--dashboard-dot-bleed)
+    ),
+    radial-gradient(
+      circle at calc(100% - var(--dashboard-dot-bleed))
+        var(--dashboard-dot-bleed),
+      var(--color-primary) var(--dashboard-dot-size),
+      transparent var(--dashboard-dot-bleed)
+    ),
+    radial-gradient(
+      circle at var(--dashboard-dot-bleed)
+        calc(100% - var(--dashboard-dot-bleed)),
+      var(--color-primary) var(--dashboard-dot-size),
+      transparent var(--dashboard-dot-bleed)
+    ),
+    radial-gradient(
+      circle at calc(100% - var(--dashboard-dot-bleed))
+        calc(100% - var(--dashboard-dot-bleed)),
+      var(--color-primary) var(--dashboard-dot-size),
+      transparent var(--dashboard-dot-bleed)
+    );
+  background-size:
+    var(--dashboard-guide-width-step) var(--dashboard-row-step),
+    100% var(--dashboard-row-step),
+    var(--dashboard-guide-width-step) 100%,
+    100% 100%;
+  background-position: 0 0, 0 0, 0 0, 0 0;
+  background-repeat: repeat, repeat-y, repeat-x, no-repeat;
+  opacity: 0.5;
+}
+
+@media (max-width: 47.999rem) {
+  .dashboard-resize-canvas {
+    --dashboard-guide-width-step: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-resize-item {
+    transition: none;
+  }
+}
+
+@media (min-width: 48rem) {
+  .dashboard-resize-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .dashboard-resize-item {
+    grid-column: span var(--tablet-span);
+  }
+}
+
+@media (min-width: 80rem) {
+  .dashboard-resize-grid {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+  }
+
+  .dashboard-resize-item {
+    grid-column: span var(--desktop-span);
+  }
+}
