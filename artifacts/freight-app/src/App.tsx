@@ -49,16 +49,10 @@ import {
 } from '@workspace/askolo-design-system/components/reui/ui/dialog';
 import { Input } from '@workspace/askolo-design-system/components/reui/ui/input';
 import { Label } from '@workspace/askolo-design-system/components/reui/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@workspace/askolo-design-system/components/reui/ui/select';
 import { Textarea } from '@workspace/askolo-design-system/components/reui/ui/textarea';
 import { C1Sidebar } from '@/components/examples/c-sidebar-1';
 import { InlineEditField } from '@/components/examples/c-label-12';
+import { AlignedSelect, type SelectOption } from '@/components/AlignedSelect';
 import { CardFrame as Frame, CardFramePanel as FramePanel } from '@/components/CardSurfaces';
 import { ReUiDataGrid } from '@/components/ReUiDataGrid';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
@@ -245,8 +239,8 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
   </div></LocalizedTree>;
 }
 
-function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
-  return <div className="page-heading"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>{action && <div className="heading-actions">{action}</div>}</div>;
+function PageHeading({ title, action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
+  return <div className="page-heading"><h1>{title}</h1>{action && <div className="heading-actions">{action}</div>}</div>;
 }
 function NoticeBar({ notice, close }: { notice: Notice; close: () => void }) {
   const { locale } = useLanguage();
@@ -323,24 +317,6 @@ function Field({ label, children, wide=false, value, inlineEdit=false }: {
 }) {
   return <InlineEditField label={label} value={value} inlineEditing={inlineEdit} className={`field ${wide?'field-wide':''}`}>{children}</InlineEditField>;
 }
-type SelectOption = { value:string; label:string };
-function AppSelect({ value, onValueChange, options, placeholder, id, ariaLabel, ariaLabelledBy, className, size='default', required=false }: {
-  value:string|null;
-  onValueChange:(value:string|null)=>void;
-  options:SelectOption[];
-  placeholder?:string;
-  id?:string;
-  ariaLabel?:string;
-  ariaLabelledBy?:string;
-  className?:string;
-  size?:'sm'|'default';
-  required?:boolean;
-}) {
-  return <Select value={value} onValueChange={onValueChange} required={required}>
-    <SelectTrigger id={id} aria-label={ariaLabel} aria-labelledby={ariaLabelledBy} className={className} size={size}><SelectValue placeholder={placeholder}/></SelectTrigger>
-    <SelectContent align="end">{options.map(option=><SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
-  </Select>;
-}
 function SelectField({ label, value, onValueChange, options, placeholder, wide=false, required=false }: {
   label:string;
   value:string|null;
@@ -351,7 +327,7 @@ function SelectField({ label, value, onValueChange, options, placeholder, wide=f
   required?:boolean;
 }) {
   const labelId=useId();
-  return <div className={`field ${wide?'field-wide':''}`}><Label id={labelId} className="field-label">{label}</Label><AppSelect value={value} onValueChange={onValueChange} options={options} placeholder={placeholder} ariaLabelledBy={labelId} required={required}/></div>;
+  return <div className={`field ${wide?'field-wide':''}`}><Label id={labelId} className="field-label">{label}</Label><AlignedSelect value={value} onValueChange={onValueChange} options={options} placeholder={placeholder} ariaLabelledBy={labelId} required={required}/></div>;
 }
 
 function DashboardPage() {
@@ -376,7 +352,7 @@ function DashboardPage() {
     <div className="stats-grid">
       <StatCard title="إجمالي العملاء" value={stat?.totalClients} icon={Users} detail="قاعدة العملاء" accent="teal"/>
       <StatCard title="إجمالي الشحنات" value={stat?.totalDeliveries} icon={Truck} detail={`${stat?.activeDeliveries??'—'} شحنة نشطة`} accent="gold"/>
-      <StatCard title="إيراد هذا الشهر" value={stat?money(stat.monthlyRevenue):undefined} icon={Activity} detail="من الشحنات المسلّمة" accent="coral"/>
+      <StatCard title="إيراد هذا الشهر" value={stat?money(stat.monthlyRevenue):undefined} detail="من الشحنات المسلّمة" accent="coral"/>
       <StatCard title="إيرادات كلية" value={stat?money(stat.totalRevenue):undefined} icon={ArrowDownLeft} detail="إجمالي الإيرادات المسجلة" accent="blue"/>
     </div>
     <div className="overview-grid">
@@ -390,13 +366,13 @@ function DashboardPage() {
     </div>
     <section className="recent-section"><div className="panel-heading"><div><span className="eyebrow">آخر التحديثات</span><h2>أحدث الشحنات</h2></div><Button variant="ghost" nativeButton={false} render={<Link href="/deliveries"/>}>كل الشحنات <ArrowLeft size={15}/></Button></div>
       <QueryState loading={recent.isLoading} error={recent.isError} retry={()=>recent.refetch()} empty={!recent.isLoading&&!!recent.data&&recent.data.length===0}>
-        <ReUiDataGrid title="الشحنات الأخيرة" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={recentRows} columns={recentColumns} emptyMessage="لا توجد شحنات حديثة." getRowActions={(delivery)=>({href:`/deliveries/${delivery.id}`})}/>
+        <ReUiDataGrid title="الشحنات الأخيرة" data={recentRows} columns={recentColumns} emptyMessage="لا توجد شحنات حديثة." getRowActions={(delivery)=>({href:`/deliveries/${delivery.id}`})}/>
       </QueryState>
     </section>
   </div></LocalizedTree>;
 }
-function StatCard({title,value,icon:Icon,detail,accent}:{title:string;value?:string|number;icon:typeof Users;detail:string;accent:string}) {
-  return <Frame spacing="sm" className={`stat-card stat-${accent}`}><FramePanel className="stat-card-panel"><div className="stat-top"><FrameTitle>{title}</FrameTitle><span className="stat-icon"><Icon aria-hidden="true" size={19}/></span></div><strong className="stat-value">{value===undefined?<span className="skeleton-number"/>:value}</strong><FrameDescription className="stat-detail">{detail}</FrameDescription></FramePanel></Frame>;
+function StatCard({title,value,icon:Icon,detail,accent}:{title:string;value?:string|number;icon?:typeof Users;detail:string;accent:string}) {
+  return <Frame spacing="sm" className={`stat-card stat-${accent}`}><FramePanel className="stat-card-panel"><div className="stat-top"><FrameTitle>{title}</FrameTitle>{Icon&&<span className="stat-icon"><Icon aria-hidden="true" size={19}/></span>}</div><strong className="stat-value">{value===undefined?<span className="skeleton-number"/>:value}</strong><FrameDescription className="stat-detail">{detail}</FrameDescription></FramePanel></Frame>;
 }
 function RetryInline({onClick}:{onClick:()=>void}) { const { locale } = useLanguage(); return <div className="compact-empty">{translateText('تعذر التحميل.', locale)} <Button type="button" variant="link" onClick={onClick}>{translateText('إعادة المحاولة', locale)}</Button></div>; }
 
@@ -538,11 +514,11 @@ function DeliveriesPage() {
     {accessorKey:'originAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('من', locale)}/>,cell:({row})=><span className="address-cell">{row.original.originAddress}</span>},
     {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('إلى', locale)}/>,cell:({row})=><span className="address-cell">{row.original.destinationAddress}</span>},
     {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title={translateText('موعد التسليم', locale)}/>,cell:({row})=>date(row.original.scheduledDate)},
-    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة', locale)}/>,cell:({row})=><div className="status-select"><AppSelect value={row.original.status} onValueChange={value=>{if(value)status(row.original,value as DeliveryStatus)}} ariaLabel={`${translateText('حالة الشحنة', locale)} ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div>},
+    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة', locale)}/>,cell:({row})=><div className="status-select"><AlignedSelect value={row.original.status} onValueChange={value=>{if(value)status(row.original,value as DeliveryStatus)}} ariaLabel={`${translateText('حالة الشحنة', locale)} ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div>},
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
   ],[locale,status]);
   return <LocalizedTree><div className="page-enter"><PageHeading eyebrow="إدارة النقل" title="الشحنات" description="تابع حالة الإرسال ومواعيد التسليم وتفاصيل كل رحلة." action={<Button type="button" onClick={()=>setOpen(true)}><Plus size={17}/> إنشاء شحنة</Button>}/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
-    <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="رقم التتبع أو العميل أو العنوان"/><div className="filter-select"><span>الحالة</span><AppSelect value={filter||'all'} onValueChange={value=>setFilter(value==='all'?'':value||'')} ariaLabel="تصفية الشحنات حسب الحالة" className="filter-trigger" size="sm" options={[{value:'all',label:translateText('كل الحالات',locale)},...Object.entries(statusNames).map(([value,label])=>({value,label}))]}/></div><span className="result-count">{filtered.length} شحنة</span></div>
+    <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="رقم التتبع أو العميل أو العنوان"/><div className="filter-select"><span>الحالة</span><AlignedSelect value={filter||'all'} onValueChange={value=>setFilter(value==='all'?'':value||'')} ariaLabel="تصفية الشحنات حسب الحالة" className="filter-trigger" size="sm" options={[{value:'all',label:translateText('كل الحالات',locale)},...Object.entries(statusNames).map(([value,label])=>({value,label}))]}/></div><span className="result-count">{filtered.length} شحنة</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}>
       <ReUiDataGrid title="سجل الشحنات" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد شحنات مطابقة." getRowActions={(delivery)=>({href:`/deliveries/${delivery.id}`,onDelete:()=>del(delivery)})}/>
     </QueryState>
@@ -574,7 +550,7 @@ function DeliveryDetailPage() {
     <NoticeBar notice={notice} close={()=>setNotice(null)}/>
     <div className="detail-grid">
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>مسار الشحنة</FrameTitle><FrameDescription>حالة الرحلة وعناوين الاستلام والتسليم.</FrameDescription></FrameHeader>
-        <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><div className="filter-select"><span>تحديث الحالة</span><AppSelect value={d.status} onValueChange={value=>{if(value)statusMut.mutate({id:d.id,data:{status:value as DeliveryStatus}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div></div>
+        <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><div className="filter-select"><span>تحديث الحالة</span><AlignedSelect value={d.status} onValueChange={value=>{if(value)statusMut.mutate({id:d.id,data:{status:value as DeliveryStatus}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div></div>
         <div className="route-detail"><div className="route-point"><span className="route-circle origin" aria-hidden="true"/><div><small>نقطة الانطلاق</small><strong>{d.originAddress}</strong></div></div><div className="route-connector" aria-hidden="true"><i/></div><div className="route-point"><span className="route-circle destination" aria-hidden="true"/><div><small>الوجهة</small><strong>{d.destinationAddress}</strong></div></div></div>
       </FramePanel></Frame>
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات أساسية</FrameTitle><FrameDescription>ملخص الشحنة والتواريخ.</FrameDescription></FrameHeader><InfoLine label="العميل" value={d.clientName}/><InfoLine label="رقم التتبع" value={d.trackingNumber} mono/><InfoLine label="تاريخ التسليم المتوقع" value={date(d.scheduledDate)}/><InfoLine label="تاريخ التسليم الفعلي" value={date(d.deliveredAt||undefined)}/><InfoLine label="ملاحظات" value={d.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
@@ -600,7 +576,7 @@ function ReceiptsPage() {
   ],[locale]);
   function issue(e:FormEvent){e.preventDefault();if(!selected)return;create.mutate({data:{deliveryId:Number(selected)}},{onSuccess:r=>{setSelected('');setNotice({message:'تم إصدار الإيصال'});qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});window.location.assign(`/receipts/${r.id}`)},onError:()=>setNotice({message:'تعذر إصدار الإيصال',error:true})});}
   return <LocalizedTree><div className="page-enter"><PageHeading eyebrow="المستندات المالية" title="الإيصالات" description="إصدار إيصالات مرتبطة بالشحنات والرجوع إلى المستندات السابقة."/><NoticeBar notice={notice} close={()=>setNotice(null)}/>
-    <Card className="issue-panel"><div className="issue-icon"><ReceiptText size={21}/></div><div className="issue-copy"><span className="eyebrow">إيصال جديد</span><h2>إنشاء إيصال من شحنة</h2><p>اختر الشحنة لإصدار إيصال يتضمن تفاصيل العميل والأصناف والقيمة.</p></div><form className="issue-form" onSubmit={issue}><AppSelect value={selected||null} onValueChange={value=>setSelected(value||'')} ariaLabel="الشحنة" placeholder="اختر شحنة" className="issue-select" required options={(deliveries.data||[]).map(d=>({value:String(d.id),label:`${d.trackingNumber} · ${d.clientName}`}))}/><Button type="submit" disabled={!selected||create.isPending}><Plus size={16}/>{create.isPending?'جارٍ الإصدار…':'إصدار الإيصال'}</Button></form></Card>
+    <Card className="issue-panel"><div className="issue-icon"><ReceiptText size={21}/></div><div className="issue-copy"><span className="eyebrow">إيصال جديد</span><h2>إنشاء إيصال من شحنة</h2><p>اختر الشحنة لإصدار إيصال يتضمن تفاصيل العميل والأصناف والقيمة.</p></div><form className="issue-form" onSubmit={issue}><AlignedSelect value={selected||null} onValueChange={value=>setSelected(value||'')} ariaLabel="الشحنة" placeholder="اختر شحنة" className="issue-select" required options={(deliveries.data||[]).map(d=>({value:String(d.id),label:`${d.trackingNumber} · ${d.clientName}`}))}/><Button type="submit" disabled={!selected||create.isPending}><Plus size={16}/>{create.isPending?'جارٍ الإصدار…':'إصدار الإيصال'}</Button></form></Card>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الإيصال أو العميل"/><span className="result-count">{filtered.length} إيصال</span></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><ReUiDataGrid title="سجل الإيصالات" description="انقر بزر الفأرة الأيمن على أي صف لعرض المستند." data={filtered} columns={columns} emptyMessage="لا توجد إيصالات مطابقة." getRowActions={(receipt)=>({href:`/receipts/${receipt.id}`})}/></QueryState>
   </div></LocalizedTree>;
