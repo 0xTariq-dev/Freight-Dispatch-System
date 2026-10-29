@@ -76,6 +76,28 @@ a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; bor
 .theme-toggle-button svg { width: 18px; height: 18px; }
 .today { display: flex; align-items: center; gap: calc(var(--spacing) * 2); color: var(--color-muted-foreground); font-size: .72rem; }
 .mobile-menu { display: none !important; }
+.freight-sonner {
+  --normal-bg: var(--color-card);
+  --normal-border: var(--color-border);
+  --normal-text: var(--color-foreground);
+  --success-bg: color-mix(in oklab, var(--color-success) 12%, var(--color-card));
+  --success-border: color-mix(in oklab, var(--color-success) 28%, var(--color-border));
+  --success-text: var(--color-foreground);
+  --info-bg: color-mix(in oklab, var(--color-info) 12%, var(--color-card));
+  --info-border: color-mix(in oklab, var(--color-info) 28%, var(--color-border));
+  --info-text: var(--color-foreground);
+  --warning-bg: color-mix(in oklab, var(--color-warning) 12%, var(--color-card));
+  --warning-border: color-mix(in oklab, var(--color-warning) 28%, var(--color-border));
+  --warning-text: var(--color-foreground);
+  --error-bg: color-mix(in oklab, var(--color-destructive) 12%, var(--color-card));
+  --error-border: color-mix(in oklab, var(--color-destructive) 28%, var(--color-border));
+  --error-text: var(--color-foreground);
+}
+.freight-sonner [data-sonner-toast] {
+  font-family: var(--font-sans);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--freight-card-shadow);
+}
 .content-viewport { position: relative; min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
 .content { width: min(100%, 1430px); height: 100%; min-height: 0; margin: 0 auto; padding: calc(var(--spacing) * 9) clamp(18px, 3.2vw, 48px) calc(var(--spacing) * 11); flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; direction: rtl; }
 .content-scroll-blur { position: absolute; z-index: 2; inset-inline: 0; height: calc(var(--spacing) * 8); pointer-events: none; opacity: 0; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); transition: opacity .2s ease; }

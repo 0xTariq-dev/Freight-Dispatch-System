@@ -59,6 +59,7 @@ const english: Record<string, string> = {
   'تعذر تحميل البيانات': 'Could not load data',
   'تحقق من الاتصال ثم حاول مرة أخرى.': 'Check your connection and try again.',
   'إعادة المحاولة': 'Try again',
+  'عرض الشحنة': 'View shipment',
   'لا توجد بيانات بعد': 'No data yet',
   'ستظهر السجلات هنا عند إضافتها إلى النظام.': 'Records will appear here when they are added.',
   'الصنف': 'Item',
@@ -166,7 +167,6 @@ const english: Record<string, string> = {
   'إضافة صنف للمخزون': 'Add inventory item',
   'جارٍ تحميل أحدث بيانات الصنف…': 'Loading the latest item details…',
   'اسم الصنف': 'Item name',
-  'سعر الوحدة (ج.م)': 'Unit price (EGP)',
   'وحدة القياس': 'Unit of measure',
   'الوزن (كجم)': 'Weight (kg)',
   'الأبعاد': 'Dimensions',
@@ -480,14 +480,17 @@ export function LocalizedTree({ children }: { children: ReactNode }) {
   return <>{localizeNode(children, locale)}</>;
 }
 
-export function formatMoney(amount: number | undefined, locale: Locale = activeLocale): string {
+export function formatMoney(amount: number | undefined, locale: Locale = activeLocale, includeCurrency = false): string {
   const value = amount ?? 0;
   if (locale === 'ar') {
-    return `${new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(value)} (ج.م)`;
+    const formatted = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(value);
+    return includeCurrency ? `${formatted} (ج.م)` : formatted;
   }
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat('en-US', includeCurrency ? {
     style: 'currency',
     currency: 'EGP',
+    maximumFractionDigits: 2,
+  } : {
     maximumFractionDigits: 2,
   }).format(value);
 }
