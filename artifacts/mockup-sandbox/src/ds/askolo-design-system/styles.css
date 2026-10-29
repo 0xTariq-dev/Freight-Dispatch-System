@@ -1,4 +1,4 @@
-@import '@workspace/askolo-design-system/styles.css';
+@import './design-system/index.css';
 
 html,
 body,

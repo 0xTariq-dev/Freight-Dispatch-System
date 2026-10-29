@@ -4,3 +4,4 @@
 - [Freight Manager dark theme](freight-manager-theme.md) — use black/gray near-black dark surfaces instead of the navy/blue variant, following Askolo tokens.
 - [Freight Manager sidebar](freight-manager-sidebar.md) — start pinned, expose pin and app-icon toggles, and keep the workspace inset with a mobile drawer.
 - [Freight Manager status badges](freight-manager-status-badges.md) — use solid semantic status colors with matching theme foreground tokens for readable labels.
+- [Artifact unregistration](artifact-unregistration.md) — no supported artifact-delete action; keep source intact until its registration can be removed through platform controls.

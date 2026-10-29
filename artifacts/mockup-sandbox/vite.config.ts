@@ -47,6 +47,10 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
+      "@workspace/askolo-design-system": path.resolve(
+        import.meta.dirname,
+        "src/ds/askolo-design-system/design-system",
+      ),
       "@": path.resolve(import.meta.dirname, "src"),
     },
   },

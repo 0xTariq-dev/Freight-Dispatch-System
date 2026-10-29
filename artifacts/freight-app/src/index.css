@@ -1,4 +1,4 @@
-@import "@workspace/askolo-design-system/styles.css";
+@import "./design-system/index.css";
 @import "./freight.css";
 ::view-transition-old(root),
 ::view-transition-new(root) {

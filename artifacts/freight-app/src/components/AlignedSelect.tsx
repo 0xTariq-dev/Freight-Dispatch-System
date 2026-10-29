@@ -1,4 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/askolo-design-system/components/reui/ui/select';
+import { useLanguage } from '@/i18n';
 
 export type SelectOption = {
   value: string;
@@ -30,6 +31,8 @@ export function AlignedSelect({
   size = 'default',
   required = false,
 }: AlignedSelectProps) {
+  const { direction } = useLanguage();
+
   return (
     <Select value={value} onValueChange={onValueChange} required={required}>
       <SelectTrigger
@@ -44,9 +47,10 @@ export function AlignedSelect({
       <SelectContent
         side="bottom"
         sideOffset={4}
-        align="start"
+        align={direction === 'rtl' ? 'end' : 'start'}
         alignOffset={0}
-        alignItemWithTrigger
+        alignItemWithTrigger={false}
+        className="aligned-select-popup"
         style={{
           width: 'var(--anchor-width)',
           minWidth: 'var(--anchor-width)',

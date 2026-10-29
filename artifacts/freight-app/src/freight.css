@@ -163,6 +163,7 @@ table { width: 100%; border-collapse: collapse; }
 .table-pagination-controls { justify-content: flex-end; }
 .pagination-size-trigger { width: 64px; min-width: 64px; }
 .table-pagination-nav { width: max-content; flex: 0 0 auto; margin: 0; }
+.aligned-select-popup [data-slot="select-item"] { min-width: 0; }
 .inline-edit-heading { display: flex; min-height: 30px; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 2); }
 .inline-edit-heading .field-label { min-width: 0; }
 .inline-edit-heading button { flex: 0 0 auto; }
