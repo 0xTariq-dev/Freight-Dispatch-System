@@ -1,10 +1,14 @@
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import { AnimatedThemeToggler } from '@/components/reui/ui/animated-theme-toggler';
+import { translateText, useLanguage } from '@/i18n';
 
 export function ThemeToggleButton() {
+  const { locale } = useLanguage();
   const { preferences, setMode } = useAskoloTheme();
-  const label =
-    preferences.mode === 'dark' ? 'تفعيل الوضع الفاتح' : 'تفعيل الوضع الداكن';
+  const label = translateText(
+    preferences.mode === 'dark' ? 'تفعيل الوضع الفاتح' : 'تفعيل الوضع الداكن',
+    locale,
+  );
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&

@@ -9,6 +9,7 @@ import {
   Card,
   CardContent,
 } from '@workspace/askolo-design-system/components/reui/ui/card';
+import { translateText } from '@/i18n';
 
 export interface ErrorFallbackProps {
   error: Error;
@@ -45,15 +46,15 @@ function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
     <main className="error-fallback">
       <Card className="error-card">
         <CardContent className="error-card-content">
-        <h1>حدث خطأ غير متوقع</h1>
-        <p>واجه هذا الجزء من التطبيق مشكلة. يمكنك المحاولة مرة أخرى.</p>
+        <h1>{translateText('حدث خطأ غير متوقع')}</h1>
+        <p>{translateText('واجه هذا الجزء من التطبيق مشكلة. يمكنك المحاولة مرة أخرى.')}</p>
         {/* Dev only: messages can carry API responses and other internals. */}
         {import.meta.env.DEV ? (
           <pre className="error-details">
             {error.message || String(error)}
           </pre>
         ) : null}
-        <Button onClick={resetError}>جرّب مرة أخرى</Button>
+        <Button onClick={resetError}>{translateText('جرّب مرة أخرى')}</Button>
         </CardContent>
       </Card>
     </main>

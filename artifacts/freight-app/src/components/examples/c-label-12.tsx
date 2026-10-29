@@ -2,6 +2,7 @@ import { cloneElement, isValidElement, useId, useState, type ReactElement, type 
 import { CheckIcon, PencilIcon } from 'lucide-react';
 import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
 import { Label } from '@workspace/askolo-design-system/components/reui/ui/label';
+import { useLanguage } from '@/i18n';
 
 type InlineEditFieldProps = {
   label: string;
@@ -18,6 +19,7 @@ export function InlineEditField({
   inlineEditing = false,
   className,
 }: InlineEditFieldProps) {
+  const { locale } = useLanguage();
   const id = useId();
   const labelId = useId();
   const [isEditing, setIsEditing] = useState(false);
@@ -37,7 +39,9 @@ export function InlineEditField({
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={isEditing ? `تثبيت حقل ${label}` : `تعديل حقل ${label}`}
+            aria-label={locale === 'en'
+              ? (isEditing ? `Save ${label}` : `Edit ${label}`)
+              : (isEditing ? `تثبيت حقل ${label}` : `تعديل حقل ${label}`)}
             aria-pressed={isEditing}
             onClick={() => setIsEditing((editing) => !editing)}
           >

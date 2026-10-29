@@ -9,6 +9,7 @@ import {
   AvatarImage,
 } from '@workspace/askolo-design-system/components/reui/ui/avatar';
 import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
+import { translateText, useLanguage } from '@/i18n';
 
 export type SidebarRoute = {
   key: string;
@@ -26,6 +27,7 @@ type C1SidebarProps = {
   logout: () => void;
   onNavigate: () => void;
   onTogglePinned: () => void;
+  direction: 'rtl' | 'ltr';
 };
 
 export function C1Sidebar({
@@ -37,7 +39,9 @@ export function C1Sidebar({
   logout,
   onNavigate,
   onTogglePinned,
+  direction,
 }: C1SidebarProps) {
+  const { locale } = useLanguage();
   const [pointerHovered, setPointerHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const [collapseUntilPointerExit, setCollapseUntilPointerExit] = useState(false);
@@ -47,7 +51,7 @@ export function C1Sidebar({
   const displayName = [user?.firstName, user?.lastName]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(' ')
-    .trim() || 'حساب المستخدم';
+    .trim() || translateText('حساب المستخدم', locale);
   const profileImageUrl = getSafeProfileImageUrl(user?.profileImageUrl);
 
   function onPointerEnter() {
@@ -82,6 +86,7 @@ export function C1Sidebar({
   return (
     <aside
       className={`sidebar ${expanded ? 'sidebar-expanded' : 'sidebar-collapsed'} ${mobileOpen ? 'sidebar-open' : ''}`}
+      dir={direction}
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
       onFocusCapture={() => {
@@ -89,7 +94,7 @@ export function C1Sidebar({
         setCollapseUntilPointerExit(false);
       }}
       onBlurCapture={onBlur}
-      aria-label="التنقل الرئيسي"
+      aria-label={translateText('التنقل الرئيسي', locale)}
     >
       <div className="sidebar-brand-row">
         <Button
@@ -97,10 +102,10 @@ export function C1Sidebar({
           variant="ghost"
           className="sidebar-brand-toggle"
           onClick={togglePinned}
-          aria-label={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+          aria-label={translateText(pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية', locale)}
           aria-expanded={expanded}
           aria-pressed={pinned}
-          title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+          title={translateText(pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية', locale)}
           data-testid="button-sidebar-toggle"
         >
           <span
@@ -121,13 +126,13 @@ export function C1Sidebar({
           href="/"
           className="sidebar-brand sidebar-brand-copy"
           onClick={onNavigate}
-          aria-label="فريت مانجر — نظرة عامة"
-          title="فريت مانجر"
+          aria-label={translateText('فريت مانجر — نظرة عامة', locale)}
+          title={translateText('فريت مانجر', locale)}
         >
-          <span>فريت مانجر<small>مركز العمليات</small></span>
+          <span>{translateText('فريت مانجر', locale)}<small>{translateText('مركز العمليات', locale)}</small></span>
         </Link>
       </div>
-      <div className="side-section-label">القائمة الرئيسية</div>
+      <div className="side-section-label">{translateText('القائمة الرئيسية', locale)}</div>
       <nav id="primary-navigation" className="side-nav">
         {routes.map(({ key, path, label, icon: Icon }) => (
           <Link
@@ -163,7 +168,7 @@ export function C1Sidebar({
               {displayName.slice(0, 1) || <UserRound size={16} />}
             </AvatarFallback>
           </Avatar>
-          <span className="sidebar-profile-copy" aria-hidden="true">
+          <span className="sidebar-profile-copy" aria-hidden="true" dir="auto">
             {displayName}
           </span>
         </div>
@@ -172,12 +177,12 @@ export function C1Sidebar({
           variant="ghost"
           className="side-link logout-link"
           onClick={logout}
-          aria-label={!expanded ? 'تسجيل الخروج' : undefined}
-          title={!expanded ? 'تسجيل الخروج' : undefined}
+          aria-label={!expanded ? translateText('تسجيل الخروج', locale) : undefined}
+          title={!expanded ? translateText('تسجيل الخروج', locale) : undefined}
           data-testid="button-logout"
         >
           <LogOut size={18} aria-hidden="true" />
-          <span className="side-link-copy">تسجيل الخروج</span>
+          <span className="side-link-copy">{translateText('تسجيل الخروج', locale)}</span>
         </Button>
       </div>
     </aside>

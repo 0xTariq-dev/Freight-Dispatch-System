@@ -26,6 +26,8 @@ type C5PaginationProps<TData extends RowData> = {
     nextPage: string;
     paginationInfo: (values: { from: number; to: number; count: number }) => string;
     goToPage: (page: number) => string;
+    jumpTo: string;
+    jumpToPage: string;
   };
 };
 
@@ -151,9 +153,9 @@ export function C5Pagination<TData extends RowData>({
       <div className="table-pagination-meta">
         <span className="table-pagination-info">{labels.paginationInfo({ from, to, count: recordCount })}</span>
         <label className="table-pagination-jump">
-          <span>انتقال إلى</span>
+          <span>{labels.jumpTo}</span>
           <Input
-            aria-label="الانتقال إلى الصفحة"
+            aria-label={labels.jumpToPage}
             type="number"
             min={1}
             max={pageCount}

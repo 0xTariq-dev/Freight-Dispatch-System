@@ -28,41 +28,47 @@ import {
 } from '@/components/CardSurfaces';
 import { C5Pagination } from '@/components/examples/c-pagination-5';
 import { Link } from 'wouter';
+import { translateText, useLanguage, type Locale } from '@/i18n';
 
-const arabicGridLabels = {
-  sortAscending: 'ترتيب تصاعدي',
-  sortDescending: 'ترتيب تنازلي',
-  pinColumnStart: 'تثبيت العمود في البداية',
-  pinColumnEnd: 'تثبيت العمود في النهاية',
-  moveColumnStart: 'نقل العمود للبداية',
-  moveColumnEnd: 'نقل العمود للنهاية',
-  columnsMenu: 'خيارات الأعمدة',
-  unpinColumn: (title: string) => `إلغاء تثبيت عمود ${title}`,
-  toggleColumns: 'إظهار أو إخفاء الأعمدة',
-  rowCreate: 'إضافة صف',
-  pinRow: 'تثبيت الصف',
-  unpinRow: 'إلغاء تثبيت الصف',
-  selectRow: 'تحديد الصف',
-  selectAll: 'تحديد الكل',
-  expandRow: 'توسيع الصف',
-  collapseRow: 'طي الصف',
-  dragToReorder: 'اسحب لإعادة الترتيب',
-  dragToReorderRow: 'اسحب الصف لإعادة الترتيب',
-  reorderingUnavailable: 'إعادة الترتيب غير متاحة',
-  loading: 'جارٍ تحميل البيانات…',
-  empty: 'لا توجد سجلات',
-  allRowsLoaded: 'تم تحميل جميع السجلات',
-  rowsPerPage: 'صفوف في الصفحة',
-  paginationInfo: ({ from, to, count }: { from: number; to: number; count: number }) =>
-    `${from}–${to} من ${count}`,
-  previousPage: 'الصفحة السابقة',
-  nextPage: 'الصفحة التالية',
-  goToPage: (page: number) => `الانتقال إلى الصفحة ${page}`,
-  paginationEllipsis: 'صفحات إضافية',
-  filterSelectedCount: (count: number) => `تم تحديد ${count}`,
-  filterNoResults: 'لا توجد نتائج',
-  filterClear: 'مسح عوامل التصفية',
-};
+function getGridLabels(locale: Locale) {
+  const t = (text: string) => translateText(text, locale);
+  return {
+    sortAscending: t('ترتيب تصاعدي'),
+    sortDescending: t('ترتيب تنازلي'),
+    pinColumnStart: t('تثبيت العمود في البداية'),
+    pinColumnEnd: t('تثبيت العمود في النهاية'),
+    moveColumnStart: t('نقل العمود للبداية'),
+    moveColumnEnd: t('نقل العمود للنهاية'),
+    columnsMenu: t('خيارات الأعمدة'),
+    unpinColumn: (title: string) => locale === 'ar' ? `إلغاء تثبيت عمود ${title}` : `Unpin column ${title}`,
+    toggleColumns: t('إظهار أو إخفاء الأعمدة'),
+    rowCreate: t('إضافة صف'),
+    pinRow: t('تثبيت الصف'),
+    unpinRow: t('إلغاء تثبيت الصف'),
+    selectRow: t('تحديد الصف'),
+    selectAll: t('تحديد الكل'),
+    expandRow: t('توسيع الصف'),
+    collapseRow: t('طي الصف'),
+    dragToReorder: t('اسحب لإعادة الترتيب'),
+    dragToReorderRow: t('اسحب الصف لإعادة الترتيب'),
+    reorderingUnavailable: t('إعادة الترتيب غير متاحة'),
+    loading: t('جارٍ تحميل البيانات…'),
+    empty: t('لا توجد سجلات'),
+    allRowsLoaded: t('تم تحميل جميع السجلات'),
+    rowsPerPage: t('صفوف في الصفحة'),
+    paginationInfo: ({ from, to, count }: { from: number; to: number; count: number }) =>
+      locale === 'ar' ? `${from}–${to} من ${count}` : `${from}–${to} of ${count}`,
+    previousPage: t('الصفحة السابقة'),
+    nextPage: t('الصفحة التالية'),
+    goToPage: (page: number) => locale === 'ar' ? `الانتقال إلى الصفحة ${page}` : `Go to page ${page}`,
+    paginationEllipsis: t('صفحات إضافية'),
+    filterSelectedCount: (count: number) => locale === 'ar' ? `تم تحديد ${count}` : `${count} selected`,
+    filterNoResults: t('لا توجد نتائج'),
+    filterClear: t('مسح عوامل التصفية'),
+    jumpTo: t('انتقال إلى'),
+    jumpToPage: t('الانتقال إلى الصفحة'),
+  };
+}
 
 type ReUiDataGridProps<TData extends object> = {
   title: string;
@@ -91,6 +97,8 @@ export function ReUiDataGrid<TData extends object>({
   wrapFrame = true,
   getRowActions,
 }: ReUiDataGridProps<TData>) {
+  const { locale } = useLanguage();
+  const labels = getGridLabels(locale);
   const [contextRow, setContextRow] = useState<TData | null>(null);
   const table = useTable({
     features: dataGridFeatures,
@@ -117,8 +125,8 @@ export function ReUiDataGrid<TData extends object>({
       table={table}
       recordCount={data.length}
       isLoading={isLoading}
-      emptyMessage={emptyMessage}
-      i18n={{ labels: arabicGridLabels }}
+      emptyMessage={typeof emptyMessage === 'string' ? translateText(emptyMessage, locale) : emptyMessage}
+      i18n={{ labels }}
       tableLayout={{ dense: true, rowBorder: true, headerBackground: true }}
       tableClassNames={{ base: 'min-w-[720px]' }}
     >
@@ -130,7 +138,7 @@ export function ReUiDataGrid<TData extends object>({
         </div>
       </DataGridContainer>
       <div className="data-grid-pagination-padding">
-        <C5Pagination table={table} recordCount={data.length} labels={arabicGridLabels} />
+        <C5Pagination table={table} recordCount={data.length} labels={labels} />
       </div>
     </DataGrid>
   );
@@ -147,12 +155,12 @@ export function ReUiDataGrid<TData extends object>({
           <ContextMenuGroup>
             <ContextMenuItem render={<Link href={rowActions.href} />}>
               <Eye aria-hidden="true" />
-              عرض التفاصيل
+              {translateText('عرض التفاصيل', locale)}
             </ContextMenuItem>
             {rowActions.onEdit && (
               <ContextMenuItem onClick={rowActions.onEdit}>
                 <Pencil aria-hidden="true" />
-                تعديل
+                {translateText('تعديل', locale)}
               </ContextMenuItem>
             )}
           </ContextMenuGroup>
@@ -162,7 +170,7 @@ export function ReUiDataGrid<TData extends object>({
               <ContextMenuGroup>
                 <ContextMenuItem variant="destructive" onClick={rowActions.onDelete}>
                   <Trash2 aria-hidden="true" />
-                  حذف
+                  {translateText('حذف', locale)}
                 </ContextMenuItem>
               </ContextMenuGroup>
             </>
