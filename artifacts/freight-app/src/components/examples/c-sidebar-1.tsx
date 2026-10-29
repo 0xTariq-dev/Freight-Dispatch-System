@@ -132,7 +132,7 @@ export function C1Sidebar({
           <span>Global Express<small>{translateText('مركز العمليات', locale)}</small></span>
         </Link>
       </div>
-      <div className="side-section-label">{translateText('القائمة الرئيسية', locale)}</div>
+      <div className="side-nav-top-space" aria-hidden="true" />
       <nav id="primary-navigation" className="side-nav">
         {routes.map(({ key, path, label, icon: Icon }) => (
           <Link

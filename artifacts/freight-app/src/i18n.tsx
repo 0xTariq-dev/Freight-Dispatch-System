@@ -464,9 +464,13 @@ function localizeNode(node: ReactNode, locale: Locale): ReactNode {
 
   const props = { ...(node.props as Record<string, unknown>) };
   if ('children' in props) props.children = localizeNode(props.children as ReactNode, locale);
-  for (const key of localizedTextProps) {
-    const value = props[key];
-    if (typeof value === 'string') props[key] = translateText(value, locale);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === 'children') continue;
+    if (typeof value === 'string' && localizedTextProps.has(key)) {
+      props[key] = translateText(value, locale);
+    } else if (Array.isArray(value) || isValidElement(value)) {
+      props[key] = localizeNode(value as ReactNode, locale);
+    }
   }
   return cloneElement(node as ReactElement<Record<string, unknown>>, props);
 }

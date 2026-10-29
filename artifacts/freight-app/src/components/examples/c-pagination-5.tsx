@@ -3,12 +3,12 @@ import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from 'lucide-re
 import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
 import { dataGridFeatures } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid';
 import { AlignedSelect } from '@/components/AlignedSelect';
-import { useLanguage } from '@/i18n';
+import { translateText, useLanguage } from '@/i18n';
 import {
   Pagination,
   PaginationContent,
   PaginationItem,
-} from '@/components/reui/ui/pagination';
+} from '@workspace/askolo-design-system/components/ui/pagination';
 
 type C5PaginationProps<TData extends RowData> = {
   table: ReactTable<typeof dataGridFeatures, TData>;
@@ -27,7 +27,7 @@ export function C5Pagination<TData extends RowData>({
   recordCount,
   labels,
 }: C5PaginationProps<TData>) {
-  const { direction } = useLanguage();
+  const { direction, locale } = useLanguage();
   const pageIndex = table.state.pagination.pageIndex;
   const pageSize = table.state.pagination.pageSize;
   const pageCount = Math.max(table.getPageCount(), 1);
@@ -63,7 +63,7 @@ export function C5Pagination<TData extends RowData>({
       </div>
       <div className="table-pagination-controls">
         <span className="table-pagination-info">{labels.paginationInfo({ from, to, count: recordCount })}</span>
-        <Pagination className="table-pagination-nav">
+        <Pagination aria-label={translateText('ترقيم الصفحات', locale)} className="table-pagination-nav">
           <PaginationContent>
             <PaginationItem>
               <Button

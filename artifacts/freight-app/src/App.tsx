@@ -5,7 +5,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
 import { useAuth } from '@workspace/replit-auth-web';
 import {
-  Activity, ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays,
+  ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays,
   Check, CircleAlert, Download, FileSpreadsheet, FileText, Trash2,
   LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Truck, Users, X,
 } from 'lucide-react';
@@ -356,7 +356,7 @@ function DashboardPage() {
       <StatCard title="إيرادات كلية" value={stat?money(stat.totalRevenue):undefined} icon={ArrowDownLeft} detail="إجمالي الإيرادات المسجلة" accent="blue"/>
     </div>
     <div className="overview-grid">
-      <Frame spacing="sm" className="dashboard-panel"><FramePanel><FrameHeader><div><span className="eyebrow">الأداء المالي</span><FrameTitle>الإيرادات الشهرية</FrameTitle></div><span className="panel-icon"><Activity size={18}/></span></FrameHeader>
+      <Frame spacing="sm" className="dashboard-panel"><FramePanel><FrameHeader><div><span className="eyebrow">الأداء المالي</span><FrameTitle>الإيرادات الشهرية</FrameTitle></div></FrameHeader>
         {revenue.isLoading?<LoadingBlock/>:revenue.isError?<RetryInline onClick={()=>revenue.refetch()}/>:rows.length===0?<div className="compact-empty">لا توجد بيانات إيرادات لهذه الفترة.</div>:<div className="chart-wrap"><div className="chart-y"><span>{money(maxRevenue)}</span><span>{money(maxRevenue/2)}</span><span>٠</span></div><div className="chart-bars">{rows.map((r,i)=><div className="bar-column" key={`${r.year}-${r.month}`} title={`${r.label||r.month}: ${money(r.revenue)}`}><span className="bar-value">{money(r.revenue)}</span><div className="bar-track"><div className={`bar ${i===rows.length-1?'bar-current':''}`} style={{height:`${Math.max(4,(r.revenue/maxRevenue)*100)}%`}}/></div><span className="bar-label">{r.label||r.month}</span></div>)}</div></div>}
       </FramePanel></Frame>
       <Frame spacing="sm" className="dashboard-panel"><FramePanel><FrameHeader><div><span className="eyebrow">حركة الأسطول</span><FrameTitle>حالة الشحنات</FrameTitle></div><Link href="/deliveries" className="subtle-link">عرض الكل <ArrowLeft size={14}/></Link></FrameHeader>
