@@ -42,9 +42,16 @@ export function AlignedSelect({
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent
+        side="bottom"
+        sideOffset={4}
         align="start"
+        alignOffset={0}
         alignItemWithTrigger
-        style={{ minWidth: 'var(--anchor-width)' }}
+        style={{
+          width: 'var(--anchor-width)',
+          minWidth: 'var(--anchor-width)',
+          maxWidth: 'var(--available-width)',
+        }}
       >
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>

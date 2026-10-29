@@ -161,7 +161,7 @@ table { width: 100%; border-collapse: collapse; }
 .table-pagination-size, .table-pagination-controls { display: flex; min-width: 0; align-items: center; gap: calc(var(--spacing) * 2); }
 .table-pagination-size, .table-pagination-info { color: var(--color-muted-foreground); font-size: .7rem; white-space: nowrap; }
 .table-pagination-controls { justify-content: flex-end; }
-.pagination-size-trigger { min-width: 64px; }
+.pagination-size-trigger { width: 64px; min-width: 64px; }
 .table-pagination-nav { width: max-content; flex: 0 0 auto; margin: 0; }
 .inline-edit-heading { display: flex; min-height: 30px; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 2); }
 .inline-edit-heading .field-label { min-width: 0; }
@@ -242,7 +242,7 @@ table { width: 100%; border-collapse: collapse; }
 .issue-copy h2 { margin: calc(var(--spacing) * 1) 0; font-size: .95rem; }
 .issue-copy p { margin: 0; color: var(--color-muted-foreground); font-size: .7rem; }
 .issue-form { display: flex; align-items: center; gap: calc(var(--spacing) * 2); width: min(46%, 390px); }
-.issue-select { min-width: 0; flex: 1; }
+.issue-select { width: 100%; min-width: 0; flex: 1; }
 .receipt-paper { max-width: 850px; margin: 0 auto; }
 .receipt-head { display: flex; align-items: center; gap: calc(var(--spacing) * 3); padding-bottom: calc(var(--spacing) * 6); border-bottom: 1px solid var(--color-border); }
 .receipt-head h2 { margin: calc(var(--spacing) * 1) 0 0; font-size: 1.25rem; }
