@@ -112,7 +112,7 @@ export function C1Sidebar({
               </span>
             </span>
             <span className="sidebar-toggle-panel">
-              <SidebarFilledIcon />
+              <SidebarToggleIcon />
             </span>
           </span>
         </Button>
@@ -193,23 +193,21 @@ function getSafeProfileImageUrl(value: string | null | undefined) {
   }
 }
 
-function SidebarFilledIcon() {
+function SidebarToggleIcon() {
   return (
-    <svg
-      className="brand-toggle-icon"
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 5h3v14H5z" fill="currentColor" opacity=".45" stroke="none" />
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <path d="M9 3v18" />
-    </svg>
+    <span className="sidebar-toggle-icon-stack" aria-hidden="true">
+      <svg
+        className="sidebar-toggle-outline"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+      >
+        <path d="M19.25 4H4.75A2.755 2.755 0 0 0 2 6.75v10.5A2.755 2.755 0 0 0 4.75 20h14.5A2.755 2.755 0 0 0 22 17.25V6.75A2.755 2.755 0 0 0 19.25 4M3.5 17.25V6.75c0-.69.56-1.25 1.25-1.25H8.5v13H4.75c-.69 0-1.25-.56-1.25-1.25m17 0c0 .69-.56 1.25-1.25 1.25H10v-13h9.25c.69 0 1.25.56 1.25 1.25z" />
+      </svg>
+      <span className="sidebar-toggle-fill-clip">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M19.25 4H4.75A2.755 2.755 0 0 0 2 6.75v10.5A2.755 2.755 0 0 0 4.75 20h14.5A2.755 2.755 0 0 0 22 17.25V6.75A2.755 2.755 0 0 0 19.25 4m1.25 13.25c0 .69-.56 1.25-1.25 1.25H9v-13h10.25c.69 0 1.25.56 1.25 1.25z" />
+        </svg>
+      </span>
+    </span>
   );
 }
