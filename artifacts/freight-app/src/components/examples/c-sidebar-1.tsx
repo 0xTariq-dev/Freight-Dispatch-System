@@ -1,7 +1,7 @@
 import { useState, type FocusEvent } from 'react';
 import { Link } from 'wouter';
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, PanelLeft, Pin, PinOff } from 'lucide-react';
+import { LogOut, PanelLeft, Truck } from 'lucide-react';
 import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
 
 export type SidebarRoute = {
@@ -30,25 +30,30 @@ export function C1Sidebar({
   onNavigate,
   onTogglePinned,
 }: C1SidebarProps) {
-  const [hovered, setHovered] = useState(false);
-  const expanded = pinned || hovered || mobileOpen;
+  const [pointerHovered, setPointerHovered] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
+  const expanded = pinned || pointerHovered || focusWithin || mobileOpen;
 
   function onPointerEnter() {
-    if (window.matchMedia('(min-width: 761px)').matches) setHovered(true);
+    if (window.matchMedia('(min-width: 761px)').matches) setPointerHovered(true);
   }
 
   function onPointerLeave() {
-    setHovered(false);
+    setPointerHovered(false);
+    setFocusWithin(false);
   }
 
   function togglePinned() {
-    if (pinned) setHovered(false);
+    if (pinned) {
+      setPointerHovered(false);
+      setFocusWithin(false);
+    }
     onTogglePinned();
   }
 
   function onBlur(event: FocusEvent<HTMLElement>) {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      setHovered(false);
+      setFocusWithin(false);
     }
   }
 
@@ -57,39 +62,30 @@ export function C1Sidebar({
       className={`sidebar ${expanded ? 'sidebar-expanded' : 'sidebar-collapsed'} ${mobileOpen ? 'sidebar-open' : ''}`}
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
-      onFocusCapture={() => setHovered(true)}
+      onFocusCapture={() => setFocusWithin(true)}
       onBlurCapture={onBlur}
       aria-label="التنقل الرئيسي"
     >
       <div className="sidebar-brand-row">
-        <div className="sidebar-brand-actions">
-          <Button
-            type="button"
-            variant="ghost"
-            className="sidebar-brand-toggle"
-            onClick={togglePinned}
-            aria-label={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
-            aria-expanded={expanded}
-            aria-pressed={pinned}
-            title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
-            data-testid="button-sidebar-toggle"
-          >
+        <Button
+          type="button"
+          variant="ghost"
+          className="sidebar-brand-toggle"
+          onClick={togglePinned}
+          aria-label={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+          aria-expanded={expanded}
+          aria-pressed={pinned}
+          title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+          data-testid="button-sidebar-toggle"
+        >
+          {pointerHovered ? (
             <PanelLeft className="brand-toggle-icon" size={18} aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="sidebar-pin-button"
-            onClick={togglePinned}
-            aria-label={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
-            aria-pressed={pinned}
-            title={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
-            data-testid="button-sidebar-pin"
-          >
-            {pinned ? <Pin size={17} aria-hidden="true" /> : <PinOff size={17} aria-hidden="true" />}
-          </Button>
-        </div>
+          ) : (
+            <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
+              <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
+            </span>
+          )}
+        </Button>
         <Link
           href="/"
           className="sidebar-brand sidebar-brand-copy"
