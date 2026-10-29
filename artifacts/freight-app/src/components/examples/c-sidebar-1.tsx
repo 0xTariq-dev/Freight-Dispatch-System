@@ -40,8 +40,9 @@ export function C1Sidebar({
 }: C1SidebarProps) {
   const [pointerHovered, setPointerHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
-  const expanded = pinned || pointerHovered || focusWithin || mobileOpen;
-  const showSidebarToggleIcon = expanded && pointerHovered;
+  const [collapseUntilPointerExit, setCollapseUntilPointerExit] = useState(false);
+  const expanded = pinned || mobileOpen || (!collapseUntilPointerExit && (pointerHovered || focusWithin));
+  const showSidebarToggleIcon = pointerHovered;
   const displayName = [user?.firstName, user?.lastName]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(' ')
@@ -49,18 +50,24 @@ export function C1Sidebar({
   const profileImageUrl = getSafeProfileImageUrl(user?.profileImageUrl);
 
   function onPointerEnter() {
-    if (window.matchMedia('(min-width: 761px)').matches) setPointerHovered(true);
+    if (window.matchMedia('(min-width: 761px)').matches) {
+      setPointerHovered(true);
+      setCollapseUntilPointerExit(false);
+    }
   }
 
   function onPointerLeave() {
     setPointerHovered(false);
     setFocusWithin(false);
+    setCollapseUntilPointerExit(false);
   }
 
   function togglePinned() {
     if (pinned) {
-      setPointerHovered(false);
+      setCollapseUntilPointerExit(true);
       setFocusWithin(false);
+    } else {
+      setCollapseUntilPointerExit(false);
     }
     onTogglePinned();
   }
@@ -76,7 +83,10 @@ export function C1Sidebar({
       className={`sidebar ${expanded ? 'sidebar-expanded' : 'sidebar-collapsed'} ${mobileOpen ? 'sidebar-open' : ''}`}
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
-      onFocusCapture={() => setFocusWithin(true)}
+      onFocusCapture={() => {
+        setFocusWithin(true);
+        setCollapseUntilPointerExit(false);
+      }}
       onBlurCapture={onBlur}
       aria-label="التنقل الرئيسي"
     >
