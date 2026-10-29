@@ -62,21 +62,36 @@ export function C1Sidebar({
       aria-label="التنقل الرئيسي"
     >
       <div className="sidebar-brand-row">
-        <Button
-          type="button"
-          variant="ghost"
-          className="sidebar-brand-toggle"
-          onClick={togglePinned}
-          aria-label={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
-          aria-expanded={expanded}
-          aria-pressed={pinned}
-          title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
-          data-testid="button-sidebar-toggle"
-        >
-          <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
-            <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
-          </span>
-        </Button>
+        <div className="sidebar-brand-actions">
+          <Button
+            type="button"
+            variant="ghost"
+            className="sidebar-brand-toggle"
+            onClick={togglePinned}
+            aria-label={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+            aria-expanded={expanded}
+            aria-pressed={pinned}
+            title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
+            data-testid="button-sidebar-toggle"
+          >
+            <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
+              <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
+            </span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="sidebar-pin-button"
+            onClick={togglePinned}
+            aria-label={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
+            aria-pressed={pinned}
+            title={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
+            data-testid="button-sidebar-pin"
+          >
+            {pinned ? <Pin size={17} aria-hidden="true" /> : <PinOff size={17} aria-hidden="true" />}
+          </Button>
+        </div>
         <Link
           href="/"
           className="sidebar-brand sidebar-brand-copy"
@@ -86,19 +101,6 @@ export function C1Sidebar({
         >
           <span>فريت مانجر<small>مركز العمليات</small></span>
         </Link>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="sidebar-pin-button"
-          onClick={togglePinned}
-          aria-label={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
-          aria-pressed={pinned}
-          title={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
-          data-testid="button-sidebar-pin"
-        >
-          {pinned ? <Pin size={17} aria-hidden="true" /> : <PinOff size={17} aria-hidden="true" />}
-        </Button>
       </div>
       <div className="side-section-label">القائمة الرئيسية</div>
       <nav id="primary-navigation" className="side-nav">
