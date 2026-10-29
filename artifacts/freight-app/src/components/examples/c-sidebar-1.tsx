@@ -43,6 +43,7 @@ export function C1Sidebar({
   const [collapseUntilPointerExit, setCollapseUntilPointerExit] = useState(false);
   const expanded = pinned || mobileOpen || (!collapseUntilPointerExit && (pointerHovered || focusWithin));
   const showSidebarToggleIcon = pointerHovered;
+  const fillSidebarToggleIcon = pointerHovered && expanded;
   const displayName = [user?.firstName, user?.lastName]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(' ')
@@ -103,7 +104,7 @@ export function C1Sidebar({
           data-testid="button-sidebar-toggle"
         >
           <span
-            className={`sidebar-toggle-glyph ${showSidebarToggleIcon ? 'is-panel' : ''}`}
+            className={`sidebar-toggle-glyph ${showSidebarToggleIcon ? 'is-panel' : ''} ${fillSidebarToggleIcon ? 'is-filled' : ''}`}
             aria-hidden="true"
           >
             <span className="sidebar-toggle-brand">
