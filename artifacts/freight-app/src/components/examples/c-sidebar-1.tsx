@@ -1,4 +1,4 @@
-import { useState, type FocusEvent, type MouseEvent } from 'react';
+import { useState, type FocusEvent } from 'react';
 import { Link } from 'wouter';
 import type { LucideIcon } from 'lucide-react';
 import { LogOut, Pin, PinOff, Truck } from 'lucide-react';
@@ -37,9 +37,13 @@ export function C1Sidebar({
     if (window.matchMedia('(min-width: 761px)').matches) setHovered(true);
   }
 
-  function onPointerLeave(event: MouseEvent<HTMLElement>) {
-    if (event.currentTarget.contains(document.activeElement)) return;
+  function onPointerLeave() {
     setHovered(false);
+  }
+
+  function togglePinned() {
+    if (pinned) setHovered(false);
+    onTogglePinned();
   }
 
   function onBlur(event: FocusEvent<HTMLElement>) {
@@ -62,7 +66,7 @@ export function C1Sidebar({
           type="button"
           variant="ghost"
           className="sidebar-brand-toggle"
-          onClick={onTogglePinned}
+          onClick={togglePinned}
           aria-label={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
           aria-expanded={expanded}
           aria-pressed={pinned}
@@ -87,7 +91,7 @@ export function C1Sidebar({
           variant="ghost"
           size="icon"
           className="sidebar-pin-button"
-          onClick={onTogglePinned}
+          onClick={togglePinned}
           aria-label={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
           aria-pressed={pinned}
           title={pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة'}
