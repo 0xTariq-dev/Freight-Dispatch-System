@@ -31,8 +31,7 @@ const english: Record<string, string> = {
   'اسم المستخدم أو كلمة المرور غير صحيحة': 'Incorrect username or password',
   'غير مصرح': 'Unauthorized',
   'حدث خطأ غير متوقع': 'An unexpected error occurred',
-  'مساحة عمليات فريت مانجر': 'Freight Manager operations workspace',
-  'فريت مانجر': 'Freight Manager',
+  'مساحة عمليات Global Express': 'Global Express operations workspace',
   'كل يوم، على المسار': 'Every day, on track',
   'عملياتك.': 'Your operations.',
   'تحت السيطرة.': 'Under control.',
@@ -314,7 +313,7 @@ const english: Record<string, string> = {
   'التنقل الرئيسي': 'Primary navigation',
   'طي القائمة الجانبية': 'Collapse sidebar',
   'تثبيت القائمة الجانبية': 'Pin sidebar',
-  'فريت مانجر — نظرة عامة': 'Freight Manager — overview',
+  'Global Express — نظرة عامة': 'Global Express — overview',
   'مركز العمليات': 'Operations center',
   'القائمة الرئيسية': 'Main menu',
   'تسجيل الخروج': 'Sign out',
@@ -412,8 +411,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
     document.title = locale === 'ar'
-      ? 'فريت مانجر — إدارة الشحن'
-      : 'Freight Manager — Freight Operations';
+      ? 'Global Express — إدارة الشحن'
+      : 'Global Express — Freight Operations';
   }, [locale]);
 
   const value = useMemo(

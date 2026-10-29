@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -150,8 +150,8 @@ function LoginPage() {
     } catch (err) { setError(err instanceof Error ? err.message : 'حدث خطأ غير متوقع'); setBusy(false); }
   }
   return <LocalizedTree><main className="login-page" dir={direction}>
-    <section className="login-art" aria-label="مساحة عمليات فريت مانجر">
-      <div className="login-brand"><div className="login-brand-name"><div className="brand-symbol"><Truck size={22}/></div><span>فريت مانجر</span></div><div className="login-actions"><LanguageSwitcher/><ThemeToggleButton/></div></div>
+    <section className="login-art" aria-label="مساحة عمليات Global Express">
+      <div className="login-brand"><div className="login-brand-name"><div className="brand-symbol"><Truck size={22}/></div><span>Global Express</span></div><div className="login-actions"><LanguageSwitcher/><ThemeToggleButton/></div></div>
       <div className="login-art-copy"><span className="eyebrow">كل يوم، على المسار</span><h1>عملياتك.<br/><em>تحت السيطرة.</em></h1><p>من أول طلب شحن وحتى إثبات التسليم، مساحة واحدة واضحة لفريقك.</p></div>
       <div className="route-lines" aria-hidden="true"><span/><span/><span/><i/><i/></div>
       <div className="art-foot"><span>إدارة الشحن بوضوح</span><span>01 — 06</span></div>
@@ -168,7 +168,7 @@ function LoginPage() {
         <Button type="button" variant="outline" className="button-wide" onClick={auth.login} data-testid="button-provider-login"><span className="provider-mark">R</span>الدخول عبر حساب Replit</Button>
         <p className="login-secure"><span/> جلسة آمنة ومحمية</p>
       </div></FramePanel></Frame>
-      <div className="login-footer">فريت مانجر <span>•</span> إدارة يومك من نقطة واحدة</div>
+      <div className="login-footer">Global Express <span>•</span> إدارة يومك من نقطة واحدة</div>
     </section>
   </main></LocalizedTree>;
 }
@@ -176,6 +176,8 @@ function LoginPage() {
 function Shell({ children, logout, user }: { children: ReactNode; logout: () => void; user: AuthUser | null }) {
   const { direction, locale } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const contentRef = useRef<HTMLElement | null>(null);
+  const [contentScroll, setContentScroll] = useState({ overflow: false, scrolled: false, canScrollMore: false });
   const [sidebarPinned, setSidebarPinned] = useState(() => {
     try {
       return window.localStorage.getItem('freight-sidebar-pinned') !== 'false';
@@ -186,6 +188,37 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
   const [location] = useLocation();
   const routes = getRoutes(locale);
   const current = routes.find(r => r.path === location || (r.path !== '/' && location.startsWith(r.path)))?.label || 'مساحة العمل';
+  const updateContentScroll = useCallback(() => {
+    const element = contentRef.current;
+    if (!element) return;
+    const overflow = element.scrollHeight > element.clientHeight + 1;
+    const scrolled = element.scrollTop > 1;
+    const canScrollMore = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+    setContentScroll(previous =>
+      previous.overflow === overflow && previous.scrolled === scrolled && previous.canScrollMore === canScrollMore
+        ? previous
+        : { overflow, scrolled, canScrollMore },
+    );
+  }, []);
+  useLayoutEffect(() => {
+    const element = contentRef.current;
+    if (!element) return;
+    const onScroll = () => updateContentScroll();
+    element.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', updateContentScroll);
+    const resizeObserver = new ResizeObserver(updateContentScroll);
+    resizeObserver.observe(element);
+    if (element.firstElementChild) resizeObserver.observe(element.firstElementChild);
+    const mutationObserver = new MutationObserver(updateContentScroll);
+    mutationObserver.observe(element, { childList: true, subtree: true, characterData: true });
+    updateContentScroll();
+    return () => {
+      element.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', updateContentScroll);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, [location, updateContentScroll]);
   useEffect(() => {
     try {
       window.localStorage.setItem('freight-sidebar-pinned', String(sidebarPinned));
@@ -198,8 +231,16 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
     {mobileOpen && <Button variant="ghost" size="icon" className="mobile-scrim" aria-label="إغلاق القائمة" onClick={()=>setMobileOpen(false)}/>}
     <div className="workspace" dir={direction}>
       <header className="topbar"><Button variant="ghost" size="icon" className="icon-button mobile-menu" aria-label="فتح القائمة" aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={20}/></Button><div className="crumb"><span>مساحة العمل</span><b>/</b><strong>{current}</strong></div><div className="topbar-end"><span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US',{dateStyle:'full'}).format(new Date())}</span><LanguageSwitcher/><ThemeToggleButton/></div></header>
-      <main className="content" dir={direction}>{children}</main>
-      <footer className="page-footer"><span>فريت مانجر</span><span>مساحة عمليات موحدة</span></footer>
+      <div
+        className="content-viewport"
+        data-scrollable={contentScroll.overflow}
+        data-scrolled={contentScroll.scrolled}
+        data-can-scroll-more={contentScroll.canScrollMore}
+      >
+        <main ref={contentRef} className="content" dir={direction}>{children}</main>
+        <div className="content-scroll-blur content-scroll-blur-top" aria-hidden="true" />
+        <div className="content-scroll-blur content-scroll-blur-bottom" aria-hidden="true" />
+      </div>
     </div>
   </div></LocalizedTree>;
 }

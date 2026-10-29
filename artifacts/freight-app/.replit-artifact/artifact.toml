@@ -1,6 +1,6 @@
 kind = "web"
 previewPath = "/"
-title = "Freight Manager"
+title = "Global Express"
 description = "An Arabic-first freight operations web app for managing delivery orders, clients, inventory, receipts, reporting, and daily business activity."
 version = "1.0.0"
 id = "artifacts/freight-app"
@@ -8,14 +8,14 @@ router = "path"
 
 [[services]]
 name = "web"
-paths = [ "/" ]
+paths = ["/"]
 localPort = 26230
 
 [services.development]
 run = "pnpm --filter @workspace/freight-app run dev"
 
 [services.production]
-build = [ "pnpm", "--filter", "@workspace/freight-app", "run", "build" ]
+build = ["pnpm", "--filter", "@workspace/freight-app", "run", "build"]
 serve = "static"
 publicDir = "artifacts/freight-app/dist/public"
 

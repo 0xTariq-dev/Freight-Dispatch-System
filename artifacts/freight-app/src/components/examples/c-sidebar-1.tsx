@@ -126,10 +126,10 @@ export function C1Sidebar({
           href="/"
           className="sidebar-brand sidebar-brand-copy"
           onClick={onNavigate}
-          aria-label={translateText('فريت مانجر — نظرة عامة', locale)}
-          title={translateText('فريت مانجر', locale)}
+          aria-label={translateText('Global Express — نظرة عامة', locale)}
+          title="Global Express"
         >
-          <span>{translateText('فريت مانجر', locale)}<small>{translateText('مركز العمليات', locale)}</small></span>
+          <span>Global Express<small>{translateText('مركز العمليات', locale)}</small></span>
         </Link>
       </div>
       <div className="side-section-label">{translateText('القائمة الرئيسية', locale)}</div>
