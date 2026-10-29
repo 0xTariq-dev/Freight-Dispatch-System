@@ -8,7 +8,6 @@ import {
   Activity, ArrowDownLeft, ArrowLeft, Box, CalendarDays,
   Check, CircleAlert, Download, FileSpreadsheet, FileText, Trash2,
   LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Truck, Users, X,
-  UserRound,
 } from 'lucide-react';
 import {
   getGetDeliveryQueryKey, getListClientsQueryKey,
@@ -19,7 +18,7 @@ import {
   useGetReceipt, useGetRevenueByMonth, useListClients, useListDeliveries, useListItems,
   useListReceipts, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
 } from '@workspace/api-client-react';
-import type { Delivery, DeliveryStatus, Item, Receipt } from '@workspace/api-client-react';
+import type { AuthUser, Delivery, DeliveryStatus, Item, Receipt } from '@workspace/api-client-react';
 import { Alert, AlertDescription, AlertTitle } from '@workspace/askolo-design-system/components/reui/alert';
 import {
   AlertDialog,
@@ -105,7 +104,7 @@ function AuthenticatedRoutes() {
   const auth = useAuth();
   if (auth.isLoading) return <div className="auth-loading" dir="rtl"><div className="load-mark"><Truck size={22}/></div><span>جارٍ تهيئة مساحة العمل</span></div>;
   if (!auth.isAuthenticated) return <LoginPage />;
-  return <Shell logout={auth.logout}>
+  return <Shell user={auth.user} logout={auth.logout}>
     <Switch>
       <Route path="/" component={DashboardPage}/>
       <Route path="/clients" component={ClientsPage}/>
@@ -167,7 +166,7 @@ function LoginPage() {
   </main>;
 }
 
-function Shell({ children, logout }: { children: ReactNode; logout: () => void }) {
+function Shell({ children, logout, user }: { children: ReactNode; logout: () => void; user: AuthUser | null }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarPinned, setSidebarPinned] = useState(() => {
     try {
@@ -186,10 +185,10 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
     }
   }, [sidebarPinned]);
   return <div className={`app-shell ${sidebarPinned ? 'sidebar-pinned' : 'sidebar-unpinned'}`} dir="rtl">
-    <C1Sidebar routes={routes} current={current} mobileOpen={mobileOpen} pinned={sidebarPinned} logout={logout} onNavigate={()=>setMobileOpen(false)} onTogglePinned={()=>setSidebarPinned(pinned => !pinned)}/>
+    <C1Sidebar routes={routes} current={current} mobileOpen={mobileOpen} pinned={sidebarPinned} user={user} logout={logout} onNavigate={()=>setMobileOpen(false)} onTogglePinned={()=>setSidebarPinned(pinned => !pinned)}/>
     {mobileOpen && <Button variant="ghost" size="icon" className="mobile-scrim" aria-label="إغلاق القائمة" onClick={()=>setMobileOpen(false)}/>}
     <div className="workspace">
-      <header className="topbar"><Button variant="ghost" size="icon" className="icon-button mobile-menu" aria-label="فتح القائمة" aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={20}/></Button><div className="crumb"><span>مساحة العمل</span><b>/</b><strong>{current}</strong></div><div className="topbar-end"><span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat('ar-SA',{dateStyle:'full'}).format(new Date())}</span><ThemeToggleButton/><span className="user-badge"><UserRound size={17}/></span></div></header>
+      <header className="topbar"><Button variant="ghost" size="icon" className="icon-button mobile-menu" aria-label="فتح القائمة" aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={20}/></Button><div className="crumb"><span>مساحة العمل</span><b>/</b><strong>{current}</strong></div><div className="topbar-end"><span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat('ar-SA',{dateStyle:'full'}).format(new Date())}</span><ThemeToggleButton/></div></header>
       <main className="content">{children}</main>
       <footer className="page-footer"><span>فريت مانجر</span><span>مساحة عمليات موحدة</span></footer>
     </div>
@@ -313,7 +312,7 @@ function DashboardPage() {
   ],[]);
   const maxRevenue=Math.max(...rows.map(r=>r.revenue),1);
   return <div className="page-enter">
-    <PageHeading eyebrow="ملخص العمليات" title="صباح الخير، أهلاً بك" description="هذه صورة سريعة لما يجري في عملياتك اليوم." action={<Button nativeButton={false} render={<Link href="/deliveries"/>}><Plus size={17}/> شحنة جديدة</Button>}/>
+    <PageHeading eyebrow="ملخص العمليات" title="صباح الخير، أهلاً بك" description="هذه صورة سريعة لما يجري في عملياتك اليوم." action={<Button nativeButton={false} className="dashboard-new-shipment-button" render={<Link href="/deliveries"/>}><Plus size={17}/> شحنة جديدة</Button>}/>
     {stats.isError&&<div role="alert" className="notice notice-error"><CircleAlert size={17}/>تعذر تحميل مؤشرات الأعمال.<Button type="button" variant="outline" size="sm" onClick={()=>stats.refetch()}>إعادة المحاولة</Button></div>}
     <div className="stats-grid">
       <StatCard title="إجمالي العملاء" value={stat?.totalClients} icon={Users} detail="قاعدة العملاء" accent="teal"/>

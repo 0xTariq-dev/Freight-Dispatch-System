@@ -1,7 +1,13 @@
 import { useState, type FocusEvent } from 'react';
 import { Link } from 'wouter';
+import type { AuthUser } from '@workspace/api-client-react';
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, PanelLeft, Truck } from 'lucide-react';
+import { LogOut, PanelLeft, Truck, UserRound } from 'lucide-react';
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from '@workspace/askolo-design-system/components/reui/ui/avatar';
 import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
 
 export type SidebarRoute = {
@@ -16,6 +22,7 @@ type C1SidebarProps = {
   current: string;
   mobileOpen: boolean;
   pinned: boolean;
+  user: AuthUser | null;
   logout: () => void;
   onNavigate: () => void;
   onTogglePinned: () => void;
@@ -26,6 +33,7 @@ export function C1Sidebar({
   current,
   mobileOpen,
   pinned,
+  user,
   logout,
   onNavigate,
   onTogglePinned,
@@ -33,6 +41,11 @@ export function C1Sidebar({
   const [pointerHovered, setPointerHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const expanded = pinned || pointerHovered || focusWithin || mobileOpen;
+  const displayName = [user?.firstName, user?.lastName]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .join(' ')
+    .trim() || 'حساب المستخدم';
+  const profileImageUrl = getSafeProfileImageUrl(user?.profileImageUrl);
 
   function onPointerEnter() {
     if (window.matchMedia('(min-width: 761px)').matches) setPointerHovered(true);
@@ -115,10 +128,26 @@ export function C1Sidebar({
         ))}
       </nav>
       <div className="sidebar-bottom">
-        <div className="sidebar-note" title="حالة النظام: الخدمات تعمل بشكل طبيعي">
-          <span className="note-dot" aria-hidden="true" />
-          <div className="sidebar-note-copy"><strong>حالة النظام</strong><small>الخدمات تعمل بشكل طبيعي</small></div>
-          <span className="sr-only">الخدمات تعمل بشكل طبيعي</span>
+        <div className="sidebar-profile" title={displayName}>
+          <Avatar
+            className="sidebar-profile-avatar"
+            role="img"
+            aria-label={displayName}
+          >
+            {profileImageUrl && (
+              <AvatarImage
+                src={profileImageUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+              />
+            )}
+            <AvatarFallback aria-hidden="true">
+              {displayName.slice(0, 1) || <UserRound size={16} />}
+            </AvatarFallback>
+          </Avatar>
+          <span className="sidebar-profile-copy" aria-hidden="true">
+            {displayName}
+          </span>
         </div>
         <Button
           type="button"
@@ -135,4 +164,14 @@ export function C1Sidebar({
       </div>
     </aside>
   );
+}
+
+function getSafeProfileImageUrl(value: string | null | undefined) {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
