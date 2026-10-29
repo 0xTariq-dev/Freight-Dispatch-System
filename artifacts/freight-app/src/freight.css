@@ -27,7 +27,7 @@ a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; bor
 .sidebar-expanded { width: 248px; }
 .sidebar-brand-row { display: flex; min-height: 48px; align-items: center; gap: calc(var(--spacing) * 1); padding: 0 calc(var(--spacing) * 1) calc(var(--spacing) * 5); direction: rtl; }
 .sidebar-brand-actions { display: flex; flex: 0 0 auto; align-items: center; gap: calc(var(--spacing) * 1); direction: rtl; }
-.sidebar-brand-toggle { width: 40px; min-width: 40px; height: 40px; padding: 0; }
+.sidebar-brand-toggle { width: 40px; min-width: 40px; height: 40px; padding: 0; color: var(--color-foreground); }
 .sidebar-brand { display: flex; min-width: 0; min-height: 40px; align-items: center; margin-inline-start: auto; font-size: .84rem; font-weight: 700; direction: rtl; }
 .sidebar-brand-copy { overflow: hidden; white-space: nowrap; }
 .sidebar-collapsed .sidebar-brand { display: none; }
@@ -41,7 +41,6 @@ a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; bor
 .brand-symbol { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; color: var(--color-accent-foreground); background: var(--color-accent); border-radius: var(--radius-lg); }
 .brand-toggle-icon { transition: transform .32s cubic-bezier(.2,.75,.25,1), scale .2s ease; }
 .sidebar-brand-toggle:hover .brand-toggle-icon { scale: 1.08; }
-.brand-symbol-pinned .brand-toggle-icon { transform: rotate(-12deg); }
 .side-section-label { padding: calc(var(--spacing) * 3) calc(var(--spacing) * 2.5); color: var(--color-muted-foreground); font-size: .68rem; letter-spacing: .06em; white-space: nowrap; direction: rtl; text-align: right; }
 .side-nav { display: grid; gap: calc(var(--spacing) * 1); }
 .side-link { min-height: 44px; display: flex; align-items: center; gap: calc(var(--spacing) * 3); padding: 0 calc(var(--spacing) * 3); color: var(--color-sidebar-foreground); border: 0; border-radius: var(--radius-md); font-size: .84rem; transition: background-color .18s, color .18s; direction: rtl; }

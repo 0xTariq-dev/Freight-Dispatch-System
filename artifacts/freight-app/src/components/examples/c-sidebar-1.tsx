@@ -1,7 +1,7 @@
 import { useState, type FocusEvent } from 'react';
 import { Link } from 'wouter';
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, Pin, PinOff, Truck } from 'lucide-react';
+import { LogOut, PanelLeft, Pin, PinOff } from 'lucide-react';
 import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
 
 export type SidebarRoute = {
@@ -74,9 +74,7 @@ export function C1Sidebar({
             title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
             data-testid="button-sidebar-toggle"
           >
-            <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
-              <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
-            </span>
+            <PanelLeft className="brand-toggle-icon" size={18} aria-hidden="true" />
           </Button>
           <Button
             type="button"
