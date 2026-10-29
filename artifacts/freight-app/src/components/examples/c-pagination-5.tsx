@@ -90,66 +90,66 @@ export function C5Pagination<TData extends RowData>({
           </SelectContent>
         </Select>
       </div>
-      <div className="table-pagination-controls">
+      <Pagination className="table-pagination-nav">
+        <PaginationContent>
+          <PaginationItem>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="rtl:rotate-180"
+              aria-label={labels.previousPage}
+              disabled={!table.getCanPreviousPage()}
+              onClick={() => table.previousPage()}
+            >
+              <ChevronLeftIcon aria-hidden="true" />
+            </Button>
+          </PaginationItem>
+          {visiblePages.map((page, index) => page === null
+            ? (
+              <PaginationItem key={`ellipsis-${index}`}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={labels.goToPage(gapTarget(index) + 1)}
+                  onClick={() => table.setPageIndex(gapTarget(index))}
+                >
+                  <MoreHorizontalIcon aria-hidden="true" />
+                </Button>
+              </PaginationItem>
+            )
+            : (
+              <PaginationItem key={page}>
+                <Button
+                  type="button"
+                  variant={page === pageIndex ? 'outline' : 'ghost'}
+                  size="icon-sm"
+                  aria-label={labels.goToPage(page + 1)}
+                  aria-current={page === pageIndex ? 'page' : undefined}
+                  onClick={() => table.setPageIndex(page)}
+                >
+                  {page + 1}
+                </Button>
+              </PaginationItem>
+            ))}
+          <PaginationItem>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="rtl:rotate-180"
+              aria-label={labels.nextPage}
+              disabled={!table.getCanNextPage()}
+              onClick={() => table.nextPage()}
+            >
+              <ChevronRightIcon aria-hidden="true" />
+            </Button>
+          </PaginationItem>
+        </PaginationContent>
+      </Pagination>
+      <div className="table-pagination-meta">
         <span className="table-pagination-info">{labels.paginationInfo({ from, to, count: recordCount })}</span>
-        <Pagination className="table-pagination-nav">
-          <PaginationContent>
-            <PaginationItem>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="rtl:rotate-180"
-                aria-label={labels.previousPage}
-                disabled={!table.getCanPreviousPage()}
-                onClick={() => table.previousPage()}
-              >
-                <ChevronLeftIcon aria-hidden="true" />
-              </Button>
-            </PaginationItem>
-            {visiblePages.map((page, index) => page === null
-              ? (
-                <PaginationItem key={`ellipsis-${index}`}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={labels.goToPage(gapTarget(index) + 1)}
-                    onClick={() => table.setPageIndex(gapTarget(index))}
-                  >
-                    <MoreHorizontalIcon aria-hidden="true" />
-                  </Button>
-                </PaginationItem>
-              )
-              : (
-                <PaginationItem key={page}>
-                  <Button
-                    type="button"
-                    variant={page === pageIndex ? 'outline' : 'ghost'}
-                    size="icon-sm"
-                    aria-label={labels.goToPage(page + 1)}
-                    aria-current={page === pageIndex ? 'page' : undefined}
-                    onClick={() => table.setPageIndex(page)}
-                  >
-                    {page + 1}
-                  </Button>
-                </PaginationItem>
-              ))}
-            <PaginationItem>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="rtl:rotate-180"
-                aria-label={labels.nextPage}
-                disabled={!table.getCanNextPage()}
-                onClick={() => table.nextPage()}
-              >
-                <ChevronRightIcon aria-hidden="true" />
-              </Button>
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
         <label className="table-pagination-jump">
           <span>انتقال إلى</span>
           <Input

@@ -2,7 +2,7 @@ import { useState, type FocusEvent } from 'react';
 import { Link } from 'wouter';
 import type { AuthUser } from '@workspace/api-client-react';
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, PanelLeft, Truck, UserRound } from 'lucide-react';
+import { LogOut, Truck, UserRound } from 'lucide-react';
 import {
   Avatar,
   AvatarFallback,
@@ -41,6 +41,7 @@ export function C1Sidebar({
   const [pointerHovered, setPointerHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const expanded = pinned || pointerHovered || focusWithin || mobileOpen;
+  const showSidebarToggleIcon = expanded && pointerHovered;
   const displayName = [user?.firstName, user?.lastName]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(' ')
@@ -91,8 +92,8 @@ export function C1Sidebar({
           title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
           data-testid="button-sidebar-toggle"
         >
-          {pointerHovered ? (
-            <PanelLeft className="brand-toggle-icon" size={18} aria-hidden="true" />
+          {showSidebarToggleIcon ? (
+            <SidebarFilledIcon />
           ) : (
             <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
               <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
@@ -174,4 +175,25 @@ function getSafeProfileImageUrl(value: string | null | undefined) {
   } catch {
     return undefined;
   }
+}
+
+function SidebarFilledIcon() {
+  return (
+    <svg
+      className="brand-toggle-icon"
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 5h3v14H5z" fill="currentColor" opacity=".45" stroke="none" />
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <path d="M9 3v18" />
+    </svg>
+  );
 }
