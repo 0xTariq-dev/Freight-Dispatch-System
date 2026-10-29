@@ -73,6 +73,12 @@ type Notice = { message: string; error?: boolean } | null;
 const statusNames: Record<DeliveryStatus, string> = {
   pending: 'قيد الانتظار', in_transit: 'في الطريق', delivered: 'تم التسليم', cancelled: 'ملغاة',
 };
+const statusBadgeStyles = {
+  pending: { variant: 'warning', className: 'text-warning-foreground' },
+  in_transit: { variant: 'info', className: 'text-info-foreground' },
+  delivered: { variant: 'success', className: 'text-success-foreground' },
+  cancelled: { variant: 'destructive', className: 'text-destructive-foreground' },
+} as const;
 const money = (n?: number) => `${new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 2 }).format(n ?? 0)} (ج.م)`;
 const date = (value?: string) => value ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(value)) : '—';
 const routes: { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[] = [
@@ -233,8 +239,8 @@ function QueryState({ loading, error, retry, empty, children }: { loading:boolea
   return <>{children}</>;
 }
 function StatusPill({ status }: { status: DeliveryStatus }) {
-  const variant = status === 'delivered' ? 'success-light' : status === 'cancelled' ? 'destructive-light' : status === 'pending' ? 'warning-light' : 'info-light';
-  return <Badge variant={variant} radius="full">{statusNames[status]}</Badge>;
+  const style = statusBadgeStyles[status];
+  return <Badge variant={style.variant} className={style.className} radius="full">{statusNames[status]}</Badge>;
 }
 type LineItemRow={itemId:number;itemName:string;quantity:number;unitPrice:number;total:number};
 function LineItemsGrid({title,lines,wrapFrame=true}:{title:string;lines:LineItemRow[];wrapFrame?:boolean}) {
