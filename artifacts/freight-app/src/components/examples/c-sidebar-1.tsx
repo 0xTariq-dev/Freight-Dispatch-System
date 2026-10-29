@@ -92,13 +92,19 @@ export function C1Sidebar({
           title={pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية'}
           data-testid="button-sidebar-toggle"
         >
-          {showSidebarToggleIcon ? (
-            <SidebarFilledIcon />
-          ) : (
-            <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
-              <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
+          <span
+            className={`sidebar-toggle-glyph ${showSidebarToggleIcon ? 'is-panel' : ''}`}
+            aria-hidden="true"
+          >
+            <span className="sidebar-toggle-brand">
+              <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
+                <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
+              </span>
             </span>
-          )}
+            <span className="sidebar-toggle-panel">
+              <SidebarFilledIcon />
+            </span>
+          </span>
         </Button>
         <Link
           href="/"

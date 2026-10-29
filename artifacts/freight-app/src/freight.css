@@ -35,8 +35,15 @@ a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; bor
 .sidebar-collapsed .side-link-copy, .sidebar-collapsed .sidebar-profile-copy, .sidebar-collapsed .side-section-label { display: none; }
 .sidebar-brand small { display: block; margin-top: 2px; color: var(--color-muted-foreground); font-size: .72rem; font-weight: 400; }
 .brand-symbol { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; color: var(--color-accent-foreground); background: var(--color-accent); border-radius: var(--radius-lg); }
-.brand-toggle-icon { transition: transform .32s cubic-bezier(.2,.75,.25,1), scale .2s ease; }
+.sidebar-toggle-glyph { position: relative; display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; transition: transform .18s cubic-bezier(.2,.75,.25,1); }
+.sidebar-toggle-brand, .sidebar-toggle-panel { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .2s ease, transform .28s cubic-bezier(.2,.75,.25,1); transform-origin: center; }
+.sidebar-toggle-brand { opacity: 1; transform: scale(1) rotate(0); }
+.sidebar-toggle-panel { opacity: 0; transform: scale(.72) rotate(-10deg); pointer-events: none; }
+.sidebar-toggle-glyph.is-panel .sidebar-toggle-brand { opacity: 0; transform: scale(.72) rotate(10deg); }
+.sidebar-toggle-glyph.is-panel .sidebar-toggle-panel { opacity: 1; transform: scale(1) rotate(0); }
+.brand-toggle-icon { transition: scale .2s ease; }
 .sidebar-brand-toggle:hover .brand-toggle-icon { scale: 1.08; }
+.sidebar-brand-toggle:active .sidebar-toggle-glyph { transform: scale(.9); }
 .side-section-label { padding: calc(var(--spacing) * 3) calc(var(--spacing) * 2.5); color: var(--color-muted-foreground); font-size: .68rem; letter-spacing: .06em; white-space: nowrap; direction: rtl; text-align: right; }
 .side-nav { display: grid; gap: calc(var(--spacing) * 1); }
 .side-link { min-height: 44px; display: flex; align-items: center; gap: calc(var(--spacing) * 3); padding: 0 calc(var(--spacing) * 3); color: var(--color-sidebar-foreground); border: 0; border-radius: var(--radius-md); font-size: .84rem; transition: background-color .18s, color .18s; direction: rtl; }
