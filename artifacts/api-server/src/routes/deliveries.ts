@@ -108,7 +108,7 @@ router.post("/deliveries", async (req, res): Promise<void> => {
       clientName: client.name,
       originAddress: parsed.data.originAddress,
       destinationAddress: parsed.data.destinationAddress,
-      scheduledDate: parsed.data.scheduledDate,
+      scheduledDate: parsed.data.scheduledDate.toISOString(),
       notes: parsed.data.notes ?? null,
       lineItems,
       totalAmount: String(totalAmount),
@@ -151,7 +151,7 @@ router.patch("/deliveries/:id", async (req, res): Promise<void> => {
   const updateData: Record<string, unknown> = { updatedAt: new Date() };
   if (parsed.data.originAddress) updateData.originAddress = parsed.data.originAddress;
   if (parsed.data.destinationAddress) updateData.destinationAddress = parsed.data.destinationAddress;
-  if (parsed.data.scheduledDate) updateData.scheduledDate = parsed.data.scheduledDate;
+  if (parsed.data.scheduledDate) updateData.scheduledDate = parsed.data.scheduledDate.toISOString();
   if (parsed.data.notes !== undefined) updateData.notes = parsed.data.notes;
   if (parsed.data.lineItems) {
     const lineItems: DeliveryLineItemRecord[] = parsed.data.lineItems.map((li: Pick<DeliveryLineItemRecord, "itemId" | "quantity" | "unitPrice">) => ({

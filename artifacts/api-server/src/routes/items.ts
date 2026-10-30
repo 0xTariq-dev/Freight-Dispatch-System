@@ -49,7 +49,11 @@ router.post("/items", async (req, res): Promise<void> => {
 
   const [item] = await db
     .insert(itemsTable)
-    .values({ ...parsed.data, unitPrice: String(parsed.data.unitPrice) })
+    .values({
+      ...parsed.data,
+      unitPrice: String(parsed.data.unitPrice),
+      weight: parsed.data.weight == null ? undefined : String(parsed.data.weight),
+    })
     .returning();
   res.status(201).json(formatItem(item));
 });
@@ -86,6 +90,9 @@ router.patch("/items/:id", async (req, res): Promise<void> => {
   const updateData: Record<string, unknown> = { ...parsed.data, updatedAt: new Date() };
   if (parsed.data.unitPrice !== undefined) {
     updateData.unitPrice = String(parsed.data.unitPrice);
+  }
+  if (parsed.data.weight !== undefined) {
+    updateData.weight = String(parsed.data.weight);
   }
 
   const [item] = await db

@@ -5,3 +5,4 @@
 - [Freight Manager sidebar](freight-manager-sidebar.md) — start pinned, expose pin and app-icon toggles, and keep the workspace inset with a mobile drawer.
 - [Freight Manager status badges](freight-manager-status-badges.md) — use solid semantic status colors with matching theme foreground tokens for readable labels.
 - [Artifact unregistration](artifact-unregistration.md) — no supported artifact-delete action; keep source intact until its registration can be removed through platform controls.
+- [PNPM runtime verification](pnpm-stale-links.md) — after lockfile updates, verify workspace executables match resolved versions before relying on audit results.
