@@ -298,10 +298,6 @@ to?: string;
 status?: string;
 };
 
-export type BeginBrowserLoginParams = {
-returnTo?: string;
-};
-
 export type HandleBrowserLoginCallbackParams = {
 code?: string;
 state?: string;

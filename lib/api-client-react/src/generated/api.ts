@@ -21,7 +21,6 @@ import type {
 
 import type {
   AuthUserEnvelope,
-  BeginBrowserLoginParams,
   Client,
   ClientInput,
   ClientUpdate,
@@ -2201,27 +2200,20 @@ export function useGetCurrentAuthUser<TData = Awaited<ReturnType<typeof getCurre
 
 
 
-export const getBeginBrowserLoginUrl = (params?: BeginBrowserLoginParams,) => {
-  const normalizedParams = new URLSearchParams();
+export const getBeginBrowserLoginUrl = () => {
 
-  Object.entries(params || {}).forEach(([key, value]) => {
 
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
 
-  const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/login?${stringifiedParams}` : `/api/login`
+  return `/api/login`
 }
 
 /**
  * @summary Start the browser OIDC login flow
  */
-export const beginBrowserLogin = async (params?: BeginBrowserLoginParams, options?: RequestInit): Promise<unknown> => {
+export const beginBrowserLogin = async ( options?: RequestInit): Promise<unknown> => {
 
-  return customFetch<unknown>(getBeginBrowserLoginUrl(params),
+  return customFetch<unknown>(getBeginBrowserLoginUrl(),
   {
     ...options,
     method: 'GET'
@@ -2234,23 +2226,23 @@ export const beginBrowserLogin = async (params?: BeginBrowserLoginParams, option
 
 
 
-export const getBeginBrowserLoginQueryKey = (params?: BeginBrowserLoginParams,) => {
+export const getBeginBrowserLoginQueryKey = () => {
     return [
-    `/api/login`, ...(params ? [params] : [])
+    `/api/login`
     ] as const;
     }
 
 
-export const getBeginBrowserLoginQueryOptions = <TData = Awaited<ReturnType<typeof beginBrowserLogin>>, TError = ErrorType<void>>(params?: BeginBrowserLoginParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof beginBrowserLogin>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getBeginBrowserLoginQueryOptions = <TData = Awaited<ReturnType<typeof beginBrowserLogin>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof beginBrowserLogin>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getBeginBrowserLoginQueryKey(params);
+  const queryKey =  queryOptions?.queryKey ?? getBeginBrowserLoginQueryKey();
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof beginBrowserLogin>>> = ({ signal }) => beginBrowserLogin(params, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof beginBrowserLogin>>> = ({ signal }) => beginBrowserLogin({ signal, ...requestOptions });
 
 
 
@@ -2268,11 +2260,11 @@ export type BeginBrowserLoginQueryError = ErrorType<void>
  */
 
 export function useBeginBrowserLogin<TData = Awaited<ReturnType<typeof beginBrowserLogin>>, TError = ErrorType<void>>(
- params?: BeginBrowserLoginParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof beginBrowserLogin>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof beginBrowserLogin>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getBeginBrowserLoginQueryOptions(params,options)
+  const queryOptions = getBeginBrowserLoginQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

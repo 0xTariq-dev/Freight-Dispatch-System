@@ -9,7 +9,6 @@
 export * from './authorizationSessionHeaderParameter';
 export * from './authUser';
 export * from './authUserEnvelope';
-export * from './beginBrowserLoginParams';
 export * from './client';
 export * from './clientInput';
 export * from './clientUpdate';

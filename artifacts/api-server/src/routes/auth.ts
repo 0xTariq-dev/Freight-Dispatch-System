@@ -22,7 +22,6 @@ import {
   type SessionData,
 } from "../lib/auth";
 import {
-  getSafeReturnTo,
   getTrustedOrigin,
   getValidatedOidcRedirect,
 } from "../lib/auth-redirects";
@@ -100,8 +99,6 @@ router.get("/login", async (req: Request, res: Response) => {
   const config = await getOidcConfig();
   const callbackUrl = `${origin}/api/callback`;
 
-  const returnTo = getSafeReturnTo(req.query.returnTo);
-
   const state = oidc.randomState();
   const nonce = oidc.randomNonce();
   const codeVerifier = oidc.randomPKCECodeVerifier();
@@ -120,7 +117,6 @@ router.get("/login", async (req: Request, res: Response) => {
   setOidcCookie(res, "code_verifier", codeVerifier);
   setOidcCookie(res, "nonce", nonce);
   setOidcCookie(res, "state", state);
-  setOidcCookie(res, "return_to", returnTo);
 
   res.redirect(
     getValidatedOidcRedirect(
@@ -164,14 +160,9 @@ router.get("/callback", async (req: Request, res: Response) => {
     return;
   }
 
-  const returnTo = getSafeReturnTo(req.cookies?.return_to);
-  const returnUrl = new URL(returnTo, `${origin}/`);
-  const returnPath = `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}`;
-
   res.clearCookie("code_verifier", { path: "/" });
   res.clearCookie("nonce", { path: "/" });
   res.clearCookie("state", { path: "/" });
-  res.clearCookie("return_to", { path: "/" });
 
   const claims = tokens.claims();
   if (!claims) {
@@ -199,15 +190,7 @@ router.get("/callback", async (req: Request, res: Response) => {
 
   const sid = await createSession(sessionData);
   setSessionCookie(res, sid);
-  if (
-    returnUrl.origin !== origin ||
-    !returnPath.startsWith("/") ||
-    returnPath.startsWith("//")
-  ) {
-    res.redirect(303, "/");
-    return;
-  }
-  res.redirect(303, returnPath);
+  res.redirect(303, "/");
 });
 
 router.get("/logout", async (req: Request, res: Response) => {

@@ -550,12 +550,6 @@ paths:
       tags: [Auth]
       operationId: beginBrowserLogin
       summary: Start the browser OIDC login flow
-      parameters:
-        - name: returnTo
-          in: query
-          required: false
-          schema:
-            type: string
       responses:
         '302':
           description: Redirect to the OIDC authorization endpoint.
@@ -583,7 +577,7 @@ paths:
             format: uri
       responses:
         '302':
-          description: Redirect to the returnTo path on success or /api/login on failure.
+          description: Redirect to the app root on success or /api/login on failure.
   /logout:
     get:
       tags: [Auth]

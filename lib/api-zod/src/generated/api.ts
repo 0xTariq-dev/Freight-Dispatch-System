@@ -670,10 +670,6 @@ export const GetCurrentAuthUserResponse = zod.object({
 /**
  * @summary Start the browser OIDC login flow
  */
-export const BeginBrowserLoginQueryParams = zod.object({
-  "returnTo": zod.coerce.string().optional()
-})
-
 export const BeginBrowserLoginResponse = zod.void()
 
 

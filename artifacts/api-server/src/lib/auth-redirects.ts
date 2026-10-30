@@ -1,4 +1,3 @@
-const INTERNAL_RETURN_BASE = new URL("https://global-express.invalid");
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
@@ -65,36 +64,6 @@ export function getTrustedOrigin(
   }
 
   throw new Error("Request host is not an allowed application domain");
-}
-
-export function getSafeReturnTo(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    value.length > 2048 ||
-    value !== value.trim() ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.includes("\\") ||
-    CONTROL_CHARACTERS.test(value)
-  ) {
-    return "/";
-  }
-
-  try {
-    const target = new URL(value, INTERNAL_RETURN_BASE);
-    if (
-      target.origin !== INTERNAL_RETURN_BASE.origin ||
-      target.pathname.startsWith("//") ||
-      target.username ||
-      target.password
-    ) {
-      return "/";
-    }
-
-    return `${target.pathname}${target.search}${target.hash}`;
-  } catch {
-    return "/";
-  }
 }
 
 export function getValidatedOidcRedirect(
