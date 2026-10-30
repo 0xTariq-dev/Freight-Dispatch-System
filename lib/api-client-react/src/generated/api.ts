@@ -24,7 +24,9 @@ import type {
   Client,
   ClientInput,
   ClientUpdate,
+  DashboardOperations,
   DashboardStats,
+  DashboardTopClient,
   Delivery,
   DeliveryInput,
   DeliveryStatusBreakdown,
@@ -32,6 +34,7 @@ import type {
   DeliveryUpdate,
   ErrorEnvelope,
   ExportDeliveriesExcelParams,
+  GetDashboardOperationsParams,
   HandleBrowserLoginCallbackParams,
   HealthStatus,
   Item,
@@ -1879,6 +1882,244 @@ export function useGetDeliveryStatusBreakdown<TData = Awaited<ReturnType<typeof 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDeliveryStatusBreakdownQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDashboardPipelineUrl = () => {
+
+
+
+
+  return `/api/dashboard/pipeline`
+}
+
+/**
+ * @summary Recent deliveries grouped into workflow stages
+ */
+export const getDashboardPipeline = async ( options?: RequestInit): Promise<Delivery[]> => {
+
+  return customFetch<Delivery[]>(getGetDashboardPipelineUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardPipelineQueryKey = () => {
+    return [
+    `/api/dashboard/pipeline`
+    ] as const;
+    }
+
+
+export const getGetDashboardPipelineQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardPipeline>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardPipeline>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardPipelineQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardPipeline>>> = ({ signal }) => getDashboardPipeline({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardPipeline>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDashboardPipelineQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardPipeline>>>
+export type GetDashboardPipelineQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Recent deliveries grouped into workflow stages
+ */
+
+export function useGetDashboardPipeline<TData = Awaited<ReturnType<typeof getDashboardPipeline>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardPipeline>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDashboardPipelineQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDashboardOperationsUrl = (params: GetDashboardOperationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/dashboard/operations?${stringifiedParams}` : `/api/dashboard/operations`
+}
+
+/**
+ * @summary Due shipments and recent delivery performance
+ */
+export const getDashboardOperations = async (params: GetDashboardOperationsParams, options?: RequestInit): Promise<DashboardOperations> => {
+
+  return customFetch<DashboardOperations>(getGetDashboardOperationsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardOperationsQueryKey = (params?: GetDashboardOperationsParams,) => {
+    return [
+    `/api/dashboard/operations`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDashboardOperationsQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardOperations>>, TError = ErrorType<unknown>>(params: GetDashboardOperationsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardOperations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardOperationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardOperations>>> = ({ signal }) => getDashboardOperations(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardOperations>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDashboardOperationsQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardOperations>>>
+export type GetDashboardOperationsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Due shipments and recent delivery performance
+ */
+
+export function useGetDashboardOperations<TData = Awaited<ReturnType<typeof getDashboardOperations>>, TError = ErrorType<unknown>>(
+ params: GetDashboardOperationsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardOperations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDashboardOperationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDashboardTopClientsUrl = () => {
+
+
+
+
+  return `/api/dashboard/top-clients`
+}
+
+/**
+ * @summary Top clients by delivered revenue
+ */
+export const getDashboardTopClients = async ( options?: RequestInit): Promise<DashboardTopClient[]> => {
+
+  return customFetch<DashboardTopClient[]>(getGetDashboardTopClientsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardTopClientsQueryKey = () => {
+    return [
+    `/api/dashboard/top-clients`
+    ] as const;
+    }
+
+
+export const getGetDashboardTopClientsQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardTopClients>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardTopClients>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardTopClientsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardTopClients>>> = ({ signal }) => getDashboardTopClients({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardTopClients>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDashboardTopClientsQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardTopClients>>>
+export type GetDashboardTopClientsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Top clients by delivered revenue
+ */
+
+export function useGetDashboardTopClients<TData = Awaited<ReturnType<typeof getDashboardTopClients>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardTopClients>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDashboardTopClientsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

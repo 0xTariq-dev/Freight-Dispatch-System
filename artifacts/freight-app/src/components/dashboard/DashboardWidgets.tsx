@@ -1,0 +1,603 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'wouter';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Label,
+  Pie,
+  PieChart,
+  XAxis,
+} from 'recharts';
+import {
+  AlertCircle,
+  CalendarClock,
+  CircleCheck,
+  CircleDot,
+  Clock3,
+  GripVertical,
+  RefreshCw,
+  Truck,
+} from 'lucide-react';
+import {
+  getGetDashboardOperationsQueryKey,
+  getGetDashboardPipelineQueryKey,
+  getGetDashboardStatsQueryKey,
+  getGetDashboardTopClientsQueryKey,
+  getGetDeliveryQueryKey,
+  getGetDeliveryStatusBreakdownQueryKey,
+  getGetRevenueByMonthQueryKey,
+  getListDeliveriesQueryKey,
+  useGetDashboardOperations,
+  useGetDashboardPipeline,
+  useGetDashboardTopClients,
+  useGetDeliveryStatusBreakdown,
+  useGetRevenueByMonth,
+  useUpdateDeliveryStatus,
+} from '@workspace/api-client-react';
+import type {
+  DashboardOperations,
+  DashboardTopClient,
+  Delivery,
+  DeliveryStatus,
+  MonthlyRevenue,
+} from '@workspace/api-client-react';
+import {
+  Frame,
+  FrameDescription,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from '@workspace/askolo-design-system/components/reui/frame';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@workspace/askolo-design-system/components/reui/ui/alert-dialog';
+import { Badge } from '@workspace/askolo-design-system/components/reui/badge';
+import { Button } from '@workspace/askolo-design-system/components/reui/ui/button';
+import {
+  Kanban,
+  KanbanBoard,
+  KanbanColumn,
+  KanbanColumnContent,
+  KanbanItem,
+  KanbanItemHandle,
+  KanbanOverlay,
+  type KanbanCommitMeta,
+} from '@/components/reui/kanban';
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/reui/ui/chart';
+import { formatDate, formatMoney, useLanguage } from '../../i18n';
+import { toast } from 'sonner';
+import './DashboardWidgets.css';
+
+type Board = Record<string, Delivery[]>;
+type MoveConfirmation = {
+  delivery: Delivery;
+  from: DeliveryStatus;
+  to: DeliveryStatus;
+  previous: Board;
+};
+
+const statuses: DeliveryStatus[] = ['pending', 'in_transit', 'delivered', 'cancelled'];
+const statusColor: Record<DeliveryStatus, string> = {
+  pending: 'var(--color-warning)',
+  in_transit: 'var(--color-info)',
+  delivered: 'var(--color-success)',
+  cancelled: 'var(--color-destructive)',
+};
+const statusLabel: Record<DeliveryStatus, [string, string]> = {
+  pending: ['قيد الانتظار', 'Pending'],
+  in_transit: ['في الطريق', 'In transit'],
+  delivered: ['تم التسليم', 'Delivered'],
+  cancelled: ['ملغاة', 'Cancelled'],
+};
+function text(ar: string, en: string, locale: 'ar' | 'en') {
+  return locale === 'ar' ? ar : en;
+}
+
+function getToday() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+function groupDeliveries(rows: Delivery[]): Board {
+  return statuses.reduce((board, status) => {
+    board[status] = rows.filter((delivery) => delivery.status === status);
+    return board;
+  }, { pending: [], in_transit: [], delivered: [], cancelled: [] } as Board);
+}
+
+function PanelHeading({ eyebrow, title, description }: {
+  eyebrow: string;
+  title: string;
+  description?: string;
+}) {
+  return (
+    <FrameHeader className="dw-panel-heading">
+      <span className="dw-eyebrow">{eyebrow}</span>
+      <FrameTitle>{title}</FrameTitle>
+      {description && <FrameDescription>{description}</FrameDescription>}
+    </FrameHeader>
+  );
+}
+
+function LoadingState({ label }: { label: string }) {
+  return (
+    <div className="dw-skeletons" aria-label={label} role="status">
+      <span /><span /><span />
+    </div>
+  );
+}
+
+function QueryFailure({ retry, locale }: { retry: () => void; locale: 'ar' | 'en' }) {
+  return (
+    <div className="dw-state dw-state-error" role="alert">
+      <AlertCircle size={17} aria-hidden="true" />
+      <span>{text('تعذر تحميل البيانات.', 'Could not load data.', locale)}</span>
+      <Button type="button" variant="outline" size="sm" onClick={retry}>
+        <RefreshCw size={14} aria-hidden="true" />
+        {text('إعادة المحاولة', 'Try again', locale)}
+      </Button>
+    </div>
+  );
+}
+
+function EmptyState({ label }: { label: string }) {
+  return <div className="dw-empty">{label}</div>;
+}
+
+function ShipmentCard({ delivery }: { delivery: Delivery }) {
+  const { locale } = useLanguage();
+  return (
+    <KanbanItem value={String(delivery.id)} className="dw-kanban-item" data-testid={`card-shipment-${delivery.id}`}>
+      <KanbanItemHandle className="dw-item-handle">
+        <div className="dw-shipment-card">
+          <div className="dw-shipment-card-top">
+            <span className="dw-tracking">{delivery.trackingNumber}</span>
+            <GripVertical size={15} aria-hidden="true" />
+          </div>
+          <strong className="dw-client">{delivery.clientName}</strong>
+          <span className="dw-destination" title={delivery.destinationAddress}>{delivery.destinationAddress}</span>
+          <div className="dw-card-meta">
+            <span>{formatDate(delivery.scheduledDate, locale)}</span>
+            <span>{formatMoney(delivery.totalAmount, locale)}</span>
+          </div>
+        </div>
+      </KanbanItemHandle>
+    </KanbanItem>
+  );
+}
+
+function PipelineWidget({ today }: { today: string }) {
+  const { locale, direction } = useLanguage();
+  const pipeline = useGetDashboardPipeline();
+  const statusTotals = useGetDeliveryStatusBreakdown();
+  const updateStatus = useUpdateDeliveryStatus();
+  const queryClient = useQueryClient();
+  const [board, setBoard] = useState<Board>(() => groupDeliveries(pipeline.data ?? []));
+  const [confirmation, setConfirmation] = useState<MoveConfirmation | null>(null);
+
+  useEffect(() => {
+    if (pipeline.data) setBoard(groupDeliveries(pipeline.data));
+  }, [pipeline.data]);
+
+  const columns = useMemo(() => ({
+    pending: { title: statusLabel.pending[locale === 'ar' ? 0 : 1], icon: Clock3 },
+    in_transit: { title: statusLabel.in_transit[locale === 'ar' ? 0 : 1], icon: Truck },
+    delivered: { title: statusLabel.delivered[locale === 'ar' ? 0 : 1], icon: CircleCheck },
+    cancelled: { title: statusLabel.cancelled[locale === 'ar' ? 0 : 1], icon: CircleDot },
+  }), [locale]);
+
+  const handleCommit = (_next: Record<string, Delivery[]>, meta: KanbanCommitMeta<Delivery>) => {
+    if (meta.kind !== 'item' || meta.activeContainer === meta.overContainer) return;
+    const deliveryId = Number(meta.event.active.id);
+    const moved = meta.previousValue[meta.activeContainer as DeliveryStatus]?.find((delivery) => delivery.id === deliveryId);
+    if (!moved || !statuses.includes(meta.overContainer as DeliveryStatus)) return;
+    const snapshot = { ...meta.previousValue };
+    setBoard(snapshot);
+    setConfirmation({
+      delivery: moved,
+      from: meta.activeContainer as DeliveryStatus,
+      to: meta.overContainer as DeliveryStatus,
+      previous: snapshot,
+    });
+  };
+
+  const cancelMove = () => {
+    if (confirmation) setBoard(confirmation.previous);
+    setConfirmation(null);
+  };
+
+  const confirmMove = async () => {
+    if (!confirmation || updateStatus.isPending) return;
+    const move = confirmation;
+    setBoard((current) => {
+      const next = { ...current, [move.from]: current[move.from].filter((item) => item.id !== move.delivery.id) };
+      next[move.to] = [...next[move.to], { ...move.delivery, status: move.to }];
+      return next;
+    });
+    try {
+      await updateStatus.mutateAsync({ id: move.delivery.id, data: { status: move.to } });
+      setConfirmation(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getGetDashboardPipelineQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetDashboardOperationsQueryKey({ today }) }),
+        queryClient.invalidateQueries({ queryKey: getGetDashboardTopClientsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetDeliveryStatusBreakdownQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetDashboardStatsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetRevenueByMonthQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListDeliveriesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetDeliveryQueryKey(move.delivery.id) }),
+      ]);
+      toast.success(text('تم تحديث حالة الشحنة.', 'Shipment status updated.', locale));
+    } catch {
+      setBoard(move.previous);
+      setConfirmation(null);
+      toast.error(text('تعذر تحديث حالة الشحنة.', 'Could not update shipment status.', locale));
+    }
+  };
+
+  return (
+    <Frame spacing="sm" className="dw-panel dw-pipeline">
+      <FramePanel>
+        <PanelHeading
+          eyebrow={text('مسار الشحنات', 'Shipment pipeline', locale)}
+          title={text('توزيع العمليات حسب الحالة', 'Operations by status', locale)}
+          description={text('تُعرض أحدث 8 شحنات في كل مرحلة. اسحب الشحنة إلى مرحلة أخرى ثم أكّد التغيير.', 'Showing up to 8 recent shipments per stage. Move a shipment to another stage, then confirm the change.', locale)}
+        />
+        {pipeline.isLoading ? <LoadingState label={text('جارٍ تحميل مسار الشحنات', 'Loading shipment pipeline', locale)} /> :
+          pipeline.isError ? <QueryFailure retry={() => void pipeline.refetch()} locale={locale} /> :
+            pipeline.data?.length === 0 ? <EmptyState label={text('لا توجد شحنات في مسار العمليات.', 'No shipments in the operations pipeline.', locale)} /> :
+              <div className="dw-board-viewport" dir={direction}>
+                <Kanban
+                  value={board}
+                  onValueChange={(value) => setBoard(value)}
+                  onValueCommit={handleCommit}
+                  restoreOnCancel
+                  getItemValue={(delivery) => String(delivery.id)}
+                  className="dw-kanban"
+                  aria-label={text('لوحة مراحل الشحنات', 'Shipment stages board', locale)}
+                >
+                  <KanbanBoard className="dw-board-grid">
+                    {statuses.map((status) => {
+                      const Icon = columns[status].icon;
+                      const items = board[status] ?? [];
+                      return (
+                        <KanbanColumn key={status} value={status} className={`dw-column dw-column-${status}`}>
+                          <div className="dw-column-heading">
+                            <span className={`dw-status-mark dw-mark-${status}`}><Icon size={15} aria-hidden="true" /></span>
+                            <h3>{columns[status].title}</h3>
+                            <Badge variant="outline" size="sm">{statusTotals.data?.[status] ?? items.length}</Badge>
+                          </div>
+                            <KanbanColumnContent value={status} className="dw-column-content" aria-label={`${columns[status].title}: ${statusTotals.data?.[status] ?? items.length}`}>
+                            {items.map((delivery) => <ShipmentCard key={delivery.id} delivery={delivery} />)}
+                            {items.length === 0 && <span className="dw-column-empty">{text('لا توجد شحنات', 'No shipments', locale)}</span>}
+                          </KanbanColumnContent>
+                        </KanbanColumn>
+                      );
+                    })}
+                  </KanbanBoard>
+                  <KanbanOverlay className="dw-kanban-overlay" />
+                </Kanban>
+              </div>}
+      </FramePanel>
+      <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open && confirmation) cancelMove(); }}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{text('تأكيد تغيير حالة الشحنة', 'Confirm shipment status change', locale)}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmation && text(
+                `هل تريد نقل الشحنة ${confirmation.delivery.trackingNumber} من «${statusLabel[confirmation.from][0]}» إلى «${statusLabel[confirmation.to][0]}»؟`,
+                `Move shipment ${confirmation.delivery.trackingNumber} from “${statusLabel[confirmation.from][1]}” to “${statusLabel[confirmation.to][1]}”?`,
+                locale,
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updateStatus.isPending} onClick={cancelMove}>
+              {text('إلغاء', 'Cancel', locale)}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={updateStatus.isPending}
+              onClick={(event) => { event.preventDefault(); void confirmMove(); }}
+            >
+              {updateStatus.isPending ? text('جارٍ التحديث…', 'Updating…', locale) : text('تأكيد التغيير', 'Confirm change', locale)}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Frame>
+  );
+}
+
+function RevenueWidget() {
+  const { locale } = useLanguage();
+  const revenue = useGetRevenueByMonth();
+  const rows = useMemo(() => [...(revenue.data ?? [])]
+    .sort((a, b) => a.year - b.year || a.month - b.month)
+    .map((row) => ({
+      ...row,
+      chartLabel: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { month: 'short' }).format(new Date(row.year, row.month - 1, 1)),
+    })), [revenue.data, locale]);
+  const currentMonth = rows.at(-1);
+  const previousMonth = rows.at(-2);
+  const revenueChange = currentMonth && previousMonth && previousMonth.revenue > 0
+    ? ((currentMonth.revenue - previousMonth.revenue) / previousMonth.revenue) * 100
+    : null;
+  const revenueComparison = revenueChange === null
+    ? text('لا تتوفر إيرادات للشهر السابق للمقارنة.', 'No prior-month revenue baseline is available.', locale)
+    : `${revenueChange > 0 ? '+' : ''}${new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(revenueChange)}% ${text('مقارنة بالشهر السابق', 'vs. previous month', locale)}`;
+  const config = useMemo(() => ({
+    revenue: { label: text('الإيراد', 'Revenue', locale), color: 'var(--color-chart-1)' },
+  }) satisfies ChartConfig, [locale]);
+  return (
+    <Frame spacing="sm" className="dw-panel dw-revenue">
+      <FramePanel>
+        <PanelHeading
+          eyebrow={text('الأداء المالي', 'Financial performance', locale)}
+          title={text('الإيرادات الشهرية', 'Monthly revenue', locale)}
+          description={text('الإيرادات المنسوبة إلى الشحنات المسلّمة خلال آخر 12 شهراً.', 'Revenue attributed to delivered shipments over the last 12 months.', locale)}
+        />
+        {revenue.isLoading ? <LoadingState label={text('جارٍ تحميل الإيرادات', 'Loading revenue', locale)} /> :
+          revenue.isError ? <QueryFailure retry={() => void revenue.refetch()} locale={locale} /> :
+            rows.length === 0 || rows.every((row) => row.revenue === 0) ? <EmptyState label={text('لا توجد بيانات إيرادات لهذه الفترة.', 'No revenue data for this period.', locale)} /> :
+              <div className="dw-chart-area">
+                {currentMonth && (
+                  <div className="dw-revenue-summary">
+                    <div>
+                      <span>{text('إيراد هذا الشهر', 'This month', locale)}</span>
+                      <strong>{formatMoney(currentMonth.revenue, locale)}</strong>
+                    </div>
+                    <p className={revenueChange === null ? 'is-neutral' : revenueChange >= 0 ? 'is-positive' : 'is-negative'}>
+                      {revenueComparison}
+                    </p>
+                  </div>
+                )}
+                <ChartContainer config={config} className="dw-revenue-chart" aria-label={text('رسم بياني للإيرادات الشهرية خلال آخر 12 شهراً', 'Monthly revenue chart for the last 12 months', locale)} role="img">
+                  <BarChart accessibilityLayer data={rows}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis dataKey="chartLabel" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(label) => String(label).slice(0, 3)} />
+                    <ChartTooltip
+                      cursor={false}
+                      content={<ChartTooltipContent
+                        indicator="dot"
+                        labelFormatter={(label, payload) => {
+                          const row = payload?.[0]?.payload as (MonthlyRevenue & { chartLabel: string }) | undefined;
+                          return row ? `${label} ${row.year}` : String(label);
+                        }}
+                        formatter={(value) => <strong dir="auto">{formatMoney(Number(value), locale)}</strong>}
+                      />}
+                    />
+                    <Bar dataKey="revenue" fill="var(--color-revenue)" radius={4} />
+                  </BarChart>
+                </ChartContainer>
+                <div className="dw-chart-summary" aria-label={text('قائمة الإيرادات الشهرية', 'Monthly revenue values', locale)}>
+                  {rows.map((row) => (
+                    <div key={`${row.year}-${row.month}`} className="dw-month-value">
+                      <span>{row.chartLabel} {row.year}</span>
+                      <strong>{formatMoney(row.revenue, locale)}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>}
+      </FramePanel>
+    </Frame>
+  );
+}
+
+function StatusWidget() {
+  const { locale } = useLanguage();
+  const statusQuery = useGetDeliveryStatusBreakdown();
+  const breakdown = statusQuery.data;
+  const chartData = useMemo(() => statuses.map((status) => ({
+    status,
+    count: breakdown?.[status] ?? 0,
+    fill: statusColor[status],
+  })), [breakdown]);
+  const total = chartData.reduce((sum, item) => sum + item.count, 0);
+  const config = useMemo(() => ({
+    count: { label: text('الشحنات', 'Shipments', locale) },
+    pending: { label: statusLabel.pending[locale === 'ar' ? 0 : 1], color: statusColor.pending },
+    in_transit: { label: statusLabel.in_transit[locale === 'ar' ? 0 : 1], color: statusColor.in_transit },
+    delivered: { label: statusLabel.delivered[locale === 'ar' ? 0 : 1], color: statusColor.delivered },
+    cancelled: { label: statusLabel.cancelled[locale === 'ar' ? 0 : 1], color: statusColor.cancelled },
+  }) satisfies ChartConfig, [locale]);
+  return (
+    <Frame spacing="sm" className="dw-panel dw-status-panel">
+      <FramePanel>
+        <PanelHeading eyebrow={text('حركة الأسطول', 'Fleet activity', locale)} title={text('حالة الشحنات', 'Shipment status', locale)} />
+        {statusQuery.isLoading ? <LoadingState label={text('جارٍ تحميل توزيع الحالات', 'Loading status breakdown', locale)} /> :
+          statusQuery.isError ? <QueryFailure retry={() => void statusQuery.refetch()} locale={locale} /> :
+            total === 0 ? <EmptyState label={text('لا توجد بيانات للحالات بعد.', 'No status data yet.', locale)} /> :
+              <>
+                <ChartContainer config={config} className="dw-status-chart" role="img" aria-label={text('مخطط دائري لتوزيع الشحنات حسب الحالة', 'Donut chart of shipments by status', locale)}>
+                  <PieChart accessibilityLayer>
+                    <ChartTooltip content={<ChartTooltipContent nameKey="status" />} />
+                    <ChartLegend content={<ChartLegendContent nameKey="status" />} />
+                    <Pie data={chartData} dataKey="count" nameKey="status" innerRadius={56} outerRadius={82} cornerRadius={4} paddingAngle={3} stroke="var(--color-background)" strokeWidth={3}>
+                      <Label content={({ viewBox }) => {
+                        if (viewBox && 'cx' in viewBox && 'cy' in viewBox) {
+                          return (
+                            <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
+                              <tspan x={viewBox.cx} y={viewBox.cy} className="fill-foreground dw-donut-total">{total.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</tspan>
+                              <tspan x={viewBox.cx} y={(viewBox.cy ?? 0) + 20} className="fill-muted-foreground dw-donut-label">{text('شحنة', 'shipments', locale)}</tspan>
+                            </text>
+                          );
+                        }
+                        return null;
+                      }} />
+                    </Pie>
+                  </PieChart>
+                </ChartContainer>
+                <ul className="dw-status-legend" aria-label={text('تفاصيل حالة الشحنات', 'Shipment status details', locale)}>
+                  {chartData.map((item) => (
+                    <li key={item.status}>
+                      <span className={`dw-legend-dot dw-mark-${item.status}`} aria-hidden="true" />
+                      <span>{statusLabel[item.status][locale === 'ar' ? 0 : 1]}</span>
+                      <strong>{item.count.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </>}
+      </FramePanel>
+    </Frame>
+  );
+}
+
+function OperationsWidget({ today }: { today: string }) {
+  const { locale } = useLanguage();
+  const operations = useGetDashboardOperations({ today });
+  const data = operations.data;
+  return (
+    <Frame spacing="sm" className="dw-panel dw-operations">
+      <FramePanel>
+        <PanelHeading
+          eyebrow={text('مواعيد التسليم', 'Delivery schedule', locale)}
+          title={text('مراقبة الشحنات المستحقة', 'Due shipment watchlist', locale)}
+          description={text('الشحنات المتأخرة والمقرر تسليمها قريباً.', 'Overdue and upcoming shipments.', locale)}
+        />
+        {operations.isLoading ? <LoadingState label={text('جارٍ تحميل قائمة المتابعة', 'Loading watchlist', locale)} /> :
+          operations.isError ? <QueryFailure retry={() => void operations.refetch()} locale={locale} /> :
+            !data ? <EmptyState label={text('لا توجد بيانات متابعة.', 'No watchlist data.', locale)} /> :
+              <>
+                <div className="dw-watch-summary">
+                  <div className="dw-watch-count dw-overdue"><AlertCircle size={16} aria-hidden="true" /><span>{text('متأخرة', 'Overdue', locale)}</span><strong>{data.overdueCount}</strong></div>
+                  <div className="dw-watch-count dw-due-soon"><CalendarClock size={16} aria-hidden="true" /><span>{text('مستحقة قريباً', 'Due soon', locale)}</span><strong>{data.dueSoonCount}</strong></div>
+                </div>
+                {data.watchlist.length === 0 ? <EmptyState label={text('لا توجد شحنات مستحقة أو متأخرة.', 'No due or overdue shipments.', locale)} /> :
+                  <ul className="dw-watchlist">
+                    {data.watchlist.map((delivery) => {
+                      const overdue = delivery.scheduledDate.slice(0, 10) < today;
+                      return (
+                        <li key={delivery.id}>
+                          <Link href={`/deliveries/${delivery.id}`} className="dw-watch-link" data-testid={`link-watchlist-${delivery.id}`}>
+                            <span className={`dw-watch-indicator ${overdue ? 'is-overdue' : ''}`} aria-hidden="true">{overdue ? <AlertCircle size={15} /> : <CalendarClock size={15} />}</span>
+                            <span className="dw-watch-copy">
+                              <strong>{delivery.trackingNumber}</strong>
+                              <small>{delivery.clientName} · {delivery.destinationAddress}</small>
+                            </span>
+                            <span className="dw-watch-date">
+                              <Badge variant={overdue ? 'destructive' : 'warning'} size="sm">{text(overdue ? 'متأخرة' : 'قريباً', overdue ? 'Overdue' : 'Soon', locale)}</Badge>
+                              <small>{formatDate(delivery.scheduledDate, locale)}</small>
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>}
+              </>}
+      </FramePanel>
+    </Frame>
+  );
+}
+
+function PerformanceWidget({ today }: { today: string }) {
+  const { locale } = useLanguage();
+  const query = useGetDashboardOperations({ today });
+  const metrics: DashboardOperations | undefined = query.data;
+  return (
+    <Frame spacing="sm" className="dw-panel dw-performance">
+      <FramePanel>
+        <PanelHeading
+          eyebrow={text('جودة الخدمة', 'Service quality', locale)}
+          title={text('الالتزام بموعد التسليم', 'On-time delivery', locale)}
+          description={text('نتائج الشحنات المكتملة خلال آخر 30 يوماً.', 'Completed shipments in the last 30 days.', locale)}
+        />
+        {query.isLoading ? <LoadingState label={text('جارٍ تحميل أداء التسليم', 'Loading delivery performance', locale)} /> :
+          query.isError ? <QueryFailure retry={() => void query.refetch()} locale={locale} /> :
+            !metrics ? <EmptyState label={text('لا توجد بيانات أداء.', 'No performance data.', locale)} /> :
+              <div className="dw-performance-content">
+                <div className="dw-rate">
+                  <strong>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(metrics.onTimeRate)}%</strong>
+                  <span>{text('تسليم في الموعد', 'Delivered on time', locale)}</span>
+                </div>
+                <div className="dw-performance-stats">
+                  <div><span>{text('مكتملة', 'Completed', locale)}</span><strong>{metrics.completedLast30Days}</strong></div>
+                  <div><span>{text('في الموعد', 'On time', locale)}</span><strong>{metrics.onTimeLast30Days}</strong></div>
+                  <div><span>{text('متأخرة', 'Late', locale)}</span><strong>{metrics.lateLast30Days}</strong></div>
+                </div>
+              </div>}
+      </FramePanel>
+    </Frame>
+  );
+}
+
+function TopClientsWidget() {
+  const { locale } = useLanguage();
+  const query = useGetDashboardTopClients();
+  const clients: DashboardTopClient[] = query.data ?? [];
+  const ranked = useMemo(() => [...clients].sort((a, b) => b.deliveredRevenue - a.deliveredRevenue), [clients]);
+  return (
+    <Frame spacing="sm" className="dw-panel dw-clients">
+      <FramePanel>
+        <PanelHeading
+          eyebrow={text('العلاقات التجارية', 'Business relationships', locale)}
+          title={text('أفضل العملاء', 'Top clients', locale)}
+          description={text('مرتّبون حسب إيرادات الشحنات المسلّمة.', 'Ranked by delivered shipment revenue.', locale)}
+        />
+        {query.isLoading ? <LoadingState label={text('جارٍ تحميل ترتيب العملاء', 'Loading client ranking', locale)} /> :
+          query.isError ? <QueryFailure retry={() => void query.refetch()} locale={locale} /> :
+            ranked.length === 0 ? <EmptyState label={text('لا توجد بيانات عملاء لهذه الفترة.', 'No client ranking data available.', locale)} /> :
+              <div className="dw-client-table-wrap">
+                <table className="dw-client-table">
+                  <caption className="dw-visually-hidden">{text('ترتيب العملاء حسب الإيرادات المسلّمة', 'Clients ranked by delivered revenue', locale)}</caption>
+                  <thead><tr>
+                    <th scope="col">{text('العميل', 'Client', locale)}</th>
+                    <th scope="col">{text('الإيرادات المسلّمة', 'Delivered revenue', locale)}</th>
+                    <th scope="col">{text('الشحنات', 'Shipments', locale)}</th>
+                    <th scope="col">{text('نشطة', 'Active', locale)}</th>
+                  </tr></thead>
+                  <tbody>{ranked.map((client, index) => (
+                    <tr key={client.clientId} data-testid={`row-top-client-${client.clientId}`}>
+                      <td><span className="dw-rank">{String(index + 1).padStart(2, '0')}</span><strong>{client.clientName}</strong></td>
+                      <td>{formatMoney(client.deliveredRevenue, locale)}</td>
+                      <td>{client.shipmentCount.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</td>
+                      <td>{client.activeDeliveries.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>}
+      </FramePanel>
+    </Frame>
+  );
+}
+
+export function DashboardWidgets() {
+  const { locale, direction } = useLanguage();
+  const today = useMemo(getToday, []);
+  return (
+    <section className="dashboard-widgets" dir={direction} lang={locale} aria-label={text('لوحة مؤشرات العمليات', 'Operations dashboard widgets', locale)}>
+      <div className="dw-primary-grid">
+        <PipelineWidget today={today} />
+      </div>
+      <div className="dw-insight-grid">
+        <RevenueWidget />
+        <StatusWidget />
+      </div>
+      <div className="dw-operations-grid">
+        <OperationsWidget today={today} />
+        <PerformanceWidget today={today} />
+      </div>
+      <div className="dw-clients-grid">
+        <TopClientsWidget />
+      </div>
+    </section>
+  );
+}
+
+export default DashboardWidgets;

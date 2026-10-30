@@ -609,6 +609,91 @@ export const GetDeliveryStatusBreakdownResponse = zod.object({
 
 
 /**
+ * @summary Recent deliveries grouped into workflow stages
+ */
+export const GetDashboardPipelineResponseItem = zod.object({
+  "id": zod.number(),
+  "trackingNumber": zod.string(),
+  "clientId": zod.number(),
+  "clientName": zod.string(),
+  "originAddress": zod.string(),
+  "destinationAddress": zod.string(),
+  "status": zod.enum(['pending', 'in_transit', 'delivered', 'cancelled']),
+  "totalAmount": zod.number(),
+  "notes": zod.string().nullish(),
+  "scheduledDate": zod.coerce.date(),
+  "deliveredAt": zod.coerce.date().nullish(),
+  "lineItems": zod.array(zod.object({
+  "itemId": zod.number(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "total": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+})
+export const GetDashboardPipelineResponse = zod.array(GetDashboardPipelineResponseItem)
+
+
+/**
+ * @summary Due shipments and recent delivery performance
+ */
+export const getDashboardOperationsQueryTodayRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetDashboardOperationsQueryParams = zod.object({
+  "today": zod.coerce.string().regex(getDashboardOperationsQueryTodayRegExp)
+})
+
+export const getDashboardOperationsResponseTodayRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetDashboardOperationsResponse = zod.object({
+  "today": zod.string().regex(getDashboardOperationsResponseTodayRegExp),
+  "overdueCount": zod.number(),
+  "dueSoonCount": zod.number(),
+  "completedLast30Days": zod.number(),
+  "onTimeLast30Days": zod.number(),
+  "lateLast30Days": zod.number(),
+  "onTimeRate": zod.number(),
+  "watchlist": zod.array(zod.object({
+  "id": zod.number(),
+  "trackingNumber": zod.string(),
+  "clientId": zod.number(),
+  "clientName": zod.string(),
+  "originAddress": zod.string(),
+  "destinationAddress": zod.string(),
+  "status": zod.enum(['pending', 'in_transit', 'delivered', 'cancelled']),
+  "totalAmount": zod.number(),
+  "notes": zod.string().nullish(),
+  "scheduledDate": zod.coerce.date(),
+  "deliveredAt": zod.coerce.date().nullish(),
+  "lineItems": zod.array(zod.object({
+  "itemId": zod.number(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "total": zod.number()
+})),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Top clients by delivered revenue
+ */
+export const GetDashboardTopClientsResponseItem = zod.object({
+  "clientId": zod.number(),
+  "clientName": zod.string(),
+  "shipmentCount": zod.number(),
+  "deliveredRevenue": zod.number(),
+  "activeDeliveries": zod.number()
+})
+export const GetDashboardTopClientsResponse = zod.array(GetDashboardTopClientsResponseItem)
+
+
+/**
  * @summary Export deliveries report as Excel file
  */
 export const ExportDeliveriesExcelQueryParams = zod.object({

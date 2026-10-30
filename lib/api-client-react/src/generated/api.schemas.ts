@@ -208,6 +208,26 @@ export interface DeliveryStatusBreakdown {
   cancelled: number;
 }
 
+export interface DashboardOperations {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  today: string;
+  overdueCount: number;
+  dueSoonCount: number;
+  completedLast30Days: number;
+  onTimeLast30Days: number;
+  lateLast30Days: number;
+  onTimeRate: number;
+  watchlist: Delivery[];
+}
+
+export interface DashboardTopClient {
+  clientId: number;
+  clientName: string;
+  shipmentCount: number;
+  deliveredRevenue: number;
+  activeDeliveries: number;
+}
+
 export interface LocalLoginRequest {
   /** @minLength 1 */
   username: string;
@@ -290,6 +310,13 @@ export const ListDeliveriesStatus = {
 export type ListReceiptsParams = {
 clientId?: number;
 deliveryId?: number;
+};
+
+export type GetDashboardOperationsParams = {
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+today: string;
 };
 
 export type ExportDeliveriesExcelParams = {

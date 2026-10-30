@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -16,8 +16,8 @@ import {
   getListDeliveriesQueryKey, getListItemsQueryKey, getListReceiptsQueryKey,
   useCreateClient, useCreateDelivery, useCreateItem, useCreateReceipt, useDeleteClient,
   useDeleteDelivery, useDeleteItem, useExportClientsExcel, useExportDeliveriesExcel,
-  useGetClient, useGetDashboardStats, useGetDelivery, useGetDeliveryStatusBreakdown, useGetItem, useGetRecentDeliveries,
-  useGetReceipt, useGetRevenueByMonth, useListClients, useListDeliveries, useListItems,
+  useGetClient, useGetDashboardStats, useGetDelivery, useGetItem, useGetRecentDeliveries,
+  useGetReceipt, useListClients, useListDeliveries, useListItems,
   useListReceipts, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
 } from '@workspace/api-client-react';
 import type { AuthUser, Delivery, DeliveryStatus, Item, Receipt } from '@workspace/api-client-react';
@@ -60,6 +60,7 @@ import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { LanguageProvider, LocalizedTree, formatDate, formatMoney, translateText, useLanguage } from '@/i18n';
 import NotFound from '@/pages/not-found';
+const DashboardWidgets = lazy(() => import('@/components/dashboard/DashboardWidgets'));
 
 const queryClient = new QueryClient();
 type DataGridFeatures = import('@workspace/askolo-design-system/components/reui/data-grid/data-grid').DataGridFeatures;
@@ -370,11 +371,9 @@ function SelectField({ label, value, onValueChange, options, placeholder, wide=f
 
 function DashboardPage() {
   const { locale, direction } = useLanguage();
-  const statusNames = getStatusNames(locale);
   const ViewAllArrow = direction === 'rtl' ? ArrowLeft : ArrowRight;
-  const stats=useGetDashboardStats(), recent=useGetRecentDeliveries(), revenue=useGetRevenueByMonth(), breakdown=useGetDeliveryStatusBreakdown();
+  const stats=useGetDashboardStats(), recent=useGetRecentDeliveries();
   const stat=stats.data;
-  const rows=revenue.data||[];
   const recentRows=useMemo(()=>recent.data||[],[recent.data]);
   const recentColumns=useMemo<ColumnDef<DataGridFeatures,(typeof recentRows)[number]>[]>(()=>[
     {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title={translateText('رقم التتبع', locale)}/>,cell:({row})=><Link href={`/deliveries/${row.original.id}`} className="tracking-link">{row.original.trackingNumber}</Link>},
@@ -384,7 +383,6 @@ function DashboardPage() {
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('القيمة', locale)}/>,cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
     {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title={translateText('التاريخ', locale)}/>,cell:({row})=>date(row.original.scheduledDate)},
   ],[locale]);
-  const maxRevenue=Math.max(...rows.map(r=>r.revenue),1);
   return <LocalizedTree><div className="page-enter">
     <h1 className="sr-only">{translateText('نظرة عامة', locale)}</h1>
     {stats.isError&&<div role="alert" className="notice notice-error"><CircleAlert size={17}/>تعذر تحميل مؤشرات الأعمال.<Button type="button" variant="outline" size="sm" onClick={()=>stats.refetch()}>إعادة المحاولة</Button></div>}
@@ -394,15 +392,7 @@ function DashboardPage() {
       <StatCard title="إيراد هذا الشهر" value={stat?money(stat.monthlyRevenue,true):undefined} icon={TrendingUp} detail="من الشحنات المسلّمة" accent="coral"/>
       <StatCard title="إيرادات كلية" value={stat?money(stat.totalRevenue,true):undefined} icon={ArrowDownLeft} detail="إجمالي الإيرادات المسجلة" accent="blue"/>
     </div>
-    <div className="overview-grid">
-      <Frame spacing="sm" className="dashboard-panel"><FramePanel><FrameHeader><div><span className="eyebrow">الأداء المالي</span><FrameTitle>الإيرادات الشهرية</FrameTitle></div></FrameHeader>
-        {revenue.isLoading?<LoadingBlock/>:revenue.isError?<RetryInline onClick={()=>revenue.refetch()}/>:rows.length===0?<div className="compact-empty">لا توجد بيانات إيرادات لهذه الفترة.</div>:<div className="chart-wrap"><div className="chart-y"><span>{money(maxRevenue)}</span><span>{money(maxRevenue/2)}</span><span>٠</span></div><div className="chart-bars">{rows.map((r,i)=><div className="bar-column" key={`${r.year}-${r.month}`} title={`${r.label||r.month}: ${money(r.revenue)}`}><span className="bar-value">{money(r.revenue)}</span><div className="bar-track"><div className={`bar ${i===rows.length-1?'bar-current':''}`} style={{height:`${Math.max(4,(r.revenue/maxRevenue)*100)}%`}}/></div><span className="bar-label">{r.label||r.month}</span></div>)}</div></div>}
-      </FramePanel></Frame>
-      <Frame spacing="sm" className="dashboard-panel"><FramePanel><FrameHeader><div><span className="eyebrow">حركة الأسطول</span><FrameTitle>حالة الشحنات</FrameTitle></div><Link href="/deliveries" className="subtle-link">عرض الكل <ViewAllArrow size={14}/></Link></FrameHeader>
-        {breakdown.isLoading?<LoadingBlock/>:breakdown.isError?<RetryInline onClick={()=>breakdown.refetch()}/>:<div className="status-list">{(['in_transit','pending','delivered','cancelled'] as DeliveryStatus[]).map((s,i)=>{const count=breakdown.data?.[s]??0;const total=Object.values(breakdown.data||{}).reduce((a,b)=>a+b,0)||1;return <div className="status-row" key={s}><span className={`status-marker marker-${s}`}/><span>{statusNames[s]}</span><strong>{count}</strong><div className="mini-progress"><i style={{width:`${count/total*100}%`,animationDelay:`${i*80}ms`}}/></div></div>})}</div>}
-        <div className="status-summary"><span>قيد التنفيذ</span><strong>{stat?.activeDeliveries??'—'}</strong><small>شحنة نشطة الآن</small></div>
-      </FramePanel></Frame>
-    </div>
+    <Suspense fallback={<LoadingBlock />}><DashboardWidgets /></Suspense>
     <section className="recent-section"><div className="panel-heading"><div><span className="eyebrow">آخر التحديثات</span><h2>أحدث الشحنات</h2></div><Button variant="ghost" nativeButton={false} render={<Link href="/deliveries"/>}>كل الشحنات <ViewAllArrow size={15}/></Button></div>
       <QueryState loading={recent.isLoading} error={recent.isError} retry={()=>recent.refetch()} empty={!recent.isLoading&&!!recent.data&&recent.data.length===0}>
         <ReUiDataGrid title="الشحنات الأخيرة" data={recentRows} columns={recentColumns} emptyMessage="لا توجد شحنات حديثة." getRowActions={(delivery)=>({href:`/deliveries/${delivery.id}`})}/>
