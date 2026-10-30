@@ -192,8 +192,15 @@
 
 .dw-column-content {
   min-height: 154px;
+  max-height: clamp(180px, 42vh, 360px);
   gap: 9px;
   padding: 1px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--color-border) transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 
 .dw-kanban-item {
@@ -325,40 +332,6 @@
 .dw-revenue-summary .is-positive { color: var(--color-success); }
 .dw-revenue-summary .is-negative { color: var(--color-destructive); }
 .dw-revenue-summary .is-neutral { color: var(--color-muted-foreground); }
-
-.dw-chart-summary {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 7px;
-}
-
-.dw-month-value {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-  padding: 8px 9px;
-  background: var(--dw-soft);
-  border: 1px solid color-mix(in oklab, var(--color-border) 80%, transparent);
-  border-radius: var(--radius-sm);
-}
-
-.dw-month-value span {
-  overflow: hidden;
-  color: var(--color-muted-foreground);
-  font-size: .62rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dw-month-value strong {
-  overflow: hidden;
-  color: var(--color-foreground);
-  font-family: var(--font-mono);
-  font-size: .66rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .dw-status-chart {
   width: 100%;
@@ -579,52 +552,18 @@
   font-size: 1.08rem;
 }
 
-.dw-client-table-wrap {
-  width: 100%;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+.dw-top-client-grid > .reui-grid-heading {
+  display: none;
 }
 
-.dw-client-table {
-  width: 100%;
-  min-width: 620px;
-  border-collapse: collapse;
-  text-align: start;
-}
-
-.dw-client-table th {
-  padding: 10px 9px;
-  color: var(--color-muted-foreground);
-  border-bottom: 1px solid var(--color-border);
-  font-size: .67rem;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.dw-client-table td {
-  padding: 12px 9px;
-  color: var(--color-foreground);
-  border-bottom: 1px solid color-mix(in oklab, var(--color-border) 78%, transparent);
-  font-size: .72rem;
-}
-
-.dw-client-table tbody tr:last-child td { border-bottom: 0; }
-
-.dw-client-table td:not(:first-child) {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.dw-client-table td:first-child {
+.dw-client-name-cell {
   display: flex;
   min-width: 160px;
   align-items: center;
   gap: 10px;
 }
 
-.dw-client-table td:first-child strong {
+.dw-client-name-cell strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -673,9 +612,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dw-chart-summary {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 600px) {
@@ -690,10 +626,6 @@
   .dw-board-grid {
     grid-template-columns: repeat(4, minmax(208px, 1fr));
     min-width: 860px;
-  }
-
-  .dw-chart-summary {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .dw-status-chart {

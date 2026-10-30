@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
 import { Link } from 'wouter';
 import {
   Bar,
@@ -44,12 +45,19 @@ import type {
   MonthlyRevenue,
 } from '@workspace/api-client-react';
 import {
-  Frame,
   FrameDescription,
   FrameHeader,
-  FramePanel,
   FrameTitle,
 } from '@workspace/askolo-design-system/components/reui/frame';
+import {
+  DataGridColumnHeader,
+} from '@workspace/askolo-design-system/components/reui/data-grid/data-grid-column-header';
+import type { DataGridFeatures } from '@workspace/askolo-design-system/components/reui/data-grid/data-grid';
+import {
+  CardFrame as Frame,
+  CardFramePanel as FramePanel,
+} from '@/components/CardSurfaces';
+import { ReUiDataGrid } from '@/components/ReUiDataGrid';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -284,7 +292,7 @@ function PipelineWidget({ today }: { today: string }) {
                             <h3>{columns[status].title}</h3>
                             <Badge variant="outline" size="sm">{statusTotals.data?.[status] ?? items.length}</Badge>
                           </div>
-                            <KanbanColumnContent value={status} className="dw-column-content" aria-label={`${columns[status].title}: ${statusTotals.data?.[status] ?? items.length}`}>
+                            <KanbanColumnContent value={status} className="dw-column-content" aria-label={`${columns[status].title}: ${statusTotals.data?.[status] ?? items.length}`} tabIndex={0}>
                             {items.map((delivery) => <ShipmentCard key={delivery.id} delivery={delivery} />)}
                             {items.length === 0 && <span className="dw-column-empty">{text('لا توجد شحنات', 'No shipments', locale)}</span>}
                           </KanbanColumnContent>
@@ -386,14 +394,6 @@ function RevenueWidget() {
                     <Bar dataKey="revenue" fill="var(--color-revenue)" radius={4} />
                   </BarChart>
                 </ChartContainer>
-                <div className="dw-chart-summary" aria-label={text('قائمة الإيرادات الشهرية', 'Monthly revenue values', locale)}>
-                  {rows.map((row) => (
-                    <div key={`${row.year}-${row.month}`} className="dw-month-value">
-                      <span>{row.chartLabel} {row.year}</span>
-                      <strong>{formatMoney(row.revenue, locale)}</strong>
-                    </div>
-                  ))}
-                </div>
               </div>}
       </FramePanel>
     </Frame>
@@ -542,6 +542,34 @@ function TopClientsWidget() {
   const query = useGetDashboardTopClients();
   const clients: DashboardTopClient[] = query.data ?? [];
   const ranked = useMemo(() => [...clients].sort((a, b) => b.deliveredRevenue - a.deliveredRevenue), [clients]);
+  const columns = useMemo<ColumnDef<DataGridFeatures, DashboardTopClient>[]>(() => [
+    {
+      accessorKey: 'clientName',
+      header: ({ column }) => <DataGridColumnHeader column={column} title={text('العميل', 'Client', locale)} />,
+      cell: ({ row }) => (
+        <div className="dw-client-name-cell">
+          <span className="dw-rank" aria-hidden="true">{String(row.index + 1).padStart(2, '0')}</span>
+          <strong>{row.original.clientName}</strong>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'deliveredRevenue',
+      header: ({ column }) => <DataGridColumnHeader column={column} title={text('الإيرادات المسلّمة', 'Delivered revenue', locale)} />,
+      cell: ({ row }) => <span className="numeric">{formatMoney(row.original.deliveredRevenue, locale)}</span>,
+    },
+    {
+      accessorKey: 'shipmentCount',
+      header: ({ column }) => <DataGridColumnHeader column={column} title={text('الشحنات', 'Shipments', locale)} />,
+      cell: ({ row }) => <span className="numeric">{row.original.shipmentCount.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</span>,
+    },
+    {
+      accessorKey: 'activeDeliveries',
+      header: ({ column }) => <DataGridColumnHeader column={column} title={text('نشطة', 'Active', locale)} />,
+      cell: ({ row }) => <span className="numeric">{row.original.activeDeliveries.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</span>,
+    },
+  ], [locale]);
+
   return (
     <Frame spacing="sm" className="dw-panel dw-clients">
       <FramePanel>
@@ -553,25 +581,14 @@ function TopClientsWidget() {
         {query.isLoading ? <LoadingState label={text('جارٍ تحميل ترتيب العملاء', 'Loading client ranking', locale)} /> :
           query.isError ? <QueryFailure retry={() => void query.refetch()} locale={locale} /> :
             ranked.length === 0 ? <EmptyState label={text('لا توجد بيانات عملاء لهذه الفترة.', 'No client ranking data available.', locale)} /> :
-              <div className="dw-client-table-wrap">
-                <table className="dw-client-table">
-                  <caption className="dw-visually-hidden">{text('ترتيب العملاء حسب الإيرادات المسلّمة', 'Clients ranked by delivered revenue', locale)}</caption>
-                  <thead><tr>
-                    <th scope="col">{text('العميل', 'Client', locale)}</th>
-                    <th scope="col">{text('الإيرادات المسلّمة', 'Delivered revenue', locale)}</th>
-                    <th scope="col">{text('الشحنات', 'Shipments', locale)}</th>
-                    <th scope="col">{text('نشطة', 'Active', locale)}</th>
-                  </tr></thead>
-                  <tbody>{ranked.map((client, index) => (
-                    <tr key={client.clientId} data-testid={`row-top-client-${client.clientId}`}>
-                      <td><span className="dw-rank">{String(index + 1).padStart(2, '0')}</span><strong>{client.clientName}</strong></td>
-                      <td>{formatMoney(client.deliveredRevenue, locale)}</td>
-                      <td>{client.shipmentCount.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</td>
-                      <td>{client.activeDeliveries.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>}
+              <ReUiDataGrid
+                title=""
+                data={ranked}
+                columns={columns}
+                wrapFrame={false}
+                className="dw-top-client-grid"
+                getRowActions={(client) => ({ href: `/clients/${client.clientId}` })}
+              />}
       </FramePanel>
     </Frame>
   );
