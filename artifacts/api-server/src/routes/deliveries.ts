@@ -90,7 +90,7 @@ router.post("/deliveries", async (req, res): Promise<void> => {
     return;
   }
 
-  const lineItems: DeliveryLineItemRecord[] = (parsed.data.lineItems ?? []).map((li) => ({
+  const lineItems: DeliveryLineItemRecord[] = (parsed.data.lineItems ?? []).map((li: Pick<DeliveryLineItemRecord, "itemId" | "quantity" | "unitPrice">) => ({
     itemId: li.itemId,
     itemName: "",
     quantity: li.quantity,
@@ -154,7 +154,7 @@ router.patch("/deliveries/:id", async (req, res): Promise<void> => {
   if (parsed.data.scheduledDate) updateData.scheduledDate = parsed.data.scheduledDate;
   if (parsed.data.notes !== undefined) updateData.notes = parsed.data.notes;
   if (parsed.data.lineItems) {
-    const lineItems: DeliveryLineItemRecord[] = parsed.data.lineItems.map((li) => ({
+    const lineItems: DeliveryLineItemRecord[] = parsed.data.lineItems.map((li: Pick<DeliveryLineItemRecord, "itemId" | "quantity" | "unitPrice">) => ({
       itemId: li.itemId,
       itemName: "",
       quantity: li.quantity,
