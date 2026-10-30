@@ -21,16 +21,23 @@ import {
   ISSUER_URL,
   type SessionData,
 } from "../lib/auth";
+import {
+  getSafeReturnTo,
+  getTrustedOrigin,
+  getValidatedOidcRedirect,
+} from "../lib/auth-redirects";
 
 const OIDC_COOKIE_TTL = 10 * 60 * 1000;
 
 const router: IRouter = Router();
 
-function getOrigin(req: Request): string {
-  const proto = req.headers["x-forwarded-proto"] || "https";
-  const host =
-    req.headers["x-forwarded-host"] || req.headers["host"] || "localhost";
-  return `${proto}://${host}`;
+function getRequestOrigin(req: Request, res: Response): string | null {
+  try {
+    return getTrustedOrigin(req.headers);
+  } catch {
+    res.status(400).json({ error: "Invalid host" });
+    return null;
+  }
 }
 
 function setSessionCookie(res: Response, sid: string) {
@@ -51,17 +58,6 @@ function setOidcCookie(res: Response, name: string, value: string) {
     path: "/",
     maxAge: OIDC_COOKIE_TTL,
   });
-}
-
-function getSafeReturnTo(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    !value.startsWith("/") ||
-    value.startsWith("//")
-  ) {
-    return "/";
-  }
-  return value;
 }
 
 async function upsertUser(claims: Record<string, unknown>) {
@@ -98,8 +94,11 @@ router.get("/auth/user", (req: Request, res: Response) => {
 });
 
 router.get("/login", async (req: Request, res: Response) => {
+  const origin = getRequestOrigin(req, res);
+  if (!origin) return;
+
   const config = await getOidcConfig();
-  const callbackUrl = `${getOrigin(req)}/api/callback`;
+  const callbackUrl = `${origin}/api/callback`;
 
   const returnTo = getSafeReturnTo(req.query.returnTo);
 
@@ -123,14 +122,22 @@ router.get("/login", async (req: Request, res: Response) => {
   setOidcCookie(res, "state", state);
   setOidcCookie(res, "return_to", returnTo);
 
-  res.redirect(redirectTo.href);
+  res.redirect(
+    getValidatedOidcRedirect(
+      redirectTo,
+      config.serverMetadata().authorization_endpoint,
+    ),
+  );
 });
 
 // Query params are not validated because the OIDC provider may include
 // parameters not expressed in the schema.
 router.get("/callback", async (req: Request, res: Response) => {
+  const origin = getRequestOrigin(req, res);
+  if (!origin) return;
+
   const config = await getOidcConfig();
-  const callbackUrl = `${getOrigin(req)}/api/callback`;
+  const callbackUrl = `${origin}/api/callback`;
 
   const codeVerifier = req.cookies?.code_verifier;
   const nonce = req.cookies?.nonce;
@@ -141,9 +148,8 @@ router.get("/callback", async (req: Request, res: Response) => {
     return;
   }
 
-  const currentUrl = new URL(
-    `${callbackUrl}?${new URL(req.url, `http://${req.headers.host}`).searchParams}`,
-  );
+  const currentUrl = new URL(callbackUrl);
+  currentUrl.search = new URL(req.originalUrl, "http://localhost").search;
 
   let tokens: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers;
   try {
@@ -159,6 +165,8 @@ router.get("/callback", async (req: Request, res: Response) => {
   }
 
   const returnTo = getSafeReturnTo(req.cookies?.return_to);
+  const returnUrl = new URL(returnTo, `${origin}/`);
+  const returnPath = `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}`;
 
   res.clearCookie("code_verifier", { path: "/" });
   res.clearCookie("nonce", { path: "/" });
@@ -191,12 +199,22 @@ router.get("/callback", async (req: Request, res: Response) => {
 
   const sid = await createSession(sessionData);
   setSessionCookie(res, sid);
-  res.redirect(returnTo);
+  if (
+    returnUrl.origin !== origin ||
+    !returnPath.startsWith("/") ||
+    returnPath.startsWith("//")
+  ) {
+    res.redirect(303, "/");
+    return;
+  }
+  res.redirect(303, returnPath);
 });
 
 router.get("/logout", async (req: Request, res: Response) => {
+  const origin = getRequestOrigin(req, res);
+  if (!origin) return;
+
   const config = await getOidcConfig();
-  const origin = getOrigin(req);
 
   const sid = getSessionId(req);
   await clearSession(res, sid);
@@ -206,7 +224,12 @@ router.get("/logout", async (req: Request, res: Response) => {
     post_logout_redirect_uri: origin,
   });
 
-  res.redirect(endSessionUrl.href);
+  res.redirect(
+    getValidatedOidcRedirect(
+      endSessionUrl,
+      config.serverMetadata().end_session_endpoint,
+    ),
+  );
 });
 
 router.post(
