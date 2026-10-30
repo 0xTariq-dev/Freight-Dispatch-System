@@ -1,4 +1,4 @@
-import { useState, type FocusEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type TouchEvent } from 'react';
 import { Link } from 'wouter';
 import type { AuthUser } from '@workspace/api-client-react';
 import type { LucideIcon } from 'lucide-react';
@@ -42,9 +42,13 @@ export function C1Sidebar({
   direction,
 }: C1SidebarProps) {
   const { locale } = useLanguage();
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches
+  );
   const [pointerHovered, setPointerHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const [collapseUntilPointerExit, setCollapseUntilPointerExit] = useState(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const expanded = pinned || mobileOpen || (!collapseUntilPointerExit && (pointerHovered || focusWithin));
   const showSidebarToggleIcon = pointerHovered;
   const fillSidebarToggleIcon = pointerHovered && expanded;
@@ -53,6 +57,55 @@ export function C1Sidebar({
     .join(' ')
     .trim() || translateText('حساب المستخدم', locale);
   const profileImageUrl = getSafeProfileImageUrl(user?.profileImageUrl);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 760px)');
+    const update = () => setIsMobileViewport(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) {
+      setPointerHovered(false);
+      setFocusWithin(false);
+      setCollapseUntilPointerExit(false);
+      touchStart.current = null;
+    }
+  }, [mobileOpen]);
+
+  function closeSidebar() {
+    setPointerHovered(false);
+    setFocusWithin(false);
+    setCollapseUntilPointerExit(false);
+    touchStart.current = null;
+    onNavigate();
+  }
+
+  function handleBrandToggle() {
+    if (isMobileViewport) {
+      closeSidebar();
+      return;
+    }
+    togglePinned();
+  }
+
+  function onTouchStart(event: TouchEvent<HTMLElement>) {
+    if (!mobileOpen || !event.touches[0]) return;
+    touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }
+
+  function onTouchEnd(event: TouchEvent<HTMLElement>) {
+    const start = touchStart.current;
+    const end = event.changedTouches[0];
+    touchStart.current = null;
+    if (!mobileOpen || !start || !end) return;
+    const deltaX = end.clientX - start.x;
+    const deltaY = end.clientY - start.y;
+    const swipedOut = direction === 'rtl' ? deltaX > 70 : deltaX < -70;
+    if (swipedOut && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) closeSidebar();
+  }
 
   function onPointerEnter() {
     if (window.matchMedia('(min-width: 761px)').matches) {
@@ -89,6 +142,8 @@ export function C1Sidebar({
       dir={direction}
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
       onFocusCapture={() => {
         setFocusWithin(true);
         setCollapseUntilPointerExit(false);
@@ -101,11 +156,11 @@ export function C1Sidebar({
           type="button"
           variant="ghost"
           className="sidebar-brand-toggle"
-          onClick={togglePinned}
-          aria-label={translateText(pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية', locale)}
-          aria-expanded={expanded}
-          aria-pressed={pinned}
-          title={translateText(pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية', locale)}
+          onClick={handleBrandToggle}
+          aria-label={translateText(mobileOpen ? 'إغلاق القائمة الجانبية' : pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية', locale)}
+          aria-expanded={isMobileViewport ? mobileOpen : expanded}
+          aria-pressed={isMobileViewport ? mobileOpen : pinned}
+          title={translateText(mobileOpen ? 'إغلاق القائمة الجانبية' : pinned ? 'طي القائمة الجانبية' : 'تثبيت القائمة الجانبية', locale)}
           data-testid="button-sidebar-toggle"
         >
           <span
@@ -125,7 +180,7 @@ export function C1Sidebar({
         <Link
           href="/"
           className="sidebar-brand sidebar-brand-copy"
-          onClick={onNavigate}
+          onClick={closeSidebar}
           aria-label={translateText('Global Express — نظرة عامة', locale)}
           title="Global Express"
         >
@@ -138,7 +193,7 @@ export function C1Sidebar({
           <Link
             key={key}
             href={path}
-            onClick={onNavigate}
+            onClick={closeSidebar}
             aria-current={current === label ? 'page' : undefined}
             aria-label={!expanded ? label : undefined}
             title={!expanded ? label : undefined}

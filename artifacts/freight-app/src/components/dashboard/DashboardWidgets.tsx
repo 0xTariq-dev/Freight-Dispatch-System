@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Link } from 'wouter';
 import {
   Bar,
   BarChart,
@@ -169,14 +168,22 @@ function EmptyState({ label }: { label: string }) {
   return <div className="dw-empty">{label}</div>;
 }
 
-function ShipmentCard({ delivery }: { delivery: Delivery }) {
+function ShipmentCard({ delivery, onOpenDelivery }: { delivery: Delivery; onOpenDelivery: (id: number) => void }) {
   const { locale } = useLanguage();
   return (
     <KanbanItem value={String(delivery.id)} className="dw-kanban-item" data-testid={`card-shipment-${delivery.id}`}>
       <KanbanItemHandle className="dw-item-handle">
         <div className="dw-shipment-card">
           <div className="dw-shipment-card-top">
-            <span className="dw-tracking">{delivery.trackingNumber}</span>
+            <button
+              type="button"
+              className="dw-tracking-button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => { event.stopPropagation(); onOpenDelivery(delivery.id); }}
+              aria-label={text(`عرض تفاصيل الشحنة ${delivery.trackingNumber}`, `View shipment ${delivery.trackingNumber}`, locale)}
+            >
+              <span className="dw-tracking">{delivery.trackingNumber}</span>
+            </button>
             <GripVertical size={15} aria-hidden="true" />
           </div>
           <strong className="dw-client">{delivery.clientName}</strong>
@@ -191,7 +198,7 @@ function ShipmentCard({ delivery }: { delivery: Delivery }) {
   );
 }
 
-function PipelineWidget({ today }: { today: string }) {
+function PipelineWidget({ today, onOpenDelivery }: { today: string; onOpenDelivery: (id: number) => void }) {
   const { locale, direction } = useLanguage();
   const pipeline = useGetDashboardPipeline();
   const statusTotals = useGetDeliveryStatusBreakdown();
@@ -293,7 +300,7 @@ function PipelineWidget({ today }: { today: string }) {
                             <Badge variant="outline" size="sm">{statusTotals.data?.[status] ?? items.length}</Badge>
                           </div>
                             <KanbanColumnContent value={status} className="dw-column-content" aria-label={`${columns[status].title}: ${statusTotals.data?.[status] ?? items.length}`} tabIndex={0}>
-                            {items.map((delivery) => <ShipmentCard key={delivery.id} delivery={delivery} />)}
+                            {items.map((delivery) => <ShipmentCard key={delivery.id} delivery={delivery} onOpenDelivery={onOpenDelivery} />)}
                             {items.length === 0 && <span className="dw-column-empty">{text('لا توجد شحنات', 'No shipments', locale)}</span>}
                           </KanbanColumnContent>
                         </KanbanColumn>
@@ -342,6 +349,13 @@ function RevenueWidget() {
       ...row,
       chartLabel: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { month: 'short' }).format(new Date(row.year, row.month - 1, 1)),
     })), [revenue.data, locale]);
+  const maxRangeStart = Math.max(0, rows.length - 6);
+  const [rangeStart, setRangeStart] = useState(0);
+  useEffect(() => setRangeStart(maxRangeStart), [maxRangeStart]);
+  const visibleRows = rows.slice(rangeStart, rangeStart + 6);
+  const formatMonthRange = (row: (typeof rows)[number] | undefined) => row
+    ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { month: 'short', year: 'numeric' }).format(new Date(row.year, row.month - 1, 1))
+    : '';
   const currentMonth = rows.at(-1);
   const previousMonth = rows.at(-2);
   const revenueChange = currentMonth && previousMonth && previousMonth.revenue > 0
@@ -359,7 +373,7 @@ function RevenueWidget() {
         <PanelHeading
           eyebrow={text('الأداء المالي', 'Financial performance', locale)}
           title={text('الإيرادات الشهرية', 'Monthly revenue', locale)}
-          description={text('الإيرادات المنسوبة إلى الشحنات المسلّمة خلال آخر 12 شهراً.', 'Revenue attributed to delivered shipments over the last 12 months.', locale)}
+          description={text('الإيرادات المنسوبة إلى الشحنات المسلّمة ضمن نافذة من ستة أشهر.', 'Revenue attributed to delivered shipments in a six-month window.', locale)}
         />
         {revenue.isLoading ? <LoadingState label={text('جارٍ تحميل الإيرادات', 'Loading revenue', locale)} /> :
           revenue.isError ? <QueryFailure retry={() => void revenue.refetch()} locale={locale} /> :
@@ -376,8 +390,27 @@ function RevenueWidget() {
                     </p>
                   </div>
                 )}
-                <ChartContainer config={config} className="dw-revenue-chart" aria-label={text('رسم بياني للإيرادات الشهرية خلال آخر 12 شهراً', 'Monthly revenue chart for the last 12 months', locale)} role="img">
-                  <BarChart accessibilityLayer data={rows}>
+                <div className="dw-range-control">
+                  <div className="dw-range-labels">
+                    <span>{text('الفترة المعروضة', 'Showing', locale)}</span>
+                    <strong>{formatMonthRange(visibleRows[0])} – {formatMonthRange(visibleRows.at(-1))}</strong>
+                  </div>
+                  <label className="dw-range-input-label">
+                    <span className="dw-visually-hidden">{text('تغيير فترة الإيرادات، ستة أشهر في كل مرة', 'Change revenue window, six months at a time', locale)}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={maxRangeStart}
+                      step={1}
+                      value={Math.min(rangeStart, maxRangeStart)}
+                      disabled={maxRangeStart === 0}
+                      onChange={(event) => setRangeStart(Number(event.currentTarget.value))}
+                      aria-valuetext={`${formatMonthRange(visibleRows[0])} – ${formatMonthRange(visibleRows.at(-1))}`}
+                    />
+                  </label>
+                </div>
+                <ChartContainer config={config} className="dw-revenue-chart" aria-label={text('رسم بياني للإيرادات الشهرية خلال الفترة المحددة', 'Monthly revenue chart for the selected period', locale)} role="img">
+                  <BarChart accessibilityLayer data={visibleRows}>
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="chartLabel" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(label) => String(label).slice(0, 3)} />
                     <ChartTooltip
@@ -459,7 +492,7 @@ function StatusWidget() {
   );
 }
 
-function OperationsWidget({ today }: { today: string }) {
+function OperationsWidget({ today, onOpenDelivery }: { today: string; onOpenDelivery: (id: number) => void }) {
   const { locale } = useLanguage();
   const operations = useGetDashboardOperations({ today });
   const data = operations.data;
@@ -485,7 +518,7 @@ function OperationsWidget({ today }: { today: string }) {
                       const overdue = delivery.scheduledDate.slice(0, 10) < today;
                       return (
                         <li key={delivery.id}>
-                          <Link href={`/deliveries/${delivery.id}`} className="dw-watch-link" data-testid={`link-watchlist-${delivery.id}`}>
+                          <button type="button" onClick={() => onOpenDelivery(delivery.id)} className="dw-watch-link" data-testid={`link-watchlist-${delivery.id}`}>
                             <span className={`dw-watch-indicator ${overdue ? 'is-overdue' : ''}`} aria-hidden="true">{overdue ? <AlertCircle size={15} /> : <CalendarClock size={15} />}</span>
                             <span className="dw-watch-copy">
                               <strong>{delivery.trackingNumber}</strong>
@@ -495,7 +528,7 @@ function OperationsWidget({ today }: { today: string }) {
                               <Badge variant={overdue ? 'destructive' : 'warning'} size="sm">{text(overdue ? 'متأخرة' : 'قريباً', overdue ? 'Overdue' : 'Soon', locale)}</Badge>
                               <small>{formatDate(delivery.scheduledDate, locale)}</small>
                             </span>
-                          </Link>
+                          </button>
                         </li>
                       );
                     })}
@@ -594,20 +627,20 @@ function TopClientsWidget() {
   );
 }
 
-export function DashboardWidgets() {
+export function DashboardWidgets({ onOpenDelivery }: { onOpenDelivery: (id: number) => void }) {
   const { locale, direction } = useLanguage();
   const today = useMemo(getToday, []);
   return (
     <section className="dashboard-widgets" dir={direction} lang={locale} aria-label={text('لوحة مؤشرات العمليات', 'Operations dashboard widgets', locale)}>
       <div className="dw-primary-grid">
-        <PipelineWidget today={today} />
+        <PipelineWidget today={today} onOpenDelivery={onOpenDelivery} />
       </div>
       <div className="dw-insight-grid">
         <RevenueWidget />
         <StatusWidget />
       </div>
       <div className="dw-operations-grid">
-        <OperationsWidget today={today} />
+        <OperationsWidget today={today} onOpenDelivery={onOpenDelivery} />
         <PerformanceWidget today={today} />
       </div>
       <div className="dw-clients-grid">

@@ -80,7 +80,8 @@ type ReUiDataGridProps<TData extends object> = {
   className?: string;
   wrapFrame?: boolean;
   getRowActions?: (row: TData) => {
-    href: string;
+    href?: string;
+    onView?: () => void;
     onEdit?: () => void;
     onDelete?: () => void;
   };
@@ -153,10 +154,17 @@ export function ReUiDataGrid<TData extends object>({
       {rowActions && (
         <ContextMenuContent>
           <ContextMenuGroup>
-            <ContextMenuItem render={<Link href={rowActions.href} />}>
-              <Eye aria-hidden="true" />
-              {translateText('عرض التفاصيل', locale)}
-            </ContextMenuItem>
+            {rowActions.onView ? (
+              <ContextMenuItem onClick={rowActions.onView}>
+                <Eye aria-hidden="true" />
+                {translateText('عرض التفاصيل', locale)}
+              </ContextMenuItem>
+            ) : rowActions.href ? (
+              <ContextMenuItem render={<Link href={rowActions.href} />}>
+                <Eye aria-hidden="true" />
+                {translateText('عرض التفاصيل', locale)}
+              </ContextMenuItem>
+            ) : null}
             {rowActions.onEdit && (
               <ContextMenuItem onClick={rowActions.onEdit}>
                 <Pencil aria-hidden="true" />
