@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { faker } from "@faker-js/faker";
-import { eq, sql } from "drizzle-orm";
+import { and, count, eq, gte, lt, sql } from "drizzle-orm";
 import {
   clientsTable,
   db,
@@ -215,15 +215,32 @@ async function main() {
     }
 
     if (preparedMonths.every((month) => month.toCreate === 0)) {
+      const batchNote = `[${seedMarker}]`;
+      const [existingClients] = await tx
+        .select({ value: count() })
+        .from(clientsTable)
+        .where(sql`strpos(${clientsTable.notes}, ${batchNote}) > 0`);
+      const [existingItems] = await tx
+        .select({ value: count() })
+        .from(itemsTable)
+        .where(sql`strpos(${itemsTable.description}, ${seedMarker}) > 0`);
+      const [existingDeliveries] = await tx
+        .select({ value: count() })
+        .from(deliveriesTable)
+        .where(sql`strpos(${deliveriesTable.notes}, ${batchNote}) > 0`);
+      const [existingReceipts] = await tx
+        .select({ value: count() })
+        .from(receiptsTable)
+        .where(sql`strpos(${receiptsTable.notes}, ${batchNote}) > 0`);
       return {
         clientsCreated,
-        clientsAlreadyPresent,
+        clientsAlreadyPresent: Number(existingClients.value),
         itemsCreated,
-        itemsAlreadyPresent,
+        itemsAlreadyPresent: Number(existingItems.value),
         deliveriesCreated,
-        deliveriesAlreadyPresent,
+        deliveriesAlreadyPresent: Number(existingDeliveries.value),
         receiptsCreated,
-        receiptsAlreadyPresent,
+        receiptsAlreadyPresent: Number(existingReceipts.value),
       };
     }
 
@@ -353,7 +370,7 @@ async function main() {
           const totalAmount = cents(
             pricedLineItems.reduce((sum, line) => sum + line.total, 0),
           );
-          if (totalAmount > MAX_SHIPMENT_VALUE_EGP) {
+          if (totalAmount > priceProfile.maxShipmentValue) {
             throw new Error(
               `Generated shipment exceeds the ${priceProfile.maxShipmentValue} EGP safety cap.`,
             );
@@ -452,6 +469,11 @@ async function main() {
   console.log(
     `Synthetic ${period} batch "${batchId}": ${createdCount} new records added; ${alreadyPresentCount} from this batch already present. Other records were not modified or deleted.`,
   );
+  if (period === "history" && totals.deliveriesCreated === 0) {
+    console.log(
+      `The November 2025–May 2026 months already meet the ${HISTORY_MONTHLY_TARGET}-shipment target; no new shipments were needed.`,
+    );
+  }
   console.table([
     {
       entity: "Clients",
