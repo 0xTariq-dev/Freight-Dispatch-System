@@ -836,7 +836,7 @@ function ReceiptDetailPage() {
   usePageBreadcrumbs(receipt ? [{ label: receipt.receiptNumber }] : null);
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const r:Receipt=query.data;
-  return <LocalizedTree><div className="page-enter">
+  return <LocalizedTree><div className="page-enter receipt-detail-page">
     <div className="back-line"><Link href="/receipts" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الإيصالات</Link></div>
     <PageHeading eyebrow={`إيصال رقم ${r.receiptNumber}`} title="تفاصيل الإيصال" description={`صدر في ${date(r.issuedAt)}`} action={<Button type="button" variant="outline" onClick={()=>window.print()}><FileText aria-hidden="true"/> طباعة</Button>}/>
     <Frame spacing="sm" className="receipt-paper"><FramePanel>

@@ -453,11 +453,84 @@ table { width: 100%; border-collapse: collapse; }
   .report-row-content > button { width: 100%; }
   .receipt-client { flex-direction: column; }
 }
+@page { size: A4; margin: 12mm; }
 @media print {
-  .sidebar, .topbar, .back-line, .page-heading .heading-actions { display: none !important; }
-  .workspace { width: 100%; margin: 0; }
-  .content { padding: 0; }
-  .receipt-paper { border: 0; box-shadow: none; }
+  html, body, #root {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #18181b !important;
+  }
+  body { color-scheme: light; }
+  .app-shell {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    transition: none !important;
+  }
+  .sidebar, .mobile-scrim, .topbar, .content-scroll-blur { display: none !important; }
+  .workspace, .content-viewport, .content {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .receipt-detail-page {
+    --color-background: #fff;
+    --color-foreground: #18181b;
+    --color-card: #fff;
+    --color-card-foreground: #18181b;
+    --color-card-border: #d4d4d8;
+    --color-border: #d4d4d8;
+    --color-muted: #f4f4f5;
+    --color-muted-foreground: #52525b;
+    --color-primary: #1d4ed8;
+    --color-primary-foreground: #fff;
+    --color-input: #d4d4d8;
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #18181b !important;
+    color-scheme: light;
+    animation: none !important;
+  }
+  .receipt-detail-page > *:not(.receipt-paper) { display: none !important; }
+  .receipt-paper {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #18181b !important;
+  }
+  .receipt-head, .receipt-client, .receipt-totals, .receipt-note { break-inside: avoid; }
 }
 
 .error-fallback { min-height: 100dvh; display: grid; place-items: center; padding: calc(var(--spacing) * 6); background: var(--color-background); }
