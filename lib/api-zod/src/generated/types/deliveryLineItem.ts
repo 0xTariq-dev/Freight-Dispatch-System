@@ -12,4 +12,6 @@ export interface DeliveryLineItem {
   quantity: number;
   unitPrice: number;
   total: number;
+  sourceDeliveryId?: number;
+  sourceLineItemIndex?: number;
 }

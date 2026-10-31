@@ -129,6 +129,8 @@ export interface DeliveryLineItem {
   quantity: number;
   unitPrice: number;
   total: number;
+  sourceDeliveryId?: number;
+  sourceLineItemIndex?: number;
 }
 
 export interface DeliveryLineItemInput {
@@ -169,6 +171,32 @@ export interface Delivery {
   receiptId?: number | null;
 }
 
+export interface ShipmentReturn {
+  id: number;
+  deliveryId: number;
+  lineItemIndex: number;
+  itemId: number;
+  itemName: string;
+  /** @minimum 0.001 */
+  quantity: number;
+  /** @minimum 0 */
+  unitPrice: number;
+  /** @minimum 0 */
+  subtotal: number;
+  /** @nullable */
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface CreateShipmentReturnInput {
+  /** @minimum 0 */
+  lineItemIndex: number;
+  /** @minimum 0.001 */
+  quantity: number;
+  /** @maxLength 1000 */
+  notes?: string;
+}
+
 export interface DeliveryInput {
   clientId: number;
   originAddress: string;
@@ -202,6 +230,16 @@ export interface DeliveryStatusUpdate {
   status: DeliveryStatusUpdateStatus;
 }
 
+export type ReceiptStatus = typeof ReceiptStatus[keyof typeof ReceiptStatus];
+
+
+export const ReceiptStatus = {
+  issued: 'issued',
+  paid: 'paid',
+  refund_partial: 'refund_partial',
+  refund_full: 'refund_full',
+} as const;
+
 export interface Receipt {
   id: number;
   receiptNumber: string;
@@ -217,9 +255,37 @@ export interface Receipt {
   subtotal: number;
   tax: number;
   totalAmount: number;
+  status: ReceiptStatus;
+  /** @nullable */
+  paidAt: string | null;
   /** @nullable */
   notes?: string | null;
   issuedAt: string;
+}
+
+export interface ReceiptRefund {
+  id: number;
+  receiptId: number;
+  returnId: number;
+  /** @minimum 0 */
+  amount: number;
+  /** @nullable */
+  notes?: string | null;
+  createdAt: string;
+}
+
+export type ReceiptReturn = ShipmentReturn & ({
+  trackingNumber: string;
+  /** @nullable */
+  refundableAmount: number | null;
+  refund: ReceiptRefund | null;
+});
+
+export interface CreateReceiptRefundInput {
+  /** @minimum 1 */
+  returnId: number;
+  /** @maxLength 1000 */
+  notes?: string;
 }
 
 export interface ReceiptInput {

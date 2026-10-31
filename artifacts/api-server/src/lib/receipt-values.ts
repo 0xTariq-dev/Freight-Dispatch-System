@@ -11,8 +11,12 @@ export function buildReceiptValues(
   notes?: string | null,
   taxRate = 0,
 ) {
-  const lineItems = deliveries.flatMap(
-    (delivery) => (delivery.lineItems as DeliveryLineItemRecord[]) ?? [],
+  const lineItems = deliveries.flatMap((delivery) =>
+    ((delivery.lineItems as DeliveryLineItemRecord[]) ?? []).map((line, sourceLineItemIndex) => ({
+      ...line,
+      sourceDeliveryId: delivery.id,
+      sourceLineItemIndex,
+    })),
   );
   const subtotal = deliveries.reduce(
     (sum, delivery) => sum + Number(delivery.totalAmount ?? 0),

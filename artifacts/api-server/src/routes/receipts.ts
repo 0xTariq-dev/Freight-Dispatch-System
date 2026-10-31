@@ -1,14 +1,16 @@
 import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
-import { eq, and, inArray, or, sql } from "drizzle-orm";
-import { db, receiptsTable, deliveriesTable, clientsTable } from "@workspace/db";
-import type { DeliveryLineItemRecord } from "@workspace/db";
+import { eq, and, inArray, or, sql, sum } from "drizzle-orm";
+import { db, receiptsTable, deliveriesTable, clientsTable, shipmentReturnsTable, receiptRefundsTable } from "@workspace/db";
+import type { DeliveryLineItemRecord, ShipmentReturn } from "@workspace/db";
 import {
   ListReceiptsQueryParams,
   CreateReceiptBody,
   CreateBulkReceiptsBody,
+  CreateReceiptRefundBody,
   GetReceiptParams,
 } from "@workspace/api-zod";
 import { buildReceiptValues } from "../lib/receipt-values";
+import { calculateRefundCents, formatReceiptRefund } from "../lib/receipt-refunds";
 
 const router: IRouter = Router();
 
@@ -53,9 +55,32 @@ function formatReceipt(r: typeof receiptsTable.$inferSelect) {
     subtotal: parseFloat(r.subtotal ?? "0"),
     tax: parseFloat(r.tax ?? "0"),
     totalAmount: parseFloat(r.totalAmount ?? "0"),
+    status: r.status,
+    paidAt: r.paidAt?.toISOString() ?? null,
     notes: r.notes ?? null,
     issuedAt: r.issuedAt.toISOString(),
   };
+}
+
+function formatShipmentReturn(record: ShipmentReturn) {
+  return {
+    id: record.id,
+    deliveryId: record.deliveryId,
+    lineItemIndex: record.lineItemIndex,
+    itemId: record.itemId,
+    itemName: record.itemName,
+    quantity: Number(record.quantity),
+    unitPrice: Number(record.unitPrice),
+    subtotal: Number(record.subtotal),
+    notes: record.notes,
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+class ReceiptActionError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
 }
 
 router.get("/receipts", async (req, res): Promise<void> => {
@@ -158,7 +183,9 @@ async function issueReceiptBatch(
   return db.transaction(async (tx) => {
     // Serialize issuance so simultaneous requests cannot create duplicate receipts.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(684251)`);
-    const deliveries = await tx.select().from(deliveriesTable).where(inArray(deliveriesTable.id, deliveryIds));
+    const deliveries = await tx.select().from(deliveriesTable)
+      .where(inArray(deliveriesTable.id, deliveryIds))
+      .for("update");
     const byId = new Map(deliveries.map((delivery) => [delivery.id, delivery]));
     const ordered = deliveryIds.map((id) => byId.get(id));
     if (ordered.some((delivery) => !delivery)) {
@@ -219,6 +246,180 @@ router.get("/receipts/:id", async (req, res): Promise<void> => {
   }
 
   res.json(formatReceipt(receipt));
+});
+
+router.get("/receipts/:id/returns", async (req, res): Promise<void> => {
+  const params = GetReceiptParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const [receipt] = await db.select().from(receiptsTable)
+    .where(eq(receiptsTable.id, params.data.id));
+  if (!receipt) {
+    res.status(404).json({ error: "Receipt not found" });
+    return;
+  }
+
+  const deliveryIds = receipt.deliveryIds?.length ? receipt.deliveryIds : [receipt.deliveryId];
+  const [deliveries, returns, refunds] = await Promise.all([
+    db.select().from(deliveriesTable).where(inArray(deliveriesTable.id, deliveryIds)),
+    db.select().from(shipmentReturnsTable)
+      .where(inArray(shipmentReturnsTable.deliveryId, deliveryIds))
+      .orderBy(shipmentReturnsTable.createdAt, shipmentReturnsTable.id),
+    db.select().from(receiptRefundsTable)
+      .where(eq(receiptRefundsTable.receiptId, receipt.id)),
+  ]);
+  const deliveryById = new Map(deliveries.map((delivery) => [delivery.id, delivery]));
+  const refundByReturnId = new Map(refunds.map((refund) => [refund.returnId, refund]));
+  res.json(returns.map((record) => {
+    let refundableAmount: number | null = null;
+    try {
+      refundableAmount = calculateRefundCents(receipt, record, returns, deliveries) / 100;
+    } catch (error) {
+      req.log.warn(
+        { receiptId: receipt.id, returnId: record.id, err: error },
+        "Return could not be matched to a receipt line",
+      );
+    }
+    const refund = refundByReturnId.get(record.id);
+    return {
+      ...formatShipmentReturn(record),
+      trackingNumber: deliveryById.get(record.deliveryId)?.trackingNumber ?? "—",
+      refundableAmount,
+      refund: refund ? formatReceiptRefund(refund) : null,
+    };
+  }));
+});
+
+router.post("/receipts/:id/mark-paid", receiptIssuanceLimit, async (req, res): Promise<void> => {
+  const params = GetReceiptParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  try {
+    const receipt = await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(receiptsTable)
+        .where(eq(receiptsTable.id, params.data.id))
+        .for("update");
+      if (!existing) throw new ReceiptActionError("Receipt not found", 404);
+      if (existing.status !== "issued") {
+        throw new ReceiptActionError("Only an issued receipt can be marked paid", 409);
+      }
+      if (Number(existing.totalAmount) <= 0) {
+        throw new ReceiptActionError("A zero-value receipt cannot be marked paid", 409);
+      }
+      const paidAt = new Date();
+      const [updated] = await tx.update(receiptsTable)
+        .set({ status: "paid", paidAt })
+        .where(eq(receiptsTable.id, existing.id))
+        .returning();
+      if (!updated) throw new Error("Receipt payment update returned no record");
+      return updated;
+    });
+    res.json(formatReceipt(receipt));
+  } catch (error) {
+    const status = error instanceof ReceiptActionError ? error.status : 500;
+    req.log.error({ err: error, receiptId: params.data.id }, "Receipt payment status update failed");
+    res.status(status).json({
+      error: status === 500
+        ? "Unable to update receipt status"
+        : error instanceof Error ? error.message : "Invalid receipt action",
+    });
+  }
+});
+
+router.post("/receipts/:id/refunds", receiptIssuanceLimit, async (req, res): Promise<void> => {
+  const params = GetReceiptParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const parsed = CreateReceiptRefundBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  try {
+    const refund = await db.transaction(async (tx) => {
+      const [receipt] = await tx.select().from(receiptsTable)
+        .where(eq(receiptsTable.id, params.data.id))
+        .for("update");
+      if (!receipt) throw new ReceiptActionError("Receipt not found", 404);
+      if (receipt.status !== "paid" && receipt.status !== "refund_partial") {
+        throw new ReceiptActionError("Only paid receipts can be refunded", 409);
+      }
+
+      const [returned] = await tx.select().from(shipmentReturnsTable)
+        .where(eq(shipmentReturnsTable.id, parsed.data.returnId));
+      const deliveryIds = receipt.deliveryIds?.length ? receipt.deliveryIds : [receipt.deliveryId];
+      if (!returned || !deliveryIds.includes(returned.deliveryId)) {
+        throw new ReceiptActionError("This return does not belong to the receipt", 409);
+      }
+
+      const [existingRefund] = await tx.select({ id: receiptRefundsTable.id })
+        .from(receiptRefundsTable)
+        .where(eq(receiptRefundsTable.returnId, returned.id));
+      if (existingRefund) {
+        throw new ReceiptActionError("This return has already been refunded", 409);
+      }
+
+      const [deliveries, returns, refundedTotal] = await Promise.all([
+        tx.select().from(deliveriesTable).where(inArray(deliveriesTable.id, deliveryIds)),
+        tx.select().from(shipmentReturnsTable)
+          .where(inArray(shipmentReturnsTable.deliveryId, deliveryIds))
+          .orderBy(shipmentReturnsTable.id),
+        tx.select({ total: sum(receiptRefundsTable.amount) })
+          .from(receiptRefundsTable)
+          .where(eq(receiptRefundsTable.receiptId, receipt.id)),
+      ]);
+      let amountCents: number;
+      try {
+        amountCents = calculateRefundCents(receipt, returned, returns, deliveries);
+      } catch (error) {
+        throw new ReceiptActionError(
+          error instanceof Error ? error.message : "Unable to calculate this refund",
+          409,
+        );
+      }
+      const totalRefundedCents = Math.round(Number(refundedTotal[0]?.total ?? 0) * 100);
+      const receiptTotalCents = Math.round(Number(receipt.totalAmount) * 100);
+      if (amountCents < 0 || totalRefundedCents + amountCents > receiptTotalCents) {
+        throw new ReceiptActionError("This return would exceed the receipt's refundable balance", 409);
+      }
+
+      const [created] = await tx.insert(receiptRefundsTable).values({
+        receiptId: receipt.id,
+        returnId: returned.id,
+        amount: (amountCents / 100).toFixed(2),
+        notes: parsed.data.notes ?? null,
+      }).onConflictDoNothing({ target: receiptRefundsTable.returnId }).returning();
+      if (!created) {
+        throw new ReceiptActionError("This return has already been refunded", 409);
+      }
+
+      const nextRefundedCents = totalRefundedCents + amountCents;
+      const status = nextRefundedCents >= receiptTotalCents
+        ? "refund_full"
+        : nextRefundedCents > 0 ? "refund_partial" : "paid";
+      await tx.update(receiptsTable).set({ status }).where(eq(receiptsTable.id, receipt.id));
+      return created;
+    });
+    res.status(201).json(formatReceiptRefund(refund));
+  } catch (error) {
+    const status = error instanceof ReceiptActionError ? error.status : 500;
+    req.log.error(
+      { err: error, receiptId: params.data.id, returnId: parsed.data.returnId },
+      "Receipt refund recording failed",
+    );
+    res.status(status).json({
+      error: status === 500
+        ? "Unable to record this refund"
+        : error instanceof Error ? error.message : "Invalid refund request",
+    });
+  }
 });
 
 export default router;

@@ -327,8 +327,16 @@ table { width: 100%; border-collapse: collapse; }
 .report-icon { width: 44px; height: 44px; color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 12%, var(--color-card)); }
 .receipt-paper { max-width: 850px; margin: 0 auto; }
 .receipt-head { display: flex; align-items: center; gap: calc(var(--spacing) * 3); padding-bottom: calc(var(--spacing) * 6); border-bottom: 1px solid var(--color-border); }
+.receipt-head > div:nth-child(2) { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--spacing) * 2); }
 .receipt-head h2 { margin: calc(var(--spacing) * 1) 0 0; font-size: 1.25rem; }
 .receipt-no { margin-inline-start: auto; color: var(--color-primary); font: .85rem var(--font-mono); }
+.receipt-status-pill { width: fit-content; font-weight: 650; }
+.receipt-status-issued { color: var(--color-muted-foreground); background: var(--color-muted); }
+.receipt-status-paid { color: var(--color-primary); border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 10%, var(--color-background)); }
+.receipt-status-refund_partial { color: var(--color-primary); border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 12%, var(--color-background)); }
+.receipt-status-refund_full { color: var(--color-destructive); border-color: var(--color-destructive); background: color-mix(in srgb, var(--color-destructive) 10%, var(--color-background)); }
+.receipt-returns-frame, .shipment-returns-frame { min-width: 0; }
+.receipt-refund-recorded { color: var(--color-primary); font-weight: 650; white-space: nowrap; }
 .receipt-client { display: flex; justify-content: space-between; gap: calc(var(--spacing) * 5); padding: calc(var(--spacing) * 5) 0; }
 .receipt-client > div { display: grid; gap: calc(var(--spacing) * 1); }
 .receipt-client small, .receipt-client span { color: var(--color-muted-foreground); font-size: .68rem; }

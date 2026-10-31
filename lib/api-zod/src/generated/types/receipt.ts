@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { DeliveryLineItem } from './deliveryLineItem';
+import type { ReceiptStatus } from './receiptStatus';
 
 export interface Receipt {
   id: number;
@@ -22,6 +23,9 @@ export interface Receipt {
   subtotal: number;
   tax: number;
   totalAmount: number;
+  status: ReceiptStatus;
+  /** @nullable */
+  paidAt: Date | null;
   /** @nullable */
   notes?: string | null;
   issuedAt: Date;

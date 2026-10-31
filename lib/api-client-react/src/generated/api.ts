@@ -26,6 +26,8 @@ import type {
   Client,
   ClientInput,
   ClientUpdate,
+  CreateReceiptRefundInput,
+  CreateShipmentReturnInput,
   DashboardOperations,
   DashboardStats,
   DashboardTopClient,
@@ -54,7 +56,10 @@ import type {
   MobileTokenExchangeSuccess,
   MonthlyRevenue,
   Receipt,
-  ReceiptInput
+  ReceiptInput,
+  ReceiptRefund,
+  ReceiptReturn,
+  ShipmentReturn
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1506,6 +1511,155 @@ export const useUpdateDeliveryStatus = <TError = ErrorType<unknown>,
       return useMutation(getUpdateDeliveryStatusMutationOptions(options));
     }
 
+export const getListDeliveryReturnsUrl = (id: number,) => {
+
+
+
+
+  return `/api/deliveries/${id}/returns`
+}
+
+/**
+ * @summary List item returns for a shipment
+ */
+export const listDeliveryReturns = async (id: number, options?: RequestInit): Promise<ShipmentReturn[]> => {
+
+  return customFetch<ShipmentReturn[]>(getListDeliveryReturnsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDeliveryReturnsQueryKey = (id: number,) => {
+    return [
+    `/api/deliveries/${id}/returns`
+    ] as const;
+    }
+
+
+export const getListDeliveryReturnsQueryOptions = <TData = Awaited<ReturnType<typeof listDeliveryReturns>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDeliveryReturns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDeliveryReturnsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDeliveryReturns>>> = ({ signal }) => listDeliveryReturns(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDeliveryReturns>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListDeliveryReturnsQueryResult = NonNullable<Awaited<ReturnType<typeof listDeliveryReturns>>>
+export type ListDeliveryReturnsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List item returns for a shipment
+ */
+
+export function useListDeliveryReturns<TData = Awaited<ReturnType<typeof listDeliveryReturns>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDeliveryReturns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListDeliveryReturnsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDeliveryReturnUrl = (id: number,) => {
+
+
+
+
+  return `/api/deliveries/${id}/returns`
+}
+
+/**
+ * @summary Record a returned shipment item quantity
+ */
+export const createDeliveryReturn = async (id: number,
+    createShipmentReturnInput: CreateShipmentReturnInput, options?: RequestInit): Promise<ShipmentReturn> => {
+
+  return customFetch<ShipmentReturn>(getCreateDeliveryReturnUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createShipmentReturnInput)
+  }
+);}
+
+
+
+
+
+export const getCreateDeliveryReturnMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeliveryReturn>>, TError,{id: number;data: BodyType<CreateShipmentReturnInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDeliveryReturn>>, TError,{id: number;data: BodyType<CreateShipmentReturnInput>}, TContext> => {
+
+const mutationKey = ['createDeliveryReturn'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDeliveryReturn>>, {id: number;data: BodyType<CreateShipmentReturnInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createDeliveryReturn(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDeliveryReturnMutationResult = NonNullable<Awaited<ReturnType<typeof createDeliveryReturn>>>
+    export type CreateDeliveryReturnMutationBody = BodyType<CreateShipmentReturnInput>
+    export type CreateDeliveryReturnMutationError = ErrorType<void>
+
+    /**
+ * @summary Record a returned shipment item quantity
+ */
+export const useCreateDeliveryReturn = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeliveryReturn>>, TError,{id: number;data: BodyType<CreateShipmentReturnInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createDeliveryReturn>>,
+        TError,
+        {id: number;data: BodyType<CreateShipmentReturnInput>},
+        TContext
+      > => {
+      return useMutation(getCreateDeliveryReturnMutationOptions(options));
+    }
+
 export const getListReceiptsUrl = (params?: ListReceiptsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -1737,6 +1891,226 @@ export function useGetReceipt<TData = Awaited<ReturnType<typeof getReceipt>>, TE
 
 
 
+
+export const getMarkReceiptPaidUrl = (id: number,) => {
+
+
+
+
+  return `/api/receipts/${id}/mark-paid`
+}
+
+/**
+ * @summary Mark an issued receipt as paid
+ */
+export const markReceiptPaid = async (id: number, options?: RequestInit): Promise<Receipt> => {
+
+  return customFetch<Receipt>(getMarkReceiptPaidUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkReceiptPaidMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markReceiptPaid>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markReceiptPaid>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['markReceiptPaid'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markReceiptPaid>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  markReceiptPaid(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkReceiptPaidMutationResult = NonNullable<Awaited<ReturnType<typeof markReceiptPaid>>>
+
+    export type MarkReceiptPaidMutationError = ErrorType<void>
+
+    /**
+ * @summary Mark an issued receipt as paid
+ */
+export const useMarkReceiptPaid = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markReceiptPaid>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markReceiptPaid>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getMarkReceiptPaidMutationOptions(options));
+    }
+
+export const getListReceiptReturnsUrl = (id: number,) => {
+
+
+
+
+  return `/api/receipts/${id}/returns`
+}
+
+/**
+ * @summary List returns eligible for this receipt
+ */
+export const listReceiptReturns = async (id: number, options?: RequestInit): Promise<ReceiptReturn[]> => {
+
+  return customFetch<ReceiptReturn[]>(getListReceiptReturnsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListReceiptReturnsQueryKey = (id: number,) => {
+    return [
+    `/api/receipts/${id}/returns`
+    ] as const;
+    }
+
+
+export const getListReceiptReturnsQueryOptions = <TData = Awaited<ReturnType<typeof listReceiptReturns>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listReceiptReturns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListReceiptReturnsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listReceiptReturns>>> = ({ signal }) => listReceiptReturns(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listReceiptReturns>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListReceiptReturnsQueryResult = NonNullable<Awaited<ReturnType<typeof listReceiptReturns>>>
+export type ListReceiptReturnsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List returns eligible for this receipt
+ */
+
+export function useListReceiptReturns<TData = Awaited<ReturnType<typeof listReceiptReturns>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listReceiptReturns>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListReceiptReturnsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateReceiptRefundUrl = (id: number,) => {
+
+
+
+
+  return `/api/receipts/${id}/refunds`
+}
+
+/**
+ * @summary Refund a recorded shipment return
+ */
+export const createReceiptRefund = async (id: number,
+    createReceiptRefundInput: CreateReceiptRefundInput, options?: RequestInit): Promise<ReceiptRefund> => {
+
+  return customFetch<ReceiptRefund>(getCreateReceiptRefundUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createReceiptRefundInput)
+  }
+);}
+
+
+
+
+
+export const getCreateReceiptRefundMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createReceiptRefund>>, TError,{id: number;data: BodyType<CreateReceiptRefundInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createReceiptRefund>>, TError,{id: number;data: BodyType<CreateReceiptRefundInput>}, TContext> => {
+
+const mutationKey = ['createReceiptRefund'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createReceiptRefund>>, {id: number;data: BodyType<CreateReceiptRefundInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createReceiptRefund(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateReceiptRefundMutationResult = NonNullable<Awaited<ReturnType<typeof createReceiptRefund>>>
+    export type CreateReceiptRefundMutationBody = BodyType<CreateReceiptRefundInput>
+    export type CreateReceiptRefundMutationError = ErrorType<void>
+
+    /**
+ * @summary Refund a recorded shipment return
+ */
+export const useCreateReceiptRefund = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createReceiptRefund>>, TError,{id: number;data: BodyType<CreateReceiptRefundInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createReceiptRefund>>,
+        TError,
+        {id: number;data: BodyType<CreateReceiptRefundInput>},
+        TContext
+      > => {
+      return useMutation(getCreateReceiptRefundMutationOptions(options));
+    }
 
 export const getCreateBulkReceiptsUrl = () => {
 

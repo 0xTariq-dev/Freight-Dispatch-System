@@ -1,4 +1,4 @@
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, createElement, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -8,20 +8,20 @@ import { CompanyLogo } from '@/components/CompanyLogo';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
-  Eye, LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Tag, Truck, Users, X,
+  Eye, LayoutDashboard, Menu, Package, Plus, ReceiptText, RotateCcw, Search, Tag, Truck, Users, X,
 } from 'lucide-react';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import {
   getGetDeliveryQueryKey, getListClientsQueryKey,
-  getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptsQueryKey,
-  useCreateBulkReceipts, useCreateClient, useCreateDelivery, useCreateItem, useCreateItemCategory, useCreateReceipt, useDeleteClient,
+  getListDeliveryReturnsQueryKey, getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptReturnsQueryKey, getListReceiptsQueryKey,
+  useCreateBulkReceipts, useCreateClient, useCreateDelivery, useCreateDeliveryReturn, useCreateItem, useCreateItemCategory, useCreateReceipt, useCreateReceiptRefund, useDeleteClient,
   useDeleteDelivery, useDeleteItem,
   useGetClient, useGetDashboardStats, useGetDelivery, useGetItem, useGetRecentDeliveries,
-  useGetReceipt, useListClients, useListDeliveries, useListItems, useListItemCategories,
-  useListReceipts, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
+  useGetReceipt, useListClients, useListDeliveryReturns, useListDeliveries, useListItems, useListItemCategories,
+  useListReceiptReturns, useListReceipts, useMarkReceiptPaid, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
 } from '@workspace/api-client-react';
-import type { AuthUser, BulkReceiptInputMode, Delivery, DeliveryStatus, Item, ItemCategory, Receipt } from '@workspace/api-client-react';
+import type { AuthUser, BulkReceiptInputMode, Delivery, DeliveryStatus, Item, ItemCategory, Receipt, ReceiptReturn, ShipmentReturn } from '@workspace/api-client-react';
 import { Alert, AlertDescription, AlertTitle } from '@workspace/askolo-design-system/components/reui/alert';
 import {
   AlertDialog,
@@ -393,7 +393,44 @@ function StatusPill({ status }: { status: DeliveryStatus }) {
   const style = statusBadgeStyles[status];
   return <Badge variant={style.variant} className={style.className} radius="full">{getStatusNames(locale)[status]}</Badge>;
 }
-type LineItemRow={itemId:number;itemName:string;quantity:number;unitPrice:number;total:number};
+function ReceiptStatusPill({ status }: { status: Receipt['status'] }) {
+  const { locale } = useLanguage();
+  const labels: Record<Receipt['status'], string> = {
+    issued: locale === 'ar' ? 'صادر' : 'Issued',
+    paid: locale === 'ar' ? 'مدفوع' : 'Paid',
+    refund_partial: locale === 'ar' ? 'مسترد جزئياً' : 'Refund (Partial)',
+    refund_full: locale === 'ar' ? 'مسترد بالكامل' : 'Refund (Full)',
+  };
+  return <Badge variant="outline" radius="full" className={`receipt-status-pill receipt-status-${status}`}>{labels[status]}</Badge>;
+}
+function ConfirmFinancialActionDialog({ open, title, description, confirmLabel, destructive = false, busy = false, onCancel, onConfirm }: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  busy?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { locale } = useLanguage();
+  return <AlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
+    <AlertDialogContent size="sm">
+      <AlertDialogHeader>
+        <AlertDialogMedia className={destructive ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'}>
+          {destructive ? <RotateCcw aria-hidden="true"/> : <ReceiptText aria-hidden="true"/>}
+        </AlertDialogMedia>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel variant="outline" onClick={onCancel}>{locale === 'ar' ? 'إلغاء' : 'Cancel'}</AlertDialogCancel>
+        <AlertDialogAction variant={destructive ? 'destructive' : 'default'} disabled={busy} onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
+}
+type LineItemRow={itemId:number;itemName:string;quantity:number;unitPrice:number;total:number;sourceDeliveryId?:number;sourceLineItemIndex?:number};
 function LineItemsGrid({title,lines,wrapFrame=true,onLineSelect}:{title:string;lines:LineItemRow[];wrapFrame?:boolean;onLineSelect?:(line:LineItemRow)=>void}) {
   const { locale } = useLanguage();
   const columns=useMemo<ColumnDef<DataGridFeatures,LineItemRow>[]>(()=>[
@@ -834,12 +871,100 @@ function DeliveriesPage() {
   </div></LocalizedTree>;
 }
 
+function ShipmentReturnDialog({ delivery, returns, onClose, onCreated }: {
+  delivery: Delivery;
+  returns: ShipmentReturn[];
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const { locale } = useLanguage();
+  const qc = useQueryClient();
+  const create = useCreateDeliveryReturn();
+  const [lineIndex, setLineIndex] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [notes, setNotes] = useState('');
+  const availableLines = useMemo(() => delivery.lineItems.flatMap((line, index) => {
+    const alreadyReturned = returns
+      .filter((record) => record.lineItemIndex === index)
+      .reduce((total, record) => total + record.quantity, 0);
+    const remaining = Math.max(0, line.quantity - alreadyReturned);
+    return remaining > 0.000001 ? [{ line, index, remaining }] : [];
+  }), [delivery.lineItems, returns]);
+  const selected = availableLines.find((entry) => String(entry.index) === lineIndex);
+
+  function chooseLine(value: string | null) {
+    const next = availableLines.find((entry) => String(entry.index) === value);
+    setLineIndex(value ?? '');
+    setQuantity(next ? String(Math.min(1, next.remaining)) : '');
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!selected || !Number.isFinite(Number(quantity)) || Number(quantity) <= 0 ||
+      Number(quantity) > selected.remaining + 0.000001 || create.isPending) return;
+    create.mutate({
+      id: delivery.id,
+      data: { lineItemIndex: selected.index, quantity: Number(quantity), notes: notes.trim() || undefined },
+    }, {
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: getListDeliveryReturnsQueryKey(delivery.id) });
+        qc.invalidateQueries({ queryKey: getGetDeliveryQueryKey(delivery.id) });
+        onCreated();
+        onClose();
+      },
+    });
+  }
+
+  return <Modal title={locale === 'ar' ? 'تسجيل مرتجع صنف' : 'Record item return'} onClose={onClose}>
+    <form className="form-grid" onSubmit={submit}>
+      {availableLines.length ? <>
+        <Field label={locale === 'ar' ? 'الصنف' : 'Shipment item'} wide>
+          <AlignedSelect value={lineIndex || null} onValueChange={chooseLine}
+            placeholder={locale === 'ar' ? 'اختر الصنف' : 'Select an item'}
+            ariaLabel={locale === 'ar' ? 'الصنف المرتجع' : 'Returned item'}
+            options={availableLines.map(({ line, index, remaining }) => ({
+              value: String(index),
+              label: `${line.itemName} · ${locale === 'ar' ? 'المتبقي' : 'remaining'} ${remaining}`,
+            }))}/>
+        </Field>
+        <Field label={locale === 'ar' ? 'الكمية المرتجعة' : 'Return quantity'}>
+          <Input required type="number" min="0.001" step="0.001" max={selected?.remaining}
+            value={quantity} onChange={(event) => setQuantity(event.target.value)}/>
+        </Field>
+        <Field label={locale === 'ar' ? 'سعر الوحدة' : 'Snapshot unit price'}>
+          <Input readOnly value={selected ? money(selected.line.unitPrice) : '—'}/>
+        </Field>
+        <Field label={locale === 'ar' ? 'ملاحظات' : 'Notes'} wide>
+          <Textarea rows={3} maxLength={1000} value={notes} onChange={(event) => setNotes(event.target.value)}/>
+        </Field>
+        {create.isError && <Alert variant="destructive" className="field-wide"><AlertTitle>{locale === 'ar' ? 'تعذر تسجيل المرتجع' : 'Could not record return'}</AlertTitle><AlertDescription>{locale === 'ar' ? 'تحقق من الكمية المتبقية ثم حاول مرة أخرى.' : 'Check the remaining quantity and try again.'}</AlertDescription></Alert>}
+      </> : <div className="state-panel field-wide"><Box aria-hidden="true"/><strong>{locale === 'ar' ? 'لا توجد كميات متبقية للإرجاع' : 'No remaining quantity to return'}</strong></div>}
+      <div className="modal-actions">
+        <Button type="button" variant="outline" onClick={onClose}>{locale === 'ar' ? 'إلغاء' : 'Cancel'}</Button>
+        <Button type="submit" disabled={!selected || create.isPending}>
+          <RotateCcw aria-hidden="true"/>{create.isPending ? (locale === 'ar' ? 'جارٍ التسجيل…' : 'Recording…') : (locale === 'ar' ? 'تسجيل المرتجع' : 'Record return')}
+        </Button>
+      </div>
+    </form>
+  </Modal>;
+}
+
 function DeliveryDetailPage() {
   const { locale } = useLanguage();
   const statusNames = getStatusNames(locale);
-  const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id),existingReceipts=useListReceipts({deliveryId:id}),qc=useQueryClient();
-  const update=useUpdateDelivery(),statusMut=useUpdateDeliveryStatus(),receiptCreate=useCreateReceipt(),[notice,setNotice]=useState<Notice>(null),[edit,setEdit]=useState(false),[selectedLine,setSelectedLine]=useState<LineItemRow|null>(null),[form,setForm]=useState({originAddress:'',destinationAddress:'',scheduledDate:'',notes:''});
+  const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id),existingReceipts=useListReceipts({deliveryId:id}),returnQuery=useListDeliveryReturns(id),qc=useQueryClient();
+  const update=useUpdateDelivery(),statusMut=useUpdateDeliveryStatus(),receiptCreate=useCreateReceipt(),[notice,setNotice]=useState<Notice>(null),[edit,setEdit]=useState(false),[selectedLine,setSelectedLine]=useState<LineItemRow|null>(null),[returnDialogOpen,setReturnDialogOpen]=useState(false),[form,setForm]=useState({originAddress:'',destinationAddress:'',scheduledDate:'',notes:''});
   const d=query.data;
+  const returnColumns=useMemo<ColumnDef<DataGridFeatures,ShipmentReturn>[]>(()=>[
+    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'الصنف المرتجع':'Returned item'}/>},
+    {accessorKey:'quantity',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'الكمية':'Quantity'}/>,cell:({row})=><span className="numeric">{new Intl.NumberFormat(locale==='ar'?'ar-EG':'en-US',{maximumFractionDigits:3}).format(row.original.quantity)}</span>},
+    {accessorKey:'subtotal',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'قيمة المرتجع':'Return value'}/>,cell:({row})=><span className="numeric">{money(row.original.subtotal)}</span>},
+    {accessorKey:'createdAt',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'تاريخ الإرجاع':'Returned on'}/>,cell:({row})=>date(row.original.createdAt)},
+  ],[locale]);
+  const hasReturnableQuantity=Boolean(d?.lineItems.some((line,index)=>{
+    const returned=(returnQuery.data||[]).filter(record=>record.lineItemIndex===index).reduce((total,record)=>total+record.quantity,0);
+    return line.quantity-returned>0.000001;
+  }));
   const existingReceipt=existingReceipts.data?.find((receipt)=>receipt.deliveryId===id||receipt.deliveryIds?.includes(id));
   usePageBreadcrumbs(d ? [{ label: d.trackingNumber }] : null);
   const canEditDetails = d?.status === 'pending';
@@ -850,7 +975,7 @@ function DeliveryDetailPage() {
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!d)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   return <LocalizedTree><div className="page-enter">
     <div className="back-line"><Link href="/deliveries" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الشحنات</Link></div>
-      <PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<><Button type="button" variant="outline" onClick={editStart} disabled={!canEditDetails} title={!canEditDetails ? (locale === 'ar' ? 'لا يمكن تعديل التفاصيل بعد إرسال الشحنة' : 'Details cannot be edited after dispatch') : undefined}>تعديل التفاصيل</Button>{existingReceipt?<Button nativeButton={false} render={<Link href={`/receipts/${existingReceipt.id}`}/>}><Eye aria-hidden="true"/>{locale==='ar'?'عرض الإيصال':'View receipt'}</Button>:<Button type="button" onClick={makeReceipt} disabled={receiptCreate.isPending||existingReceipts.isLoading}><ReceiptText aria-hidden="true"/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</Button>}</>}/>
+      <PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<>{d.status==='delivered'&&<Button type="button" variant="outline" onClick={()=>setReturnDialogOpen(true)} disabled={!hasReturnableQuantity||returnQuery.isLoading}><RotateCcw aria-hidden="true"/>{locale==='ar'?'تسجيل مرتجع':'Record return'}</Button>}<Button type="button" variant="outline" onClick={editStart} disabled={!canEditDetails} title={!canEditDetails ? (locale === 'ar' ? 'لا يمكن تعديل التفاصيل بعد إرسال الشحنة' : 'Details cannot be edited after dispatch') : undefined}>تعديل التفاصيل</Button>{existingReceipt?<Button nativeButton={false} render={<Link href={`/receipts/${existingReceipt.id}`}/>}><Eye aria-hidden="true"/>{locale==='ar'?'عرض الإيصال':'View receipt'}</Button>:<Button type="button" onClick={makeReceipt} disabled={receiptCreate.isPending||existingReceipts.isLoading}><ReceiptText aria-hidden="true"/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</Button>}</>}/>
     <NoticeToast notice={notice} close={()=>setNotice(null)}/>
     <div className="detail-grid">
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>مسار الشحنة</FrameTitle><FrameDescription>حالة الرحلة وعناوين الاستلام والتسليم.</FrameDescription></FrameHeader>
@@ -860,9 +985,11 @@ function DeliveryDetailPage() {
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات أساسية</FrameTitle><FrameDescription>ملخص الشحنة والتواريخ.</FrameDescription></FrameHeader><InfoLine label="العميل" value={d.clientName}/><InfoLine label="رقم التتبع" value={d.trackingNumber} mono/><InfoLine label="تاريخ التسليم المتوقع" value={date(d.scheduledDate)}/><InfoLine label="تاريخ التسليم الفعلي" value={date(d.deliveredAt||undefined)}/><InfoLine label="ملاحظات" value={d.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
     </div>
      <LineItemsGrid title="الأصناف المشحونة" lines={d.lineItems} onLineSelect={setSelectedLine}/>
+      {d.status==='delivered'&&<Frame spacing="sm" className="shipment-returns-frame"><FramePanel><FrameHeader><FrameTitle>{locale==='ar'?'المرتجعات المسجلة':'Recorded returns'}</FrameTitle><FrameDescription>{locale==='ar'?'كل سجل مرتبط بصنف وكمية محددة من الشحنة.':'Each record is tied to a specific shipment item and quantity.'}</FrameDescription></FrameHeader><QueryState loading={returnQuery.isLoading} error={returnQuery.isError} retry={()=>returnQuery.refetch()} empty={!returnQuery.isLoading&&!returnQuery.isError&&!(returnQuery.data||[]).length}>{createElement(ReUiDataGrid<ShipmentReturn>,{title:locale==='ar'?'المرتجعات المسجلة':'Recorded returns',columns:returnColumns,data:returnQuery.data||[]})}</QueryState></FramePanel></Frame>}
     <div className="total-line"><span>إجمالي الشحنة</span><strong>{money(d.totalAmount)}</strong></div>
       {edit&&canEditDetails&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق" value={form.originAddress} inlineEdit><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة" value={form.destinationAddress} inlineEdit><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم" value={form.scheduledDate} inlineEdit><Input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit wide><Textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEdit(false)}>إلغاء</Button><Button type="submit" disabled={update.isPending}>حفظ التغييرات</Button></div></form></Modal>}
       {selectedLine&&<LineItemDetailDialog source="shipment" reference={d.trackingNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
+      {returnDialogOpen&&<ShipmentReturnDialog delivery={d} returns={returnQuery.data||[]} onClose={()=>setReturnDialogOpen(false)} onCreated={()=>{setNotice({message:locale==='ar'?'تم تسجيل مرتجع الصنف':'Item return recorded'});for(const receipt of existingReceipts.data||[])void qc.invalidateQueries({queryKey:getListReceiptReturnsQueryKey(receipt.id)});}}/>}
   </div></LocalizedTree>;
 }
 function InfoLine({label,value,mono=false}:{label:string;value:string;mono?:boolean}){return <div className="info-line"><span>{label}</span><strong className={mono?'mono':''}><bdi dir={mono?'ltr':'auto'}>{value}</bdi></strong></div>}
@@ -883,6 +1010,7 @@ function ReceiptsPage() {
     {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title={translateText('العميل', locale)}/>,cell:({row})=>{const client=clients.data?.find((entry)=>entry.id===row.original.clientId);return <ClientPopover clientId={row.original.clientId} name={row.original.clientName} company={client?.company} email={row.original.clientEmail||client?.email} phone={row.original.clientPhone||client?.phone} address={row.original.clientAddress||client?.address}/>}},
     {accessorKey:'issuedAt',header:({column})=><DataGridColumnHeader column={column} title={translateText('تاريخ الإصدار', locale)}/>,cell:({row})=>date(row.original.issuedAt)},
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
+    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'حالة الإيصال':'Receipt status'}/>,cell:({row})=><ReceiptStatusPill status={row.original.status}/>},
   ],[locale,clients.data]);
   function issue(e:FormEvent){
     e.preventDefault();
@@ -974,24 +1102,59 @@ function LineItemDetailDialog({source,reference,line,onClose}:{source:'receipt'|
 }
 function ReceiptDetailPage() {
   const { locale, direction } = useLanguage();
-  const params=useParams<{id:string}>(),id=Number(params.id),query=useGetReceipt(id);
+  const params=useParams<{id:string}>(),id=Number(params.id),query=useGetReceipt(id),returnQuery=useListReceiptReturns(id),qc=useQueryClient();
   const [selectedLine,setSelectedLine]=useState<LineItemRow|null>(null);
+  const [markPaidOpen,setMarkPaidOpen]=useState(false),[refundTarget,setRefundTarget]=useState<ReceiptReturn|null>(null),[notice,setNotice]=useState<Notice>(null);
+  const markPaid=useMarkReceiptPaid(),createRefund=useCreateReceiptRefund();
   const receipt=query.data;
   usePageBreadcrumbs(receipt ? [{ label: receipt.receiptNumber }] : null);
+  const returnColumns=useMemo<ColumnDef<DataGridFeatures,ReceiptReturn>[]>(()=>[
+    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'رقم التتبع':'Shipment'}/>,cell:({row})=><span className="mono">{row.original.trackingNumber}</span>},
+    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'الصنف المرتجع':'Returned item'}/>,cell:({row})=><button type="button" className="detail-link line-item-view-button" onClick={()=>setSelectedLine({itemId:row.original.itemId,itemName:row.original.itemName,quantity:row.original.quantity,unitPrice:row.original.unitPrice,total:row.original.subtotal})}>{row.original.itemName}</button>},
+    {accessorKey:'quantity',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'الكمية':'Quantity'}/>,cell:({row})=><span className="numeric">{new Intl.NumberFormat(locale==='ar'?'ar-EG':'en-US',{maximumFractionDigits:3}).format(row.original.quantity)}</span>},
+    {accessorKey:'createdAt',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'تاريخ الإرجاع':'Returned on'}/>,cell:({row})=>date(row.original.createdAt)},
+    {accessorKey:'refundableAmount',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'المبلغ المسترد':'Refund'}/>,cell:({row})=>{
+      const entry=row.original;
+      if(entry.refund)return <span className="receipt-refund-recorded">{locale==='ar'?'تم الرد':'Refunded'} · {money(entry.refund.amount)}</span>;
+      if(receipt?.status==='paid'||receipt?.status==='refund_partial'){
+        if(entry.refundableAmount===null)return <span title={locale==='ar'?'تعذر مطابقة هذا المرتجع مع بنود الإيصال':'This return could not be matched to a receipt line'}>—</span>;
+        return <Button type="button" size="sm" variant="outline" onClick={()=>setRefundTarget(entry)}>{locale==='ar'?'رد':'Refund'} · {money(entry.refundableAmount)}</Button>;
+      }
+      return entry.refundableAmount===null?'—':<span className="numeric">{money(entry.refundableAmount)}</span>;
+    }},
+  ],[locale,receipt?.status]);
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const r:Receipt=query.data;
+  const receiptReturns=returnQuery.data||[];
+  function confirmMarkPaid(){
+    markPaid.mutate({id:r.id},{onSuccess:()=>{
+      setMarkPaidOpen(false);setNotice({message:locale==='ar'?'تم تحديث الإيصال إلى مدفوع':'Receipt marked as paid'});
+      qc.invalidateQueries({queryKey:query.queryKey});qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});
+    },onError:()=>setNotice({message:locale==='ar'?'تعذر تحديث حالة الإيصال':'Could not update receipt status',error:true})});
+  }
+  function confirmRefund(){
+    if(!refundTarget)return;
+    createRefund.mutate({id:r.id,data:{returnId:refundTarget.id}},{onSuccess:()=>{
+      setRefundTarget(null);setNotice({message:locale==='ar'?'تم تسجيل رد المبلغ':'Refund recorded'});
+      qc.invalidateQueries({queryKey:query.queryKey});qc.invalidateQueries({queryKey:returnQuery.queryKey});qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});
+    },onError:()=>setNotice({message:locale==='ar'?'تعذر تسجيل رد المبلغ':'Could not record refund',error:true})});
+  }
   return <LocalizedTree><div className="page-enter receipt-detail-page">
     <div className="back-line"><Link href="/receipts" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الإيصالات</Link></div>
-    <PageHeading eyebrow={`إيصال رقم ${r.receiptNumber}`} title="تفاصيل الإيصال" description={`صدر في ${date(r.issuedAt)}`} action={<Button type="button" variant="outline" onClick={()=>window.print()}><FileText aria-hidden="true"/> طباعة</Button>}/>
+    <NoticeToast notice={notice} close={()=>setNotice(null)}/>
+    <PageHeading eyebrow={`إيصال رقم ${r.receiptNumber}`} title="تفاصيل الإيصال" description={`صدر في ${date(r.issuedAt)}`} action={<>{r.status==='issued'&&<Button type="button" onClick={()=>setMarkPaidOpen(true)} disabled={markPaid.isPending}><ReceiptText aria-hidden="true"/>{locale==='ar'?'تسجيل الدفع':'Mark as paid'}</Button>}<Button type="button" variant="outline" onClick={()=>window.print()}><FileText aria-hidden="true"/> طباعة</Button></>}/>
     <Frame spacing="sm" className="receipt-paper"><FramePanel>
       <FrameHeader><FrameTitle>إيصال استلام</FrameTitle><FrameDescription>مستند مالي صادر بتاريخ {date(r.issuedAt)}.</FrameDescription></FrameHeader>
-      <div className="receipt-head"><div className="brand-symbol"><CompanyLogo resolution={120} className="company-logo-image" alt="Global Express"/></div><div><span className="eyebrow">مستند مالي</span><strong className="receipt-no">{r.receiptNumber}</strong></div></div>
+      <div className="receipt-head"><div className="brand-symbol"><CompanyLogo resolution={120} className="company-logo-image" alt="Global Express"/></div><div><span className="eyebrow">مستند مالي</span><strong className="receipt-no">{r.receiptNumber}</strong><ReceiptStatusPill status={r.status}/></div></div>
       <div className="receipt-client"><div><small>العميل</small><strong>{r.clientName}</strong><span>{r.clientEmail||'—'}</span></div><div><small>رقم التتبع</small><strong className="mono receipt-tracking-numbers">{r.trackingNumber||'—'}</strong><span>{date(r.issuedAt)}</span></div></div>
        <LineItemsGrid title="تفاصيل الأصناف" lines={r.lineItems} wrapFrame={false} onLineSelect={setSelectedLine}/>
       <div className="receipt-totals"><InfoLine label="المجموع الفرعي" value={money(r.subtotal)}/><InfoLine label="الضريبة" value={money(r.tax)}/><div className="receipt-grand"><span>الإجمالي المستحق</span><strong>{money(r.totalAmount)}</strong></div></div>
       {r.notes&&<p className="receipt-note">{r.notes}</p>}
      </FramePanel></Frame>
+     <Frame spacing="sm" className="receipt-returns-frame"><FramePanel><FrameHeader><FrameTitle>{locale==='ar'?'المرتجعات والاستردادات':'Returns and refunds'}</FrameTitle><FrameDescription>{locale==='ar'?'تُسجل المبالغ المستردة بشكل منفصل لكل مرتجع مسجل.':'Refunds are recorded individually against shipment returns.'}</FrameDescription></FrameHeader><QueryState loading={returnQuery.isLoading} error={returnQuery.isError} retry={()=>returnQuery.refetch()} empty={!returnQuery.isLoading&&!returnQuery.isError&&!receiptReturns.length}>{createElement(ReUiDataGrid<ReceiptReturn>,{title:locale==='ar'?'المرتجعات والاستردادات':'Returns and refunds',columns:returnColumns,data:receiptReturns})}</QueryState></FramePanel></Frame>
       {selectedLine&&<LineItemDetailDialog source="receipt" reference={r.receiptNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
+       <ConfirmFinancialActionDialog open={markPaidOpen} busy={markPaid.isPending} title={locale==='ar'?'تسجيل الإيصال كمدفوع؟':'Mark receipt as paid?'} description={locale==='ar'?'سيتم تسجيل الدفع يدوياً دون معالجة أي عملية دفع.':'This records payment manually; no payment is processed.'} confirmLabel={locale==='ar'?'تأكيد الدفع':'Confirm payment'} onCancel={()=>setMarkPaidOpen(false)} onConfirm={confirmMarkPaid}/>
+       <ConfirmFinancialActionDialog open={Boolean(refundTarget)} busy={createRefund.isPending} destructive title={locale==='ar'?'تأكيد رد المبلغ؟':'Confirm refund?'} description={refundTarget?`${locale==='ar'?'سيتم رد مبلغ':'This will refund'} ${money(refundTarget.refundableAmount||0)} ${locale==='ar'?'مقابل':'for'} ${refundTarget.quantity} × ${refundTarget.itemName}.`:''} confirmLabel={locale==='ar'?'تسجيل رد المبلغ':'Record refund'} onCancel={()=>setRefundTarget(null)} onConfirm={confirmRefund}/>
   </div></LocalizedTree>;
 }
 

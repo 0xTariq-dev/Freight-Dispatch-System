@@ -381,6 +381,50 @@ paths:
               schema:
                 $ref: "#/components/schemas/Delivery"
 
+  /deliveries/{id}/returns:
+    get:
+      operationId: listDeliveryReturns
+      tags: [deliveries]
+      summary: List item returns for a shipment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Returns for the shipment
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ShipmentReturn"
+    post:
+      operationId: createDeliveryReturn
+      tags: [deliveries]
+      summary: Record a returned shipment item quantity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateShipmentReturnInput"
+      responses:
+        "201":
+          description: Return recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentReturn"
+        "409":
+          description: Shipment is not delivered or remaining quantity is insufficient
+
   # ── Receipts ──────────────────────────────────────────────────────────────────
   /receipts:
     get:
@@ -440,6 +484,72 @@ paths:
                 $ref: "#/components/schemas/Receipt"
         "404":
           description: Not found
+
+  /receipts/{id}/mark-paid:
+    post:
+      operationId: markReceiptPaid
+      tags: [receipts]
+      summary: Mark an issued receipt as paid
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Receipt marked as paid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "409":
+          description: Receipt cannot be marked as paid in its current state
+
+  /receipts/{id}/returns:
+    get:
+      operationId: listReceiptReturns
+      tags: [receipts]
+      summary: List returns eligible for this receipt
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Returns and refund state for the receipt
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReceiptReturn"
+
+  /receipts/{id}/refunds:
+    post:
+      operationId: createReceiptRefund
+      tags: [receipts]
+      summary: Refund a recorded shipment return
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReceiptRefundInput"
+      responses:
+        "201":
+          description: Refund action recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptRefund"
+        "409":
+          description: Return is not eligible for this receipt or was already refunded
 
   /receipts/bulk:
     post:
@@ -871,6 +981,8 @@ components:
         quantity:  { type: number }
         unitPrice: { type: number }
         total:     { type: number }
+        sourceDeliveryId: { type: integer }
+        sourceLineItemIndex: { type: integer }
 
     DeliveryLineItemInput:
       type: object
@@ -903,6 +1015,29 @@ components:
             $ref: "#/components/schemas/DeliveryLineItem"
         createdAt:          { type: string, format: date-time }
         receiptId:          { type: ["integer", "null"] }
+
+    ShipmentReturn:
+      type: object
+      required: [id, deliveryId, lineItemIndex, itemId, itemName, quantity, unitPrice, subtotal, createdAt]
+      properties:
+        id:             { type: integer }
+        deliveryId:     { type: integer }
+        lineItemIndex:  { type: integer }
+        itemId:         { type: integer }
+        itemName:       { type: string }
+        quantity:       { type: number, minimum: 0.001, multipleOf: 0.001 }
+        unitPrice:      { type: number, minimum: 0 }
+        subtotal:       { type: number, minimum: 0 }
+        notes:          { type: ["string", "null"] }
+        createdAt:      { type: string, format: date-time }
+
+    CreateShipmentReturnInput:
+      type: object
+      required: [lineItemIndex, quantity]
+      properties:
+        lineItemIndex: { type: integer, minimum: 0 }
+        quantity:      { type: number, minimum: 0.001, multipleOf: 0.001 }
+        notes:         { type: string, maxLength: 1000 }
 
     DeliveryInput:
       type: object
@@ -943,7 +1078,7 @@ components:
     # ── Receipt ─────────────────────────────────────────────────────────────────
     Receipt:
       type: object
-      required: [id, receiptNumber, deliveryId, deliveryIds, clientId, clientName, lineItems, subtotal, tax, totalAmount, issuedAt]
+      required: [id, receiptNumber, deliveryId, deliveryIds, clientId, clientName, lineItems, subtotal, tax, totalAmount, status, paidAt, issuedAt]
       properties:
         id:            { type: integer }
         receiptNumber: { type: string }
@@ -964,8 +1099,43 @@ components:
         subtotal:      { type: number }
         tax:           { type: number }
         totalAmount:   { type: number }
+        status:
+          type: string
+          enum: [issued, paid, refund_partial, refund_full]
+        paidAt:        { type: ["string", "null"], format: date-time }
         notes:         { type: ["string", "null"] }
         issuedAt:      { type: string, format: date-time }
+
+    ReceiptRefund:
+      type: object
+      required: [id, receiptId, returnId, amount, createdAt]
+      properties:
+        id:        { type: integer }
+        receiptId: { type: integer }
+        returnId:  { type: integer }
+        amount:    { type: number, minimum: 0 }
+        notes:     { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+
+    ReceiptReturn:
+      allOf:
+        - $ref: "#/components/schemas/ShipmentReturn"
+        - type: object
+          required: [trackingNumber, refundableAmount, refund]
+          properties:
+            trackingNumber:    { type: string }
+            refundableAmount:  { type: ["number", "null"] }
+            refund:
+              oneOf:
+                - $ref: "#/components/schemas/ReceiptRefund"
+                - type: "null"
+
+    CreateReceiptRefundInput:
+      type: object
+      required: [returnId]
+      properties:
+        returnId: { type: integer, minimum: 1 }
+        notes:    { type: string, maxLength: 1000 }
 
     ReceiptInput:
       type: object

@@ -1,10 +1,11 @@
-import { Router, type IRouter } from "express";
-import { eq, and, ilike, inArray, or } from "drizzle-orm";
-import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable } from "@workspace/db";
-import type { DeliveryLineItemRecord } from "@workspace/db";
+import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
+import { eq, and, ilike, inArray, or, sum, sql } from "drizzle-orm";
+import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable, shipmentReturnsTable } from "@workspace/db";
+import type { DeliveryLineItemRecord, ShipmentReturn } from "@workspace/db";
 import {
   ListDeliveriesQueryParams,
   CreateDeliveryBody,
+  CreateDeliveryReturnBody,
   GetDeliveryParams,
   UpdateDeliveryParams,
   UpdateDeliveryBody,
@@ -15,6 +16,50 @@ import {
 import { buildReceiptValues } from "../lib/receipt-values";
 
 const router: IRouter = Router();
+const returnWriteWindows = new Map<string, { count: number; resetAt: number }>();
+
+function returnWriteRateLimit(req: Request, res: Response, next: NextFunction) {
+  const now = Date.now();
+  if (returnWriteWindows.size > 2_000) {
+    for (const [key, window] of returnWriteWindows) {
+      if (window.resetAt <= now) returnWriteWindows.delete(key);
+    }
+  }
+  const key = req.ip || "unknown";
+  const current = returnWriteWindows.get(key);
+  const window = !current || current.resetAt <= now
+    ? { count: 0, resetAt: now + 60_000 }
+    : current;
+  if (window.count >= 20) {
+    res.setHeader("Retry-After", Math.max(1, Math.ceil((window.resetAt - now) / 1000)));
+    res.status(429).json({ error: "Too many return requests. Try again shortly." });
+    return;
+  }
+  window.count += 1;
+  returnWriteWindows.set(key, window);
+  next();
+}
+
+function formatShipmentReturn(record: ShipmentReturn) {
+  return {
+    id: record.id,
+    deliveryId: record.deliveryId,
+    lineItemIndex: record.lineItemIndex,
+    itemId: record.itemId,
+    itemName: record.itemName,
+    quantity: Number(record.quantity),
+    unitPrice: Number(record.unitPrice),
+    subtotal: Number(record.subtotal),
+    notes: record.notes,
+    createdAt: record.createdAt.toISOString(),
+  };
+}
+
+class ShipmentReturnError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
 
 function generateTrackingNumber(): string {
   const ts = Date.now().toString(36).toUpperCase();
@@ -144,6 +189,92 @@ router.post("/deliveries", async (req, res): Promise<void> => {
   res.status(201).json({ ...formatDelivery(created.delivery), receiptId: created.receiptId });
 });
 
+router.get("/deliveries/:id/returns", async (req, res): Promise<void> => {
+  const params = GetDeliveryParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const [delivery] = await db.select({ id: deliveriesTable.id })
+    .from(deliveriesTable)
+    .where(eq(deliveriesTable.id, params.data.id));
+  if (!delivery) {
+    res.status(404).json({ error: "Shipment not found" });
+    return;
+  }
+  const records = await db.select().from(shipmentReturnsTable)
+    .where(eq(shipmentReturnsTable.deliveryId, params.data.id))
+    .orderBy(shipmentReturnsTable.createdAt, shipmentReturnsTable.id);
+  res.json(records.map(formatShipmentReturn));
+});
+
+router.post("/deliveries/:id/returns", returnWriteRateLimit, async (req, res): Promise<void> => {
+  const params = GetDeliveryParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const parsed = CreateDeliveryReturnBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  try {
+    const created = await db.transaction(async (tx) => {
+      const [delivery] = await tx.select().from(deliveriesTable)
+        .where(eq(deliveriesTable.id, params.data.id))
+        .for("update");
+      if (!delivery) throw new ShipmentReturnError("Shipment not found", 404);
+      if (delivery.status !== "delivered") {
+        throw new ShipmentReturnError("Items can only be returned after delivery", 409);
+      }
+
+      const lineItems = (delivery.lineItems as DeliveryLineItemRecord[]) ?? [];
+      const line = lineItems[parsed.data.lineItemIndex];
+      if (!line || !Number.isFinite(line.quantity) || line.quantity <= 0) {
+        throw new ShipmentReturnError("Shipment item line not found", 400);
+      }
+
+      const [returnedTotal] = await tx.select({
+        quantity: sum(shipmentReturnsTable.quantity),
+      }).from(shipmentReturnsTable).where(and(
+        eq(shipmentReturnsTable.deliveryId, delivery.id),
+        eq(shipmentReturnsTable.lineItemIndex, parsed.data.lineItemIndex),
+      ));
+      const alreadyReturned = Number(returnedTotal?.quantity ?? 0);
+      const requestedQuantity = parsed.data.quantity;
+      if (requestedQuantity > Number(line.quantity) - alreadyReturned + 0.000001) {
+        throw new ShipmentReturnError("Return quantity exceeds the remaining item quantity", 409);
+      }
+
+      const unitPrice = Number(line.unitPrice);
+      const subtotal = Math.round(requestedQuantity * unitPrice * 100) / 100;
+      const [record] = await tx.insert(shipmentReturnsTable).values({
+        deliveryId: delivery.id,
+        lineItemIndex: parsed.data.lineItemIndex,
+        itemId: line.itemId,
+        itemName: line.itemName,
+        quantity: String(requestedQuantity),
+        unitPrice: String(unitPrice),
+        subtotal: String(subtotal),
+        notes: parsed.data.notes ?? null,
+      }).returning();
+      if (!record) throw new Error("Return record insert returned no record");
+      return record;
+    });
+    res.status(201).json(formatShipmentReturn(created));
+  } catch (error) {
+    const status = error instanceof ShipmentReturnError ? error.status : 500;
+    req.log.error({ err: error, deliveryId: params.data.id }, "Shipment return recording failed");
+    res.status(status).json({
+      error: status === 500
+        ? "Unable to record this return"
+        : error instanceof Error ? error.message : "Invalid return request",
+    });
+  }
+});
+
 router.get("/deliveries/:id", async (req, res): Promise<void> => {
   const params = GetDeliveryParams.safeParse(req.params);
   if (!params.success) {
@@ -244,27 +375,46 @@ router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
     return;
   }
 
-  const updateData: Record<string, unknown> = {
-    status: parsed.data.status,
-    updatedAt: new Date(),
-  };
+  try {
+    const delivery = await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(deliveriesTable)
+        .where(eq(deliveriesTable.id, params.data.id))
+        .for("update");
+      if (!existing) return null;
 
-  if (parsed.data.status === "delivered") {
-    updateData.deliveredAt = new Date();
+      const [existingReturn] = await tx.select({ id: shipmentReturnsTable.id })
+        .from(shipmentReturnsTable)
+        .where(eq(shipmentReturnsTable.deliveryId, params.data.id))
+        .limit(1);
+      if (existingReturn && parsed.data.status !== "delivered") {
+        throw new ShipmentReturnError("A shipment with recorded returns must remain delivered", 409);
+      }
+
+      const updateData: Record<string, unknown> = {
+        status: parsed.data.status,
+        updatedAt: new Date(),
+      };
+      if (parsed.data.status === "delivered") updateData.deliveredAt = new Date();
+      const [updated] = await tx.update(deliveriesTable)
+        .set(updateData)
+        .where(eq(deliveriesTable.id, params.data.id))
+        .returning();
+      return updated ?? null;
+    });
+    if (!delivery) {
+      res.status(404).json({ error: "Delivery not found" });
+      return;
+    }
+    res.json(formatDelivery(delivery));
+  } catch (error) {
+    const status = error instanceof ShipmentReturnError ? error.status : 500;
+    req.log.error({ err: error, deliveryId: params.data.id }, "Shipment status update failed");
+    res.status(status).json({
+      error: status === 500
+        ? "Unable to update shipment status"
+        : error instanceof Error ? error.message : "Invalid status update",
+    });
   }
-
-  const [delivery] = await db
-    .update(deliveriesTable)
-    .set(updateData)
-    .where(eq(deliveriesTable.id, params.data.id))
-    .returning();
-
-  if (!delivery) {
-    res.status(404).json({ error: "Delivery not found" });
-    return;
-  }
-
-  res.json(formatDelivery(delivery));
 });
 
 router.delete("/deliveries/:id", async (req, res): Promise<void> => {
@@ -274,9 +424,34 @@ router.delete("/deliveries/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  const [delivery] = await db.delete(deliveriesTable).where(eq(deliveriesTable.id, params.data.id)).returning();
-  if (!delivery) {
+  const result = await db.transaction(async (tx) => {
+    const [existing] = await tx.select({ id: deliveriesTable.id })
+      .from(deliveriesTable)
+      .where(eq(deliveriesTable.id, params.data.id))
+      .for("update");
+    if (!existing) return "missing";
+
+    const [recordedReturn] = await tx.select({ id: shipmentReturnsTable.id })
+      .from(shipmentReturnsTable)
+      .where(eq(shipmentReturnsTable.deliveryId, params.data.id))
+      .limit(1);
+    const [issuedReceipt] = await tx.select({ id: receiptsTable.id })
+      .from(receiptsTable)
+      .where(or(
+        eq(receiptsTable.deliveryId, params.data.id),
+        sql`${receiptsTable.deliveryIds} @> ARRAY[${params.data.id}]::integer[]`,
+      ))
+      .limit(1);
+    if (recordedReturn || issuedReceipt) return "has-financial-history";
+    await tx.delete(deliveriesTable).where(eq(deliveriesTable.id, params.data.id));
+    return "deleted";
+  });
+  if (result === "missing") {
     res.status(404).json({ error: "Delivery not found" });
+    return;
+  }
+  if (result === "has-financial-history") {
+    res.status(409).json({ error: "A shipment with a receipt or returns cannot be deleted" });
     return;
   }
 

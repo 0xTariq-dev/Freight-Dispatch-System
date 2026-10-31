@@ -8,6 +8,8 @@ export type DeliveryLineItemRecord = {
   quantity: number;
   unitPrice: number;
   total: number;
+  sourceDeliveryId?: number;
+  sourceLineItemIndex?: number;
 };
 
 export const deliveriesTable = pgTable("deliveries", {

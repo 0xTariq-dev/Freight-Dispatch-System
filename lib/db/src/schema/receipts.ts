@@ -17,6 +17,8 @@ export const receiptsTable = pgTable("receipts", {
   subtotal: numeric("subtotal", { precision: 12, scale: 2 }).notNull(),
   tax: numeric("tax", { precision: 12, scale: 2 }).notNull().default("0"),
   totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull(),
+  status: text("status").notNull().default("issued"),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
   notes: text("notes"),
   issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
 });
