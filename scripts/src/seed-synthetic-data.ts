@@ -12,16 +12,66 @@ import {
 } from "@workspace/db";
 
 const YEAR = 2026;
-const MONTHS = [5, 6, 7, 8, 9] as const;
 const CLIENT_COUNT = 20;
 const ITEM_COUNT = 18;
-const DELIVERIES_PER_MONTH = 25;
-const MAX_ITEM_UNIT_PRICE_EGP = 3_000;
-const MAX_SHIPMENT_VALUE_EGP = 50_000;
-const MAX_QUANTITY_PER_LINE_ITEM = 4;
-const MAX_LINE_ITEMS_PER_SHIPMENT = 4;
+const RECENT_SHIPMENTS_PER_MONTH = 25;
+const HISTORY_MONTHLY_TARGET = 40;
 const args = process.argv.slice(2).filter((argument) => argument !== "--");
 const applyChanges = args.includes("--apply");
+const periodArgument = args.find((argument) => argument.startsWith("--period="));
+const periodFlagIndex = args.indexOf("--period");
+const periodValue = periodArgument
+  ? periodArgument.slice("--period=".length)
+  : periodFlagIndex >= 0
+    ? args[periodFlagIndex + 1]
+    : "recent";
+if (periodValue !== "recent" && periodValue !== "history") {
+  throw new Error("Invalid --period. Choose recent or history.");
+}
+const period = periodValue;
+
+type Period = "recent" | "history";
+type MonthPlan = {
+  year: number;
+  monthIndex: number;
+  shipmentCount: number;
+  fillToTarget?: boolean;
+};
+
+const monthPlans: MonthPlan[] =
+  period === "history"
+    ? [
+        { year: 2025, monthIndex: 10, shipmentCount: HISTORY_MONTHLY_TARGET, fillToTarget: true },
+        { year: 2025, monthIndex: 11, shipmentCount: HISTORY_MONTHLY_TARGET, fillToTarget: true },
+        ...[0, 1, 2, 3, 4].map((monthIndex) => ({
+          year: 2026,
+          monthIndex,
+          shipmentCount: HISTORY_MONTHLY_TARGET,
+          fillToTarget: true,
+        })),
+      ]
+    : [5, 6, 7, 8, 9].map((monthIndex) => ({
+        year: 2026,
+        monthIndex,
+        shipmentCount: RECENT_SHIPMENTS_PER_MONTH,
+      }));
+
+const priceProfile =
+  period === "history"
+    ? {
+        minItemPrice: 1_200,
+        maxItemPrice: 3_000,
+        maxQuantity: 4,
+        maxLineItems: 4,
+        maxShipmentValue: 20_000,
+      }
+    : {
+        minItemPrice: 250,
+        maxItemPrice: 1_500,
+        maxQuantity: 3,
+        maxLineItems: 4,
+        maxShipmentValue: 15_000,
+      };
 
 function readBatchId(): string {
   const equalsArgument = args.find((argument) => argument.startsWith("--batch-id="));
@@ -58,8 +108,8 @@ function batchSeed(value: string): number {
 
 type DeliveryStatus = "pending" | "in_transit" | "delivered" | "cancelled";
 
-function monthKey(month: number): string {
-  return `${YEAR}${String(month + 1).padStart(2, "0")}`;
+function monthKey(year: number, monthIndex: number): string {
+  return `${year}${String(monthIndex + 1).padStart(2, "0")}`;
 }
 
 function dateInRange(from: Date, to: Date): Date {
@@ -78,6 +128,28 @@ function cents(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function capLineItems(
+  lineItems: DeliveryLineItemRecord[],
+  maxTotal: number,
+): DeliveryLineItemRecord[] {
+  const currentTotal = lineItems.reduce((sum, item) => sum + item.total, 0);
+  if (currentTotal <= maxTotal) return lineItems;
+
+  let allocated = 0;
+  return lineItems.map((item, index) => {
+    const total =
+      index === lineItems.length - 1
+        ? cents(maxTotal - allocated)
+        : cents((item.total * maxTotal) / currentTotal);
+    allocated += total;
+    return {
+      ...item,
+      unitPrice: total / item.quantity,
+      total,
+    };
+  });
+}
+
 async function main() {
   if (process.env.NODE_ENV !== "development") {
     throw new Error(
@@ -87,10 +159,12 @@ async function main() {
 
   if (!applyChanges) {
     console.log(
-      `Dry run for batch "${batchId}": ${CLIENT_COUNT} clients, ${ITEM_COUNT} items, and ${DELIVERIES_PER_MONTH * MONTHS.length} shipments for June–October ${YEAR}, plus receipts for delivered shipments.`,
+      period === "history"
+        ? `Dry run for batch "${batchId}": fill November 2025–May 2026 to ${HISTORY_MONTHLY_TARGET} shipments per month, plus receipts for delivered shipments. New shipment values are capped at EGP ${priceProfile.maxShipmentValue.toLocaleString()}.`
+        : `Dry run for batch "${batchId}": ${CLIENT_COUNT} clients, ${ITEM_COUNT} items, and ${RECENT_SHIPMENTS_PER_MONTH * monthPlans.length} new shipments for June–October ${YEAR}, plus receipts for delivered shipments. New shipment values are capped at EGP ${priceProfile.maxShipmentValue.toLocaleString()}.`,
     );
     console.log(
-      `To create this batch, run with --apply --batch-id ${batchId}. Reusing the same batch ID is duplicate-safe.`,
+      `To create this batch, run with --apply --period=${period} --batch-id ${batchId}. Reusing the same batch ID is duplicate-safe.`,
     );
     return;
   }
@@ -110,6 +184,48 @@ async function main() {
     let deliveriesAlreadyPresent = 0;
     let receiptsCreated = 0;
     let receiptsAlreadyPresent = 0;
+
+    const preparedMonths = [];
+    for (const plan of monthPlans) {
+      const monthStart = new Date(Date.UTC(plan.year, plan.monthIndex, 1));
+      const nextMonthStart = new Date(Date.UTC(plan.year, plan.monthIndex + 1, 1));
+      let currentCount = 0;
+      if (plan.fillToTarget) {
+        const [existingCount] = await tx
+          .select({ value: count() })
+          .from(deliveriesTable)
+          .where(
+            and(
+              gte(deliveriesTable.createdAt, monthStart),
+              lt(deliveriesTable.createdAt, nextMonthStart),
+            ),
+          );
+        currentCount = Number(existingCount.value);
+      }
+      const toCreate = plan.fillToTarget
+        ? Math.max(0, plan.shipmentCount - currentCount)
+        : plan.shipmentCount;
+      preparedMonths.push({
+        ...plan,
+        monthStart,
+        monthEnd: new Date(nextMonthStart.getTime() - 1000),
+        firstSequence: plan.fillToTarget ? currentCount + 1 : 1,
+        toCreate,
+      });
+    }
+
+    if (preparedMonths.every((month) => month.toCreate === 0)) {
+      return {
+        clientsCreated,
+        clientsAlreadyPresent,
+        itemsCreated,
+        itemsAlreadyPresent,
+        deliveriesCreated,
+        deliveriesAlreadyPresent,
+        receiptsCreated,
+        receiptsAlreadyPresent,
+      };
+    }
 
     const clients = [];
     for (let index = 1; index <= CLIENT_COUNT; index += 1) {
@@ -162,7 +278,12 @@ async function main() {
           name: code,
           description: `${faker.commerce.productName()} — synthetic demo item (${seedMarker})`,
           category: faker.helpers.arrayElement(categories),
-          unitPrice: String(faker.number.int({ min: 250, max: MAX_ITEM_UNIT_PRICE_EGP })),
+          unitPrice: String(
+            faker.number.int({
+              min: priceProfile.minItemPrice,
+              max: priceProfile.maxItemPrice,
+            }),
+          ),
           unit: faker.helpers.arrayElement(units),
           weight: String(faker.number.float({ min: 0.5, max: 900, fractionDigits: 3 })),
           dimensions: `${faker.number.int({ min: 10, max: 180 })} × ${faker.number.int({ min: 10, max: 160 })} × ${faker.number.int({ min: 10, max: 140 })} cm`,
@@ -172,25 +293,31 @@ async function main() {
       itemsCreated += 1;
     }
 
-    const statusPattern: DeliveryStatus[] = [
-      "delivered",
-      "delivered",
-      "in_transit",
-      "pending",
-      "delivered",
-      "cancelled",
-      "in_transit",
-      "delivered",
-      "pending",
-      "delivered",
-    ];
+    const statusPattern: DeliveryStatus[] =
+      period === "history"
+        ? ["delivered", "delivered", "delivered", "cancelled"]
+        : [
+            "delivered",
+            "delivered",
+            "delivered",
+            "delivered",
+            "delivered",
+            "delivered",
+            "delivered",
+            "delivered",
+            "delivered",
+            "cancelled",
+          ];
 
-    for (const month of MONTHS) {
-      const monthStart = new Date(Date.UTC(YEAR, month, 1, 0, 0, 0));
-      const monthEnd = new Date(Date.UTC(YEAR, month + 1, 0, 23, 59, 59));
-      const key = monthKey(month);
+    for (const month of preparedMonths) {
+      const key = monthKey(month.year, month.monthIndex);
 
-      for (let index = 1; index <= DELIVERIES_PER_MONTH; index += 1) {
+      for (
+        let offset = 0;
+        offset < month.toCreate;
+        offset += 1
+      ) {
+        const index = month.firstSequence + offset;
         const sequence = String(index).padStart(3, "0");
         const trackingNumber = `SYN-FRT-${batchId}-${key}-${sequence}`;
         let [delivery] = await tx
@@ -200,17 +327,19 @@ async function main() {
 
         if (!delivery) {
           const client = faker.helpers.arrayElement(clients);
-          const createdAt = dateInRange(monthStart, monthEnd);
+          const createdAt = dateInRange(month.monthStart, month.monthEnd);
           const status = statusPattern[(index - 1) % statusPattern.length];
-          const scheduledDate = dateOnly(dateAtUtcOffset(
-            createdAt,
-            faker.number.int({ min: -4, max: 18 }),
-          ));
+          const scheduledDate = dateOnly(
+            dateAtUtcOffset(
+              createdAt,
+              faker.number.int({ min: -4, max: 18 }),
+            ),
+          );
 
           const lineItems: DeliveryLineItemRecord[] = faker.helpers
-            .arrayElements(items, { min: 1, max: MAX_LINE_ITEMS_PER_SHIPMENT })
+            .arrayElements(items, { min: 1, max: priceProfile.maxLineItems })
             .map((item) => {
-              const quantity = faker.number.int({ min: 1, max: MAX_QUANTITY_PER_LINE_ITEM });
+              const quantity = faker.number.int({ min: 1, max: priceProfile.maxQuantity });
               const unitPrice = Number(item.unitPrice);
               return {
                 itemId: item.id,
@@ -220,15 +349,18 @@ async function main() {
                 total: cents(quantity * unitPrice),
               };
             });
-          const totalAmount = cents(lineItems.reduce((sum, line) => sum + line.total, 0));
+          const pricedLineItems = capLineItems(lineItems, priceProfile.maxShipmentValue);
+          const totalAmount = cents(
+            pricedLineItems.reduce((sum, line) => sum + line.total, 0),
+          );
           if (totalAmount > MAX_SHIPMENT_VALUE_EGP) {
             throw new Error(
-              `Generated shipment exceeds the ${MAX_SHIPMENT_VALUE_EGP} EGP safety cap.`,
+              `Generated shipment exceeds the ${priceProfile.maxShipmentValue} EGP safety cap.`,
             );
           }
           const deliveredAt =
             status === "delivered"
-              ? dateInRange(createdAt, monthEnd)
+              ? dateInRange(createdAt, month.monthEnd)
               : null;
 
           [delivery] = await tx
@@ -244,7 +376,7 @@ async function main() {
               notes: `[${seedMarker}] Synthetic demo shipment.`,
               scheduledDate,
               deliveredAt,
-              lineItems,
+              lineItems: pricedLineItems,
               createdAt,
               updatedAt: createdAt,
             })
@@ -318,7 +450,7 @@ async function main() {
     totals.deliveriesAlreadyPresent +
     totals.receiptsAlreadyPresent;
   console.log(
-    `Synthetic batch "${batchId}" for June–October ${YEAR}: ${createdCount} new records added; ${alreadyPresentCount} from this batch already present. Other records were not modified or deleted.`,
+    `Synthetic ${period} batch "${batchId}": ${createdCount} new records added; ${alreadyPresentCount} from this batch already present. Other records were not modified or deleted.`,
   );
   console.table([
     {
