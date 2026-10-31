@@ -404,24 +404,26 @@ function RevenueWidget() {
                     />
                   </label>
                 </div>
-                <ChartContainer config={config} className="dw-revenue-chart" aria-label={text('رسم بياني للإيرادات الشهرية خلال الفترة المحددة', 'Monthly revenue chart for the selected period', locale)} role="img">
-                  <BarChart accessibilityLayer data={visibleRows}>
-                    <CartesianGrid vertical={false} />
-                    <XAxis dataKey="chartLabel" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(label) => String(label).slice(0, 3)} />
-                    <ChartTooltip
-                      cursor={false}
-                      content={<ChartTooltipContent
-                        indicator="dot"
-                        labelFormatter={(label, payload) => {
-                          const row = payload?.[0]?.payload as (MonthlyRevenue & { chartLabel: string }) | undefined;
-                          return row ? `${label} ${row.year}` : String(label);
-                        }}
-                        formatter={(value) => <strong dir="auto">{formatMoney(Number(value), locale)}</strong>}
-                      />}
-                    />
-                    <Bar dataKey="revenue" fill="var(--color-revenue)" radius={4} />
-                  </BarChart>
-                </ChartContainer>
+                <div className="dw-revenue-scroll" tabIndex={0} role="region" aria-label={text('منطقة تمرير مخطط الإيرادات الشهرية', 'Monthly revenue chart scroll region', locale)}>
+                  <ChartContainer config={config} className="dw-revenue-chart" aria-label={text('رسم بياني للإيرادات الشهرية خلال الفترة المحددة', 'Monthly revenue chart for the selected period', locale)} role="img">
+                    <BarChart accessibilityLayer data={visibleRows}>
+                      <CartesianGrid vertical={false} />
+                      <XAxis dataKey="chartLabel" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(label) => String(label).slice(0, 3)} />
+                      <ChartTooltip
+                        cursor={false}
+                        content={<ChartTooltipContent
+                          indicator="dot"
+                          labelFormatter={(label, payload) => {
+                            const row = payload?.[0]?.payload as (MonthlyRevenue & { chartLabel: string }) | undefined;
+                            return row ? `${label} ${row.year}` : String(label);
+                          }}
+                          formatter={(value) => <strong dir="auto">{formatMoney(Number(value), locale)}</strong>}
+                        />}
+                      />
+                      <Bar dataKey="revenue" fill="var(--color-revenue)" radius={4} />
+                    </BarChart>
+                  </ChartContainer>
+                </div>
               </div>}
       </FramePanel>
     </Frame>
@@ -452,7 +454,7 @@ function StatusWidget() {
         {statusQuery.isLoading ? <LoadingState label={text('جارٍ تحميل توزيع الحالات', 'Loading status breakdown', locale)} /> :
           statusQuery.isError ? <QueryFailure retry={() => void statusQuery.refetch()} locale={locale} /> :
             total === 0 ? <EmptyState label={text('لا توجد بيانات للحالات بعد.', 'No status data yet.', locale)} /> :
-              <>
+                <div className="dw-status-content">
                 <ChartContainer config={config} className="dw-status-chart" role="img" aria-label={text('مخطط دائري لتوزيع الشحنات حسب الحالة', 'Donut chart of shipments by status', locale)}>
                   <PieChart accessibilityLayer>
                     <ChartTooltip content={<ChartTooltipContent nameKey="status" />} />
@@ -481,7 +483,7 @@ function StatusWidget() {
                     </li>
                   ))}
                 </ul>
-              </>}
+                </div>}
       </FramePanel>
     </Frame>
   );
@@ -538,6 +540,14 @@ function PerformanceWidget({ today }: { today: string }) {
   const { locale } = useLanguage();
   const query = useGetDashboardOperations({ today });
   const metrics: DashboardOperations | undefined = query.data;
+  const qualityConfig = useMemo(() => ({
+    onTime: { label: text('في الموعد', 'On time', locale), color: 'var(--color-success)' },
+    late: { label: text('متأخرة', 'Late', locale), color: 'var(--color-destructive)' },
+  }) satisfies ChartConfig, [locale]);
+  const qualityData = useMemo(() => [
+    { type: 'onTime', count: metrics?.onTimeLast30Days ?? 0, fill: 'var(--color-success)' },
+    { type: 'late', count: metrics?.lateLast30Days ?? 0, fill: 'var(--color-destructive)' },
+  ], [metrics?.onTimeLast30Days, metrics?.lateLast30Days]);
   return (
     <Frame spacing="sm" className="dw-panel dw-performance">
       <FramePanel>
@@ -550,9 +560,24 @@ function PerformanceWidget({ today }: { today: string }) {
           query.isError ? <QueryFailure retry={() => void query.refetch()} locale={locale} /> :
             !metrics ? <EmptyState label={text('لا توجد بيانات أداء.', 'No performance data.', locale)} /> :
               <div className="dw-performance-content">
-                <div className="dw-rate">
-                  <strong>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(metrics.onTimeRate)}%</strong>
-                  <span>{text('تسليم في الموعد', 'Delivered on time', locale)}</span>
+                <div className="dw-performance-visual">
+                  <div className="dw-rate">
+                    <strong>{new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(metrics.onTimeRate)}%</strong>
+                    <span>{text('تسليم في الموعد', 'Delivered on time', locale)}</span>
+                  </div>
+                  {metrics.completedLast30Days > 0 && (
+                    <ChartContainer
+                      config={qualityConfig}
+                      className="dw-quality-chart"
+                      role="img"
+                      aria-label={text('مخطط دائري للشحنات المكتملة في الموعد والمتأخرة خلال آخر 30 يوماً', 'Pie chart of on-time and late completed shipments in the last 30 days', locale)}
+                    >
+                      <PieChart accessibilityLayer>
+                        <ChartTooltip content={<ChartTooltipContent nameKey="type" />} />
+                        <Pie data={qualityData} dataKey="count" nameKey="type" outerRadius="70%" paddingAngle={3} stroke="var(--color-background)" strokeWidth={3} />
+                      </PieChart>
+                    </ChartContainer>
+                  )}
                 </div>
                 <div className="dw-performance-stats">
                   <div><span>{text('مكتملة', 'Completed', locale)}</span><strong>{metrics.completedLast30Days}</strong></div>
