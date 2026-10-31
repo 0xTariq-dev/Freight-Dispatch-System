@@ -16,6 +16,10 @@ const MONTHS = [5, 6, 7, 8, 9] as const;
 const CLIENT_COUNT = 20;
 const ITEM_COUNT = 18;
 const DELIVERIES_PER_MONTH = 25;
+const MAX_ITEM_UNIT_PRICE_EGP = 3_000;
+const MAX_SHIPMENT_VALUE_EGP = 50_000;
+const MAX_QUANTITY_PER_LINE_ITEM = 4;
+const MAX_LINE_ITEMS_PER_SHIPMENT = 4;
 const args = process.argv.slice(2).filter((argument) => argument !== "--");
 const applyChanges = args.includes("--apply");
 
@@ -158,7 +162,7 @@ async function main() {
           name: code,
           description: `${faker.commerce.productName()} — synthetic demo item (${seedMarker})`,
           category: faker.helpers.arrayElement(categories),
-          unitPrice: String(faker.number.int({ min: 250, max: 45000 })),
+          unitPrice: String(faker.number.int({ min: 250, max: MAX_ITEM_UNIT_PRICE_EGP })),
           unit: faker.helpers.arrayElement(units),
           weight: String(faker.number.float({ min: 0.5, max: 900, fractionDigits: 3 })),
           dimensions: `${faker.number.int({ min: 10, max: 180 })} × ${faker.number.int({ min: 10, max: 160 })} × ${faker.number.int({ min: 10, max: 140 })} cm`,
@@ -204,9 +208,9 @@ async function main() {
           ));
 
           const lineItems: DeliveryLineItemRecord[] = faker.helpers
-            .arrayElements(items, { min: 1, max: 4 })
+            .arrayElements(items, { min: 1, max: MAX_LINE_ITEMS_PER_SHIPMENT })
             .map((item) => {
-              const quantity = faker.number.int({ min: 1, max: 14 });
+              const quantity = faker.number.int({ min: 1, max: MAX_QUANTITY_PER_LINE_ITEM });
               const unitPrice = Number(item.unitPrice);
               return {
                 itemId: item.id,
@@ -217,6 +221,11 @@ async function main() {
               };
             });
           const totalAmount = cents(lineItems.reduce((sum, line) => sum + line.total, 0));
+          if (totalAmount > MAX_SHIPMENT_VALUE_EGP) {
+            throw new Error(
+              `Generated shipment exceeds the ${MAX_SHIPMENT_VALUE_EGP} EGP safety cap.`,
+            );
+          }
           const deliveredAt =
             status === "delivered"
               ? dateInRange(createdAt, monthEnd)
