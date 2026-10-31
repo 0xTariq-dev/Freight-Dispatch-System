@@ -1290,13 +1290,15 @@ export const ExportClientsExcelResponse = zod.unknown()
 /**
  * @summary Login with username and password
  */
+export const localLoginBodyIdentifierMax = 254;
 
+export const localLoginBodyPasswordMax = 512;
 
 
 
 export const LocalLoginBody = zod.object({
-  "username": zod.string().min(1),
-  "password": zod.string().min(1)
+  "identifier": zod.string().min(1).max(localLoginBodyIdentifierMax),
+  "password": zod.string().min(1).max(localLoginBodyPasswordMax)
 })
 
 export const LocalLoginResponse = zod.object({
@@ -1306,7 +1308,8 @@ export const LocalLoginResponse = zod.object({
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
   "profileImageUrl": zod.string().nullable(),
-  "role": zod.string()
+  "role": zod.string(),
+  "permissions": zod.record(zod.string(), zod.array(zod.string()))
 }),zod.null()])
 })
 
@@ -1325,7 +1328,8 @@ export const GetCurrentAuthUserResponse = zod.object({
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
   "profileImageUrl": zod.string().nullable(),
-  "role": zod.string()
+  "role": zod.string(),
+  "permissions": zod.record(zod.string(), zod.array(zod.string()))
 }),zod.null()])
 })
 

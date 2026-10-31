@@ -1,6 +1,6 @@
 import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { eq, and, ilike, inArray, or, sum, sql } from "drizzle-orm";
-import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable, shipmentReturnsTable, usersTable, auditEventsTable } from "@workspace/db";
+import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable, shipmentReturnsTable, usersTable, auditEventsTable, deliveryMilestonesTable, deliveryProofsTable } from "@workspace/db";
 import type { DeliveryLineItemRecord, ShipmentReturn } from "@workspace/db";
 import {
   ListDeliveriesQueryParams,
@@ -181,6 +181,12 @@ router.post("/deliveries", async (req, res): Promise<void> => {
       .returning();
 
     if (!delivery) throw new Error("Delivery insert returned no record");
+    await tx.insert(deliveryMilestonesTable).values({
+      deliveryId: delivery.id,
+      milestoneKey: "shipment_created",
+      actorUserId: req.user?.id ?? null,
+      occurredAt: delivery.createdAt,
+    });
     await tx.insert(auditEventsTable).values({
       actorUserId: req.user?.id ?? null,
       action: "shipment.created",
@@ -525,6 +531,16 @@ router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
         .for("update");
       if (!existing) return null;
 
+      if (parsed.data.status === "delivered") {
+        const [proof] = await tx.select({ id: deliveryProofsTable.id })
+          .from(deliveryProofsTable)
+          .where(eq(deliveryProofsTable.deliveryId, existing.id))
+          .limit(1);
+        if (!proof) {
+          throw new ShipmentReturnError("Proof of delivery is required before marking a shipment delivered", 409);
+        }
+      }
+
       const [existingReturn] = await tx.select({ id: shipmentReturnsTable.id })
         .from(shipmentReturnsTable)
         .where(eq(shipmentReturnsTable.deliveryId, params.data.id))
@@ -557,6 +573,30 @@ router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
         .set(updateData)
         .where(eq(deliveriesTable.id, params.data.id))
         .returning();
+      if (updated && updated.status === "in_transit" && existing.status !== "in_transit") {
+        const [pickup] = await tx.select({ id: deliveryMilestonesTable.id })
+          .from(deliveryMilestonesTable)
+          .where(and(
+            eq(deliveryMilestonesTable.deliveryId, updated.id),
+            eq(deliveryMilestonesTable.milestoneKey, "picked_up"),
+          )).limit(1);
+        if (!pickup) {
+          await tx.insert(deliveryMilestonesTable).values({
+            deliveryId: updated.id,
+            milestoneKey: "picked_up",
+            notes: "Recorded when shipment status moved to in transit",
+            actorUserId: req.user?.id ?? null,
+          });
+        }
+      }
+      if (updated && updated.status === "delivered" && existing.status !== "delivered") {
+        await tx.insert(deliveryMilestonesTable).values({
+          deliveryId: updated.id,
+          milestoneKey: "delivered",
+          notes: "Delivered with proof of delivery",
+          actorUserId: req.user?.id ?? null,
+        });
+      }
       if (updated && existing.status !== updated.status) {
         await tx.insert(auditEventsTable).values({
           actorUserId: req.user?.id ?? null,

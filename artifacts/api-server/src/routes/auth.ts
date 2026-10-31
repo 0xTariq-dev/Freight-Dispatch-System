@@ -9,7 +9,7 @@ import {
   LocalLoginBody,
 } from "@workspace/api-zod";
 import { db, usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import {
   clearSession,
   getOidcConfig,
@@ -25,8 +25,12 @@ import {
   getTrustedOrigin,
   getValidatedOidcRedirect,
 } from "../lib/auth-redirects";
+import { getEffectivePermissions } from "../lib/access-control";
 
 const OIDC_COOKIE_TTL = 10 * 60 * 1000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 10;
+const localLoginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 const router: IRouter = Router();
 
@@ -60,9 +64,12 @@ function setOidcCookie(res: Response, name: string, value: string) {
 }
 
 async function upsertUser(claims: Record<string, unknown>) {
+  const subject = typeof claims.sub === "string" ? claims.sub : "";
+  if (!subject) throw new Error("Missing OIDC subject");
+  const verifiedEmail = claims.email_verified === true;
+  const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : null;
   const userData = {
-    id: claims.sub as string,
-    email: (claims.email as string) || null,
+    email,
     firstName: (claims.first_name as string) || null,
     lastName: (claims.last_name as string) || null,
     profileImageUrl: (claims.profile_image_url || claims.picture) as
@@ -70,18 +77,52 @@ async function upsertUser(claims: Record<string, unknown>) {
       | null,
   };
 
-  const [user] = await db
-    .insert(usersTable)
-    .values(userData)
-    .onConflictDoUpdate({
-      target: usersTable.id,
-      set: {
+  const [bySubject] = await db.select().from(usersTable)
+    .where(eq(usersTable.replitSubject, subject)).limit(1);
+  if (bySubject) {
+    const [updated] = await db.update(usersTable).set({
+      ...userData,
+      email: verifiedEmail ? email : bySubject.email,
+      role: bySubject.role === "user" ? "operations" : bySubject.role,
+      updatedAt: new Date(),
+    }).where(eq(usersTable.id, bySubject.id)).returning();
+    return updated;
+  }
+
+  const [legacySubjectUser] = await db.select().from(usersTable)
+    .where(eq(usersTable.id, subject)).limit(1);
+  if (legacySubjectUser) {
+    const [updated] = await db.update(usersTable).set({
+      ...userData,
+      email: verifiedEmail ? email : legacySubjectUser.email,
+      replitSubject: subject,
+      role: legacySubjectUser.role === "user" ? "operations" : legacySubjectUser.role,
+      updatedAt: new Date(),
+    }).where(eq(usersTable.id, legacySubjectUser.id)).returning();
+    return updated;
+  }
+
+  if (verifiedEmail && email) {
+    const [preProvisionedUser] = await db.select().from(usersTable)
+      .where(eq(sql`lower(${usersTable.email})`, email.toLowerCase())).limit(1);
+    if (preProvisionedUser) {
+      const [linked] = await db.update(usersTable).set({
         ...userData,
+        replitSubject: subject,
+        role: preProvisionedUser.role === "user" ? "operations" : preProvisionedUser.role,
         updatedAt: new Date(),
-      },
-    })
-    .returning();
-  return user;
+      }).where(eq(usersTable.id, preProvisionedUser.id)).returning();
+      return linked;
+    }
+  }
+
+  const [created] = await db.insert(usersTable).values({
+    id: subject,
+    replitSubject: subject,
+    ...userData,
+    role: "operations",
+  }).returning();
+  return created;
 }
 
 router.get("/auth/user", async (req: Request, res: Response) => {
@@ -91,7 +132,7 @@ router.get("/auth/user", async (req: Request, res: Response) => {
     : [];
   res.json(
     GetCurrentAuthUserResponse.parse({
-      user: currentUser ? { ...currentUser, role: storedUser?.role ?? "user" } : null,
+      user: currentUser ? { ...currentUser, role: storedUser?.role ?? "operations" } : null,
     }),
   );
 });
@@ -177,6 +218,11 @@ router.get("/callback", async (req: Request, res: Response) => {
   const dbUser = await upsertUser(
     claims as unknown as Record<string, unknown>,
   );
+  if (!dbUser || !dbUser.isActive) {
+    res.status(403).send("This account is disabled.");
+    return;
+  }
+  const permissions = await getEffectivePermissions(dbUser.id, dbUser.role);
 
   const now = Math.floor(Date.now() / 1000);
   const sessionData: SessionData = {
@@ -187,6 +233,7 @@ router.get("/callback", async (req: Request, res: Response) => {
       lastName: dbUser.lastName,
       profileImageUrl: dbUser.profileImageUrl,
       role: dbUser.role,
+      permissions,
     },
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
@@ -289,20 +336,43 @@ router.post("/mobile-auth/logout", async (req: Request, res: Response) => {
 });
 
 router.post("/auth/local/login", async (req: Request, res: Response) => {
+  const remoteKey = req.ip || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const currentLimit = localLoginAttempts.get(remoteKey);
+  if (currentLimit && currentLimit.resetAt > now && currentLimit.count >= LOGIN_MAX_ATTEMPTS) {
+    res.setHeader("Retry-After", String(Math.ceil((currentLimit.resetAt - now) / 1000)));
+    res.status(429).json({ error: "Too many login attempts. Try again later." });
+    return;
+  }
+  if (!currentLimit || currentLimit.resetAt <= now) {
+    localLoginAttempts.set(remoteKey, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    currentLimit.count += 1;
+  }
+  if (localLoginAttempts.size > 5000) {
+    for (const [key, value] of localLoginAttempts) {
+      if (value.resetAt <= now) localLoginAttempts.delete(key);
+    }
+  }
+
   const parsed = LocalLoginBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "بيانات غير صالحة" });
     return;
   }
 
-  const { username, password } = parsed.data;
+  const { identifier, password } = parsed.data;
 
   const [user] = await db
     .select()
     .from(usersTable)
-    .where(eq(usersTable.username, username));
+    .where(or(
+      eq(usersTable.username, identifier),
+      eq(sql`lower(${usersTable.email})`, identifier.toLowerCase()),
+    ))
+    .limit(1);
 
-  if (!user?.passwordHash) {
+  if (!user?.passwordHash || !user.isActive) {
     res.status(401).json({ error: "اسم المستخدم أو كلمة المرور غير صحيحة" });
     return;
   }
@@ -312,6 +382,9 @@ router.post("/auth/local/login", async (req: Request, res: Response) => {
     res.status(401).json({ error: "اسم المستخدم أو كلمة المرور غير صحيحة" });
     return;
   }
+  localLoginAttempts.delete(remoteKey);
+  const role = user.role === "user" ? "operations" : user.role;
+  const permissions = await getEffectivePermissions(user.id, role);
 
   const sessionData: SessionData = {
     user: {
@@ -320,7 +393,8 @@ router.post("/auth/local/login", async (req: Request, res: Response) => {
       firstName: user.firstName ?? user.username,
       lastName: user.lastName,
       profileImageUrl: user.profileImageUrl,
-      role: user.role,
+      role,
+      permissions,
     },
     access_token: user.id,
   };

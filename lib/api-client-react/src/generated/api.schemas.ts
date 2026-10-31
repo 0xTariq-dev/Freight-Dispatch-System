@@ -524,11 +524,19 @@ export interface DashboardTopClient {
 }
 
 export interface LocalLoginRequest {
-  /** @minLength 1 */
-  username: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 254
+     */
+  identifier: string;
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
   password: string;
 }
+
+export type AuthUserPermissions = {[key: string]: string[]};
 
 export interface AuthUser {
   id: string;
@@ -541,6 +549,7 @@ export interface AuthUser {
   /** @nullable */
   profileImageUrl: string | null;
   role: string;
+  permissions: AuthUserPermissions;
 }
 
 export interface AuthUserEnvelope {

@@ -1,6 +1,8 @@
 import * as oidc from "openid-client";
 import { type Request, type Response, type NextFunction } from "express";
 import type { AuthUser } from "@workspace/api-zod";
+import { db, usersTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 import {
   clearSession,
   getOidcConfig,
@@ -9,6 +11,7 @@ import {
   updateSession,
   type SessionData,
 } from "../lib/auth";
+import { getEffectivePermissions } from "../lib/access-control";
 
 declare global {
   namespace Express {
@@ -82,6 +85,28 @@ export async function authMiddleware(
     return;
   }
 
+  const [storedUser] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, refreshed.user.id))
+    .limit(1);
+  if (!storedUser || !storedUser.isActive) {
+    await clearSession(res, sid);
+    next();
+    return;
+  }
+  const role = storedUser.role === "user" ? "operations" : storedUser.role;
+  const permissions = await getEffectivePermissions(storedUser.id, role);
+  refreshed.user = {
+    ...refreshed.user,
+    id: storedUser.id,
+    email: storedUser.email,
+    firstName: storedUser.firstName,
+    lastName: storedUser.lastName,
+    profileImageUrl: storedUser.profileImageUrl,
+    role,
+    permissions,
+  };
   req.user = refreshed.user;
   next();
 }

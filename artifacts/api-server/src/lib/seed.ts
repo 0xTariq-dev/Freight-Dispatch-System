@@ -1,28 +1,98 @@
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
-import { db, usersTable } from "@workspace/db";
+import {
+  accessRolesTable,
+  db,
+  usersTable,
+  type ModulePermissionMap,
+} from "@workspace/db";
 import { logger } from "./logger";
 
-export async function seedAdminUser() {
+const allModules = ["dashboard", "deliveries", "clients", "inventory", "receipts", "reports", "reconciliation", "audit", "roles"];
+const allActions = ["view", "create", "edit", "delete", "issue", "mark_paid", "refund", "approve", "import", "reconcile", "manage"];
+const permissions = (entries: Record<string, string[]>): ModulePermissionMap => entries;
+
+const builtInRoles = [
+  {
+    roleKey: "admin",
+    name: "Admin",
+    description: "Full controls, audit tracking, user creation and permission assignment.",
+    isSystem: true,
+    permissions: permissions(Object.fromEntries(allModules.map((module) => [module, allActions]))),
+  },
+  {
+    roleKey: "operations",
+    name: "Operations",
+    description: "Access and actions are assigned per operator and module.",
+    isSystem: true,
+    permissions: permissions({}),
+  },
+  {
+    roleKey: "finance",
+    name: "Finance",
+    description: "Manage receipts, payments, refunds and reconciliation; view other enabled modules.",
+    isSystem: true,
+    permissions: permissions({
+      dashboard: ["view"],
+      deliveries: ["view"],
+      clients: ["view"],
+      inventory: ["view"],
+      receipts: ["view", "issue", "mark_paid", "refund"],
+      reports: ["view"],
+      reconciliation: ["view", "import", "reconcile"],
+    }),
+  },
+  {
+    roleKey: "viewer",
+    name: "Read-only",
+    description: "View only the modules assigned to this account.",
+    isSystem: true,
+    permissions: permissions({}),
+  },
+];
+
+export async function seedAccessControl() {
   try {
-    const [existing] = await db
-      .select({ id: usersTable.id })
+    for (const role of builtInRoles) {
+      await db.insert(accessRolesTable).values(role).onConflictDoUpdate({
+        target: accessRolesTable.roleKey,
+        set: {
+          name: role.name,
+          description: role.description,
+          isSystem: true,
+          permissions: role.permissions,
+          updatedAt: new Date(),
+        },
+      });
+    }
+
+    await db.update(usersTable).set({ role: "operations", updatedAt: new Date() })
+      .where(eq(usersTable.role, "user"));
+
+    const [admin] = await db.select({ id: usersTable.id })
       .from(usersTable)
-      .where(eq(usersTable.username, "admin"));
+      .where(eq(usersTable.role, "admin"))
+      .limit(1);
 
-    if (existing) return;
-
-    const passwordHash = await bcrypt.hash("70126012", 12);
-
-    await db.insert(usersTable).values({
-      username: "admin",
-      passwordHash,
-      firstName: "مدير النظام",
-      role: "admin",
-    });
-
-    logger.info("Admin user created");
+    const bootstrapPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD;
+    const bootstrapUsername = process.env.BOOTSTRAP_ADMIN_USERNAME;
+    const bootstrapEmail = process.env.BOOTSTRAP_ADMIN_EMAIL;
+    if (!admin && bootstrapPassword && bootstrapUsername) {
+      const [existing] = await db.select({ id: usersTable.id })
+        .from(usersTable)
+        .where(eq(usersTable.username, bootstrapUsername));
+      if (!existing) {
+        await db.insert(usersTable).values({
+          username: bootstrapUsername,
+          email: bootstrapEmail?.toLowerCase() ?? null,
+          passwordHash: await bcrypt.hash(bootstrapPassword, 12),
+          firstName: "Administrator",
+          role: "admin",
+        });
+        logger.info("Bootstrap administrator created from configured secret");
+      }
+    }
   } catch (err) {
-    logger.error({ err }, "Failed to seed admin user");
+    logger.error({ err }, "Failed to initialize access-control roles");
   }
 }

@@ -12,6 +12,7 @@ export const auditEventsTable = pgTable("audit_events", {
   action: text("action").notNull(),
   entityType: text("entity_type").notNull(),
   entityId: integer("entity_id").notNull(),
+  entityKey: text("entity_key"),
   entityLabel: text("entity_label").notNull(),
   relatedEntityType: text("related_entity_type"),
   relatedEntityId: integer("related_entity_id"),

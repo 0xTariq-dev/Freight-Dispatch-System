@@ -5,6 +5,7 @@
  * Freight and delivery company management API
  * OpenAPI spec version: 0.1.0
  */
+import type { AuthUserPermissions } from './authUserPermissions';
 
 export interface AuthUser {
   id: string;
@@ -17,4 +18,5 @@ export interface AuthUser {
   /** @nullable */
   profileImageUrl: string | null;
   role: string;
+  permissions: AuthUserPermissions;
 }

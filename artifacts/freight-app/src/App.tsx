@@ -5,12 +5,14 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
 import { useAuth } from '@workspace/replit-auth-web';
 import { CompanyLogo } from '@/components/CompanyLogo';
+import { DeliveryOperationsPanel } from '@/components/deliveries/DeliveryOperationsPanel';
 import { ReceiptIssueDialog } from '@/components/receipts/ReceiptIssueDialog';
 import { ReceiptStatusBoard } from '@/components/receipts/ReceiptStatusBoard';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, ClipboardList,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
   Eye, LayoutDashboard, Menu, Package, Plus, ReceiptText, RotateCcw, Search, Tag, Truck, Users, X,
+  Scale, ShieldCheck,
 } from 'lucide-react';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
@@ -78,6 +80,8 @@ import { LanguageProvider, LocalizedTree, formatDate, formatMoney, translateText
 import NotFound from '@/pages/not-found';
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const AuditHistoryPage = lazy(() => import('@/pages/AuditHistoryPage'));
+const AccessControlPage = lazy(() => import('@/pages/AccessControlPage'));
+const ReconciliationPage = lazy(() => import('@/pages/ReconciliationPage'));
 const DashboardWidgets = lazy(() => import('@/components/dashboard/DashboardWidgets'));
 function SuspendedReportsPage() {
   return <Suspense fallback={<LoadingBlock />}><ReportsPage /></Suspense>;
@@ -92,11 +96,28 @@ function AdminAuditHistoryRoute() {
   }
   return <Suspense fallback={<LoadingBlock />}><AuditHistoryPage /></Suspense>;
 }
+function AdminAccessControlRoute() {
+  const auth = useAuth();
+  const { locale } = useLanguage();
+  if (auth.user?.role !== 'admin') {
+    return <div className="page-enter audit-access-denied" role="alert">{locale === 'ar' ? 'إدارة الحسابات متاحة للمسؤولين فقط.' : 'Only administrators can manage roles and accounts.'}</div>;
+  }
+  return <Suspense fallback={<LoadingBlock />}><AccessControlPage /></Suspense>;
+}
+function ReconciliationRoute() {
+  const auth = useAuth();
+  const { locale } = useLanguage();
+  const permitted = auth.user?.role === 'admin' || Boolean(auth.user?.permissions?.reconciliation?.some((action) => action === 'view' || action === 'manage'));
+  if (!permitted) {
+    return <div className="page-enter audit-access-denied" role="alert">{locale === 'ar' ? 'ليس لديك صلاحية لعرض التسوية المالية.' : 'You do not have permission to view financial reconciliation.'}</div>;
+  }
+  return <Suspense fallback={<LoadingBlock />}><ReconciliationPage /></Suspense>;
+}
 
 const queryClient = new QueryClient();
 type DataGridFeatures = import('@workspace/askolo-design-system/components/reui/data-grid/data-grid').DataGridFeatures;
 type ClientRecord = { id:number; name:string; email:string; phone:string; address:string; company?:string|null; notes?:string|null };
-type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | 'reports' | 'audit';
+type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | 'reports' | 'audit' | 'roles' | 'reconciliation';
 type NoticeAction = { label: string; onClick: () => void };
 type Notice = { message: string; error?: boolean; info?: boolean; action?: NoticeAction } | null;
 const getStatusNames = getDeliveryStatusNames;
@@ -112,15 +133,22 @@ const statusBadgeStyles = {
 } as const;
 const money = (n?: number, includeCurrency = false) => formatMoney(n, undefined, includeCurrency);
 const date = (value?: string) => formatDate(value);
-const getRoutes = (locale: 'ar'|'en', includeAudit = false): { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[] => [
-  { key: 'dashboard', path: '/', label: translateText('نظرة عامة', locale), icon: LayoutDashboard },
-  { key: 'deliveries', path: '/deliveries', label: translateText('الشحنات', locale), icon: Truck },
-  { key: 'clients', path: '/clients', label: translateText('العملاء', locale), icon: Users },
-  { key: 'items', path: '/items', label: translateText('المخزون', locale), icon: Package },
-  { key: 'receipts', path: '/receipts', label: translateText('الإيصالات', locale), icon: ReceiptText },
-  { key: 'reports', path: '/reports', label: translateText('التقارير', locale), icon: FileSpreadsheet },
-  ...(includeAudit ? [{ key: 'audit' as const, path: '/audit', label: locale === 'ar' ? 'سجل التدقيق' : 'Audit history', icon: ClipboardList }] : []),
-];
+const getRoutes = (locale: 'ar'|'en', user: AuthUser | null): { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[] => {
+  const canView = (module: string) => user?.role === 'admin' || Boolean(user?.permissions?.[module]?.some((action) => action === 'view' || action === 'manage'));
+  return [
+    { key: 'dashboard', path: '/', label: translateText('نظرة عامة', locale), icon: LayoutDashboard },
+    { key: 'deliveries', path: '/deliveries', label: translateText('الشحنات', locale), icon: Truck },
+    { key: 'clients', path: '/clients', label: translateText('العملاء', locale), icon: Users },
+    { key: 'items', path: '/items', label: translateText('المخزون', locale), icon: Package },
+    { key: 'receipts', path: '/receipts', label: translateText('الإيصالات', locale), icon: ReceiptText },
+    { key: 'reports', path: '/reports', label: translateText('التقارير', locale), icon: FileSpreadsheet },
+    ...(canView('reconciliation') ? [{ key: 'reconciliation' as const, path: '/reconciliation', label: locale === 'ar' ? 'التسوية المالية' : 'Reconciliation', icon: Scale }] : []),
+    ...(user?.role === 'admin' ? [
+      { key: 'audit' as const, path: '/audit', label: locale === 'ar' ? 'سجل التدقيق' : 'Audit history', icon: ClipboardList },
+      { key: 'roles' as const, path: '/roles', label: locale === 'ar' ? 'إدارة الصلاحيات' : 'Access control', icon: ShieldCheck },
+    ] : []),
+  ].filter((route) => route.key === 'audit' || route.key === 'roles' || canView(route.key === 'items' ? 'inventory' : route.key));
+};
 
 type BreadcrumbRegistration = {
   pathname: string;
@@ -159,6 +187,8 @@ function AuthenticatedRoutes() {
   const auth = useAuth();
   if (auth.isLoading) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>جارٍ تهيئة مساحة العمل</span></div></LocalizedTree>;
   if (!auth.isAuthenticated) return <LoginPage />;
+  const hasModuleAccess = auth.user?.role === 'admin' || Object.values(auth.user?.permissions ?? {}).some((actions) => actions.includes('view') || actions.includes('manage'));
+  if (!hasModuleAccess) return <div className="page-enter audit-access-denied" role="alert">{direction === 'rtl' ? 'لم يتم تعيين وحدات لهذا الحساب بعد. اطلب من المسؤول تفعيل الوحدات المناسبة.' : 'No modules have been assigned to this account yet. Ask an administrator to enable the appropriate modules.'}</div>;
   return <Shell user={auth.user} logout={auth.logout}>
     <Switch>
       <Route path="/" component={DashboardPage}/>
@@ -171,6 +201,8 @@ function AuthenticatedRoutes() {
       <Route path="/receipts" component={ReceiptsPage}/>
       <Route path="/receipts/:id" component={ReceiptDetailPage}/>
       <Route path="/audit" component={AdminAuditHistoryRoute}/>
+      <Route path="/roles" component={AdminAccessControlRoute}/>
+      <Route path="/reconciliation" component={ReconciliationRoute}/>
       <Route path="/reports" component={SuspendedReportsPage}/>
       <Route component={NotFound}/>
     </Switch>
@@ -189,7 +221,7 @@ function LoginPage() {
     try {
       const response = await fetch('/api/auth/local/login', {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ identifier: username, password }),
       });
       if (!response.ok) {
         let message = 'تعذر تسجيل الدخول. راجع البيانات وحاول مجدداً.';
@@ -209,7 +241,7 @@ function LoginPage() {
     <section className="login-panel">
       <Frame spacing="lg" className="login-form-frame"><FramePanel><div className="login-form-wrap"><span className="eyebrow">مرحباً بعودتك</span><h2>تسجيل الدخول</h2><p className="muted">أدخل بيانات حسابك للوصول إلى مساحة العمليات.</p>
         <form onSubmit={submit} className="form-stack">
-          <label>اسم المستخدم<Input autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)} placeholder="اسم المستخدم" data-testid="input-username"/></label>
+          <label>{locale === 'ar' ? 'اسم المستخدم أو البريد الإلكتروني' : 'Username or email'}<Input autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)} placeholder={locale === 'ar' ? 'اسم المستخدم أو البريد الإلكتروني' : 'Username or email'} data-testid="input-username"/></label>
           <label>كلمة المرور<Input autoComplete="current-password" type="password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="كلمة المرور" data-testid="input-password"/></label>
           {error && <Alert variant="destructive"><CircleAlert aria-hidden="true"/><AlertTitle>{error}</AlertTitle></Alert>}
           <Button type="submit" className="button-wide" disabled={busy} data-testid="button-local-login">{busy ? 'جارٍ تسجيل الدخول…' : 'دخول إلى مساحة العمل'}{locale === 'ar' ? <ArrowLeft aria-hidden="true"/> : <ArrowRight aria-hidden="true"/>}</Button>
@@ -237,10 +269,10 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
     }
   });
   const [location] = useLocation();
-  const routes = getRoutes(locale, user?.role === 'admin');
+  const routes = getRoutes(locale, user);
   const currentRoute = routes.find(r =>
     r.path === location || (r.path !== '/' && location.startsWith(`${r.path}/`)),
-  ) || routes[0];
+  ) || routes[0] || { key: 'dashboard' as const, path: '/', label: translateText('نظرة عامة', locale), icon: LayoutDashboard };
   const isDetailPath = currentRoute.path !== location;
   const registeredSegments = breadcrumbRegistration?.pathname === location
     ? breadcrumbRegistration.segments
@@ -564,7 +596,7 @@ function DashboardPage() {
     <h1 className="sr-only">{translateText('نظرة عامة', locale)}</h1>
     {stats.isError&&<div role="alert" className="notice notice-error"><CircleAlert size={17}/>تعذر تحميل مؤشرات الأعمال.<Button type="button" variant="outline" size="sm" onClick={()=>stats.refetch()}>إعادة المحاولة</Button></div>}
     <div className="stats-grid">
-      <StatCard title="إجمالي العملاء" value={stat?.totalClients} icon={Users} detail="قاعدة العملاء" accent="teal"/>
+      <StatCard title="إجمالي العملاء" value={stat ? formatShipmentCount(stat.totalClients) : undefined} icon={Users} detail="قاعدة العملاء" accent="teal"/>
       <StatCard title="إجمالي الشحنات" value={stat ? formatShipmentCount(stat.totalDeliveries) : undefined} icon={Truck} detail={`${stat ? formatShipmentCount(stat.activeDeliveries) : '—'} شحنة نشطة`} accent="gold"/>
       <StatCard title="إيراد هذا الشهر" value={stat?money(stat.monthlyRevenue,true):undefined} icon={TrendingUp} detail="من الشحنات المسلّمة" accent="coral"/>
       <StatCard title="إيرادات كلية" value={stat?money(stat.totalRevenue,true):undefined} icon={ArrowDownLeft} detail="إجمالي الإيرادات المسجلة" accent="blue"/>
@@ -1067,6 +1099,11 @@ function DeliveryDetailPage() {
         <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div>{d.status==='cancelled'?null:<div className="filter-select"><span>تحديث الحالة</span><AlignedSelect value={statusNames[d.status]} disabled={isTerminalStatus} onValueChange={value=>{const next=getStatusFromLabel(value,statusNames);if(next&&next!=='cancelled')statusMut.mutate({id:d.id,data:{status:next}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.entries(statusNames).filter(([key])=>key!=='cancelled').map(([,label])=>({value:label,label}))}/></div>}</div>
         <div className="route-detail"><div className="route-point"><span className="route-circle origin" aria-hidden="true"/><div><small>نقطة الانطلاق</small><strong>{d.originAddress}</strong></div></div><div className="route-connector" aria-hidden="true"><i/></div><div className="route-point"><span className="route-circle destination" aria-hidden="true"/><div><small>الوجهة</small><strong>{d.destinationAddress}</strong></div></div></div>
       </FramePanel></Frame>
+      <DeliveryOperationsPanel deliveryId={d.id} status={d.status} onChanged={() => {
+        void query.refetch();
+        void qc.invalidateQueries({ queryKey: getGetDeliveryQueryKey(d.id) });
+        void qc.invalidateQueries({ queryKey: getListDeliveriesQueryKey() });
+      }}/>
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات أساسية</FrameTitle><FrameDescription>ملخص الشحنة والتواريخ.</FrameDescription></FrameHeader><InfoLine label="العميل" value={d.clientName}/><InfoLine label="رقم التتبع" value={d.trackingNumber} mono/><InfoLine label="تاريخ التسليم المتوقع" value={date(d.scheduledDate)}/><InfoLine label="تاريخ التسليم الفعلي" value={date(d.deliveredAt||undefined)}/><InfoLine label="ملاحظات" value={d.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
     </div>
      <LineItemsGrid title="الأصناف المشحونة" lines={d.lineItems} onLineSelect={setSelectedLine}/>

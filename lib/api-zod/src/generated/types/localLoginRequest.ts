@@ -7,8 +7,14 @@
  */
 
 export interface LocalLoginRequest {
-  /** @minLength 1 */
-  username: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 254
+     */
+  identifier: string;
+  /**
+     * @minLength 1
+     * @maxLength 512
+     */
   password: string;
 }

@@ -15,6 +15,7 @@ export * from './auditEventRelatedEntityType';
 export * from './authorizationSessionHeaderParameter';
 export * from './authUser';
 export * from './authUserEnvelope';
+export * from './authUserPermissions';
 export * from './bulkReceiptInput';
 export * from './bulkReceiptInputMode';
 export * from './bulkReceiptResult';
