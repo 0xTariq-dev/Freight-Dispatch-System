@@ -47,6 +47,11 @@ import type {
   DeliveryUpdate,
   DismissReconciliationMatch200,
   ErrorEnvelope,
+  ExceptionAcknowledgeInput,
+  ExceptionAcknowledgement,
+  ExceptionListResponse,
+  ExceptionSlaRulesInput,
+  ExceptionSlaRulesResponse,
   ExportDeliveriesExcelParams,
   GetAccessControl200,
   GetDashboardExceptionsParams,
@@ -66,6 +71,7 @@ import type {
   ListClientsParams,
   ListDeliveriesParams,
   ListDeliveryMilestones200Item,
+  ListExceptionsParams,
   ListItemsParams,
   ListReceiptsParams,
   ListReconciliationImports200Item,
@@ -2843,6 +2849,310 @@ export function useGetDashboardExceptions<TData = Awaited<ReturnType<typeof getD
 
 
 
+
+export const getListExceptionsUrl = (params: ListExceptionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/exceptions?${stringifiedParams}` : `/api/exceptions`
+}
+
+/**
+ * @summary List active operational exceptions
+ */
+export const listExceptions = async (params: ListExceptionsParams, options?: RequestInit): Promise<ExceptionListResponse> => {
+
+  return customFetch<ExceptionListResponse>(getListExceptionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListExceptionsQueryKey = (params?: ListExceptionsParams,) => {
+    return [
+    `/api/exceptions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListExceptionsQueryOptions = <TData = Awaited<ReturnType<typeof listExceptions>>, TError = ErrorType<void>>(params: ListExceptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listExceptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListExceptionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listExceptions>>> = ({ signal }) => listExceptions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listExceptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListExceptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listExceptions>>>
+export type ListExceptionsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List active operational exceptions
+ */
+
+export function useListExceptions<TData = Awaited<ReturnType<typeof listExceptions>>, TError = ErrorType<void>>(
+ params: ListExceptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listExceptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListExceptionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAcknowledgeExceptionUrl = (exceptionKey: string,) => {
+
+
+
+
+  return `/api/exceptions/${exceptionKey}/acknowledge`
+}
+
+/**
+ * @summary Mark an active exception as acknowledged
+ */
+export const acknowledgeException = async (exceptionKey: string,
+    exceptionAcknowledgeInput: ExceptionAcknowledgeInput, options?: RequestInit): Promise<ExceptionAcknowledgement> => {
+
+  return customFetch<ExceptionAcknowledgement>(getAcknowledgeExceptionUrl(exceptionKey),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(exceptionAcknowledgeInput)
+  }
+);}
+
+
+
+
+
+export const getAcknowledgeExceptionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acknowledgeException>>, TError,{exceptionKey: string;data: BodyType<ExceptionAcknowledgeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acknowledgeException>>, TError,{exceptionKey: string;data: BodyType<ExceptionAcknowledgeInput>}, TContext> => {
+
+const mutationKey = ['acknowledgeException'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acknowledgeException>>, {exceptionKey: string;data: BodyType<ExceptionAcknowledgeInput>}> = (props) => {
+          const {exceptionKey,data} = props ?? {};
+
+          return  acknowledgeException(exceptionKey,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcknowledgeExceptionMutationResult = NonNullable<Awaited<ReturnType<typeof acknowledgeException>>>
+    export type AcknowledgeExceptionMutationBody = BodyType<ExceptionAcknowledgeInput>
+    export type AcknowledgeExceptionMutationError = ErrorType<void>
+
+    /**
+ * @summary Mark an active exception as acknowledged
+ */
+export const useAcknowledgeException = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acknowledgeException>>, TError,{exceptionKey: string;data: BodyType<ExceptionAcknowledgeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof acknowledgeException>>,
+        TError,
+        {exceptionKey: string;data: BodyType<ExceptionAcknowledgeInput>},
+        TContext
+      > => {
+      return useMutation(getAcknowledgeExceptionMutationOptions(options));
+    }
+
+export const getGetExceptionSlaRulesUrl = () => {
+
+
+
+
+  return `/api/admin/exception-sla`
+}
+
+/**
+ * @summary Get configurable exception thresholds
+ */
+export const getExceptionSlaRules = async ( options?: RequestInit): Promise<ExceptionSlaRulesResponse> => {
+
+  return customFetch<ExceptionSlaRulesResponse>(getGetExceptionSlaRulesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetExceptionSlaRulesQueryKey = () => {
+    return [
+    `/api/admin/exception-sla`
+    ] as const;
+    }
+
+
+export const getGetExceptionSlaRulesQueryOptions = <TData = Awaited<ReturnType<typeof getExceptionSlaRules>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getExceptionSlaRules>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetExceptionSlaRulesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getExceptionSlaRules>>> = ({ signal }) => getExceptionSlaRules({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getExceptionSlaRules>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetExceptionSlaRulesQueryResult = NonNullable<Awaited<ReturnType<typeof getExceptionSlaRules>>>
+export type GetExceptionSlaRulesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get configurable exception thresholds
+ */
+
+export function useGetExceptionSlaRules<TData = Awaited<ReturnType<typeof getExceptionSlaRules>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getExceptionSlaRules>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetExceptionSlaRulesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateExceptionSlaRulesUrl = () => {
+
+
+
+
+  return `/api/admin/exception-sla`
+}
+
+/**
+ * @summary Update exception thresholds
+ */
+export const updateExceptionSlaRules = async (exceptionSlaRulesInput: ExceptionSlaRulesInput, options?: RequestInit): Promise<ExceptionSlaRulesResponse> => {
+
+  return customFetch<ExceptionSlaRulesResponse>(getUpdateExceptionSlaRulesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(exceptionSlaRulesInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateExceptionSlaRulesMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExceptionSlaRules>>, TError,{data: BodyType<ExceptionSlaRulesInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateExceptionSlaRules>>, TError,{data: BodyType<ExceptionSlaRulesInput>}, TContext> => {
+
+const mutationKey = ['updateExceptionSlaRules'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateExceptionSlaRules>>, {data: BodyType<ExceptionSlaRulesInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateExceptionSlaRules(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateExceptionSlaRulesMutationResult = NonNullable<Awaited<ReturnType<typeof updateExceptionSlaRules>>>
+    export type UpdateExceptionSlaRulesMutationBody = BodyType<ExceptionSlaRulesInput>
+    export type UpdateExceptionSlaRulesMutationError = ErrorType<void>
+
+    /**
+ * @summary Update exception thresholds
+ */
+export const useUpdateExceptionSlaRules = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateExceptionSlaRules>>, TError,{data: BodyType<ExceptionSlaRulesInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateExceptionSlaRules>>,
+        TError,
+        {data: BodyType<ExceptionSlaRulesInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateExceptionSlaRulesMutationOptions(options));
+    }
 
 export const getGetDashboardTopClientsUrl = () => {
 

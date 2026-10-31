@@ -16,4 +16,5 @@ export const AuditEventRelatedEntityType = {
   shipment: 'shipment',
   receipt: 'receipt',
   return: 'return',
+  exception: 'exception',
 } as const;

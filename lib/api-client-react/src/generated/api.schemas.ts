@@ -450,6 +450,182 @@ export interface DashboardExceptions {
   items: DashboardException[];
 }
 
+export type ExceptionType = typeof ExceptionType[keyof typeof ExceptionType];
+
+
+export const ExceptionType = {
+  overdue_shipment: 'overdue_shipment',
+  due_soon_shipment: 'due_soon_shipment',
+  stalled_milestone: 'stalled_milestone',
+  return_approval_overdue: 'return_approval_overdue',
+} as const;
+
+export type ExceptionItemSeverity = typeof ExceptionItemSeverity[keyof typeof ExceptionItemSeverity];
+
+
+export const ExceptionItemSeverity = {
+  warning: 'warning',
+  urgent: 'urgent',
+} as const;
+
+export type ExceptionItemState = typeof ExceptionItemState[keyof typeof ExceptionItemState];
+
+
+export const ExceptionItemState = {
+  new: 'new',
+  acknowledged: 'acknowledged',
+} as const;
+
+export type ExceptionItemEntityType = typeof ExceptionItemEntityType[keyof typeof ExceptionItemEntityType];
+
+
+export const ExceptionItemEntityType = {
+  shipment: 'shipment',
+  return: 'return',
+} as const;
+
+export type ExceptionItemThresholdUnit = typeof ExceptionItemThresholdUnit[keyof typeof ExceptionItemThresholdUnit];
+
+
+export const ExceptionItemThresholdUnit = {
+  hours: 'hours',
+  days: 'days',
+} as const;
+
+export interface ExceptionItem {
+  /** @maxLength 200 */
+  id: string;
+  type: ExceptionType;
+  severity: ExceptionItemSeverity;
+  state: ExceptionItemState;
+  entityType: ExceptionItemEntityType;
+  entityId: number;
+  deliveryId: number;
+  /** @maxLength 240 */
+  entityLabel: string;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  clientName: string | null;
+  /** @nullable */
+  scheduledDate: string | null;
+  triggeredAt: string;
+  /** @minimum 0 */
+  ageHours: number;
+  /** @minimum 0 */
+  thresholdValue: number;
+  thresholdUnit: ExceptionItemThresholdUnit;
+  /**
+     * @maxLength 80
+     * @nullable
+     */
+  lastMilestoneKey: string | null;
+  /** @nullable */
+  lastMilestoneAt: string | null;
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  itemName: string | null;
+  /** @nullable */
+  acknowledgedAt: string | null;
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  acknowledgedBy: string | null;
+}
+
+export interface ExceptionSummary {
+  total: number;
+  overdueShipments: number;
+  dueSoonShipments: number;
+  stalledMilestones: number;
+  returnApprovalsOverdue: number;
+  newCount: number;
+  acknowledgedCount: number;
+}
+
+export interface ExceptionListResponse {
+  items: ExceptionItem[];
+  summary: ExceptionSummary;
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ExceptionAcknowledgement {
+  /** @maxLength 200 */
+  exceptionKey: string;
+  acknowledgedAt: string;
+  /** @maxLength 160 */
+  acknowledgedBy: string;
+}
+
+export interface ExceptionAcknowledgeInput {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  today: string;
+}
+
+export type ExceptionSlaRuleRuleKey = typeof ExceptionSlaRuleRuleKey[keyof typeof ExceptionSlaRuleRuleKey];
+
+
+export const ExceptionSlaRuleRuleKey = {
+  due_soon: 'due_soon',
+  stalled_milestone: 'stalled_milestone',
+  return_approval: 'return_approval',
+} as const;
+
+export type ExceptionSlaRuleThresholdUnit = typeof ExceptionSlaRuleThresholdUnit[keyof typeof ExceptionSlaRuleThresholdUnit];
+
+
+export const ExceptionSlaRuleThresholdUnit = {
+  days: 'days',
+  hours: 'hours',
+} as const;
+
+export interface ExceptionSlaRule {
+  ruleKey: ExceptionSlaRuleRuleKey;
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  thresholdValue: number;
+  thresholdUnit: ExceptionSlaRuleThresholdUnit;
+  updatedAt: string;
+}
+
+export type ExceptionSlaRuleUpdateRuleKey = typeof ExceptionSlaRuleUpdateRuleKey[keyof typeof ExceptionSlaRuleUpdateRuleKey];
+
+
+export const ExceptionSlaRuleUpdateRuleKey = {
+  due_soon: 'due_soon',
+  stalled_milestone: 'stalled_milestone',
+  return_approval: 'return_approval',
+} as const;
+
+export interface ExceptionSlaRuleUpdate {
+  ruleKey: ExceptionSlaRuleUpdateRuleKey;
+  /**
+     * @minimum 1
+     * @maximum 720
+     */
+  thresholdValue: number;
+}
+
+export interface ExceptionSlaRulesInput {
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  rules: ExceptionSlaRuleUpdate[];
+}
+
+export interface ExceptionSlaRulesResponse {
+  rules: ExceptionSlaRule[];
+}
+
 export type AuditEventAction = typeof AuditEventAction[keyof typeof AuditEventAction];
 
 
@@ -463,6 +639,8 @@ export const AuditEventAction = {
   receiptissued: 'receipt.issued',
   receiptpaid: 'receipt.paid',
   receiptrefunded: 'receipt.refunded',
+  exceptionacknowledged: 'exception.acknowledged',
+  exceptionsla_rules_updated: 'exception.sla_rules_updated',
 } as const;
 
 export type AuditEventEntityType = typeof AuditEventEntityType[keyof typeof AuditEventEntityType];
@@ -472,6 +650,7 @@ export const AuditEventEntityType = {
   shipment: 'shipment',
   receipt: 'receipt',
   return: 'return',
+  exception: 'exception',
 } as const;
 
 /**
@@ -484,6 +663,7 @@ export const AuditEventRelatedEntityType = {
   shipment: 'shipment',
   receipt: 'receipt',
   return: 'return',
+  exception: 'exception',
 } as const;
 
 export type AuditEventDetails = { [key: string]: unknown };
@@ -784,6 +964,37 @@ export type GetDashboardExceptionsParams = {
 today: string;
 };
 
+export type ListExceptionsParams = {
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+today: string;
+type?: ExceptionType;
+state?: ListExceptionsState;
+/**
+ * @maxLength 120
+ */
+search?: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minimum 0
+ * @maximum 10000
+ */
+offset?: number;
+};
+
+export type ListExceptionsState = typeof ListExceptionsState[keyof typeof ListExceptionsState];
+
+
+export const ListExceptionsState = {
+  new: 'new',
+  acknowledged: 'acknowledged',
+} as const;
+
 export type ListAuditEventsParams = {
 /**
  * @maxLength 120
@@ -817,6 +1028,8 @@ export const ListAuditEventsAction = {
   receiptissued: 'receipt.issued',
   receiptpaid: 'receipt.paid',
   receiptrefunded: 'receipt.refunded',
+  exceptionacknowledged: 'exception.acknowledged',
+  exceptionsla_rules_updated: 'exception.sla_rules_updated',
 } as const;
 
 export type ListAuditEventsEntityType = typeof ListAuditEventsEntityType[keyof typeof ListAuditEventsEntityType];
@@ -826,6 +1039,7 @@ export const ListAuditEventsEntityType = {
   shipment: 'shipment',
   receipt: 'receipt',
   return: 'return',
+  exception: 'exception',
 } as const;
 
 export type ExportDeliveriesExcelParams = {

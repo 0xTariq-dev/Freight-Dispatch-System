@@ -17,6 +17,7 @@ import auditRouter from "./audit";
 import rolesRouter from "./roles";
 import deliveryOperationsRouter from "./delivery-operations";
 import reconciliationRouter from "./reconciliation";
+import exceptionsRouter from "./exceptions";
 import { userHasPermission, type AccessAction, type AccessModule } from "../lib/access-control";
 
 const router: IRouter = Router();
@@ -54,6 +55,8 @@ router.use(async (req: Request, res: Response, next: NextFunction): Promise<void
     };
   } else if (path.startsWith("/dashboard")) {
     requirement = { module: "dashboard", action: "view" };
+  } else if (path.startsWith("/exceptions")) {
+    requirement = { module: "deliveries", action: method === "GET" ? "view" : "edit" };
   } else if (path.startsWith("/deliveries")) {
     const isConditionReview = path.includes("/condition");
     const isDeliveryRecord = path.includes("/milestones") || path.includes("/proof");
@@ -117,6 +120,7 @@ router.use(async (req: Request, res: Response, next: NextFunction): Promise<void
 router.use(rolesRouter);
 router.use(deliveryOperationsRouter);
 router.use(reconciliationRouter);
+router.use(exceptionsRouter);
 router.use(clientsRouter);
 router.use(itemsRouter);
 router.use(deliveriesRouter);

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   accessRolesTable,
   db,
+  exceptionSlaRulesTable,
   usersTable,
   type ModulePermissionMap,
 } from "@workspace/db";
@@ -63,6 +64,17 @@ export async function seedAccessControl() {
           permissions: role.permissions,
           updatedAt: new Date(),
         },
+      });
+    }
+
+    const defaultExceptionRules = [
+      { ruleKey: "due_soon", thresholdValue: 1 },
+      { ruleKey: "stalled_milestone", thresholdValue: 24 },
+      { ruleKey: "return_approval", thresholdValue: 24 },
+    ];
+    for (const rule of defaultExceptionRules) {
+      await db.insert(exceptionSlaRulesTable).values(rule).onConflictDoNothing({
+        target: exceptionSlaRulesTable.ruleKey,
       });
     }
 

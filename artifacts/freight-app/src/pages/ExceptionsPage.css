@@ -1,0 +1,118 @@
+.exceptions-page {
+  --ex-ink: var(--color-foreground);
+  --ex-muted: var(--color-muted-foreground);
+  --ex-line: var(--color-border);
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+  color: var(--ex-ink);
+}
+.exceptions-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--ex-line);
+}
+.exceptions-heading h1 { margin: 5px 0 6px; font-size: clamp(1.55rem, 3vw, 2.15rem); letter-spacing: -.035em; line-height: 1.18; }
+.exceptions-heading p, .sla-panel-title p { margin: 0; color: var(--ex-muted); font-size: .78rem; line-height: 1.55; }
+.exceptions-heading > button { flex: 0 0 auto; gap: 8px; }
+.exception-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.exception-summary-tile { position: relative; display: grid; min-height: 88px; align-content: space-between; gap: 8px; padding: 14px 16px; overflow: hidden; background: color-mix(in oklab, var(--color-primary) 5%, var(--color-card)); border: 1px solid var(--ex-line); border-radius: var(--radius-lg); }
+.exception-summary-tile::after { position: absolute; inset-inline-end: -18px; bottom: -28px; width: 78px; height: 78px; border: 1px solid color-mix(in oklab, var(--color-primary) 14%, transparent); border-radius: 50%; content: ""; }
+.exception-summary-tile span { color: var(--ex-muted); font-size: .7rem; }
+.exception-summary-tile strong { font-family: var(--font-mono); font-size: 1.45rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.exception-summary-new { background: color-mix(in oklab, var(--color-warning) 8%, var(--color-card)); }
+.exception-summary-urgent { background: color-mix(in oklab, var(--color-destructive) 6%, var(--color-card)); }
+.exception-summary-urgent strong { color: var(--color-destructive); }
+.sla-panel, .exceptions-queue { min-width: 0; background: var(--color-card); border: 1px solid var(--ex-line); border-radius: var(--radius-lg); box-shadow: var(--freight-card-shadow); }
+.sla-panel { display: grid; grid-template-columns: minmax(170px, .75fr) minmax(0, 2fr); align-items: center; gap: 20px; padding: 17px 19px; }
+.sla-panel-title { display: flex; align-items: flex-start; gap: 11px; }
+.sla-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 10%, var(--color-card)); border-radius: var(--radius-md); }
+.sla-panel-title h2 { margin: 1px 0 5px; font-size: .86rem; }
+.sla-panel-title p { font-size: .68rem; }
+.sla-controls { display: flex; min-width: 0; align-items: end; gap: 10px; }
+.sla-field { display: grid; min-width: 0; flex: 1; gap: 5px; color: var(--ex-muted); font-size: .66rem; }
+.sla-input-wrap { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.sla-input-wrap input { min-width: 52px; height: 36px; padding-inline: 9px; font-family: var(--font-mono); font-size: .8rem; }
+.sla-input-wrap small { white-space: nowrap; }
+.sla-controls > button { min-height: 36px; white-space: nowrap; }
+.sla-skeleton { height: 35px; background: linear-gradient(90deg, var(--color-muted), color-mix(in oklab, var(--color-card) 78%, var(--color-muted)), var(--color-muted)); background-size: 180% 100%; border-radius: var(--radius-sm); animation: exception-shimmer 1.4s ease-in-out infinite; }
+.sla-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--color-destructive); font-size: .75rem; }
+.queue-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 19px 14px; }
+.queue-heading h2 { margin: 3px 0 0; font-size: 1rem; letter-spacing: -.02em; }
+.queue-total { color: var(--ex-ink); font-family: var(--font-mono); font-size: .9rem; font-weight: 650; }
+.queue-total span { color: var(--ex-muted); font-family: var(--font-sans); font-size: .68rem; font-weight: 400; }
+.exception-filters { display: flex; align-items: end; gap: 10px; padding: 0 19px 15px; }
+.exception-search { display: flex; min-width: 180px; min-height: 38px; flex: 1; align-items: center; gap: 8px; padding-inline: 11px; color: var(--ex-muted); background: var(--color-background); border: 1px solid var(--ex-line); border-radius: var(--radius-md); }
+.exception-search:focus-within { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+.exception-search input { height: 34px !important; min-width: 0; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; font-size: .74rem !important; }
+.exception-search input:focus-visible { outline: 0 !important; }
+.exception-select-label { display: grid; min-width: 150px; gap: 4px; color: var(--ex-muted); font-size: .64rem; }
+.exception-select-label select { width: 100%; height: 38px; padding: 0 10px; color: var(--ex-ink); background: var(--color-background); border: 1px solid var(--ex-line); border-radius: var(--radius-md); font-size: .72rem; }
+.exception-select-label select:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+.exception-table-scroll { max-width: 100%; overflow-x: auto; scrollbar-color: var(--ex-line) transparent; scrollbar-width: thin; }
+.exception-table { min-width: 780px; border-collapse: collapse; text-align: start; }
+.exception-table th { padding: 10px 13px; color: var(--ex-muted); background: color-mix(in oklab, var(--color-muted) 46%, var(--color-card)); border-top: 1px solid var(--ex-line); border-bottom: 1px solid var(--ex-line); font-size: .64rem; font-weight: 600; white-space: nowrap; }
+.exception-table td { padding: 11px 13px; border-bottom: 1px solid color-mix(in oklab, var(--ex-line) 76%, transparent); vertical-align: middle; font-size: .72rem; }
+.exception-table tbody tr:last-child td { border-bottom: 0; }
+.exception-table tbody tr:hover { background: color-mix(in oklab, var(--color-primary) 3%, transparent); }
+.exception-table td:last-child { width: 112px; text-align: end; }
+.exception-table td:last-child button { min-height: 33px; }
+.exception-type-cell, .exception-entity, .exception-age { display: flex; min-width: 0; align-items: flex-start; gap: 9px; }
+.exception-type-cell > div, .exception-entity, .exception-age { display: grid; gap: 4px; }
+.exception-type-cell strong, .exception-entity strong, .exception-age strong { color: var(--ex-ink); font-size: .72rem; font-weight: 620; }
+.exception-type-cell small, .exception-entity small, .exception-age small, .exception-ack-by { color: var(--ex-muted); font-size: .62rem; line-height: 1.4; }
+.exception-entity strong { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exception-severity-mark { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; color: var(--color-warning); background: color-mix(in oklab, var(--color-warning) 12%, var(--color-card)); border-radius: var(--radius-sm); }
+.exception-severity-mark.urgent { color: var(--color-destructive); background: color-mix(in oklab, var(--color-destructive) 11%, var(--color-card)); }
+.exception-age strong { display: flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.exception-age strong svg { color: var(--color-primary); }
+.exception-state-pill { display: inline-flex; min-height: 23px; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: .62rem; font-weight: 600; white-space: nowrap; }
+.exception-state-pill.new { color: var(--color-warning-foreground); background: color-mix(in oklab, var(--color-warning) 15%, var(--color-card)); }
+.exception-state-pill.acknowledged { color: var(--color-success-foreground); background: color-mix(in oklab, var(--color-success) 13%, var(--color-card)); }
+.exception-ack-by { display: block; margin-top: 4px; max-width: 120px; overflow-wrap: anywhere; }
+.exception-ack-check { display: inline-grid; width: 28px; height: 28px; place-items: center; color: var(--color-success); background: color-mix(in oklab, var(--color-success) 11%, var(--color-card)); border-radius: 50%; }
+.exception-muted { color: var(--ex-muted); }
+.exception-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 19px; color: var(--ex-muted); border-top: 1px solid var(--ex-line); font-size: .67rem; }
+.exception-pagination > div { display: flex; gap: 7px; }
+.exception-pagination button { min-height: 34px; }
+.exception-state { display: grid; min-height: 215px; justify-items: center; align-content: center; gap: 8px; padding: 24px; color: var(--ex-muted); text-align: center; }
+.exception-state strong { color: var(--ex-ink); font-size: .87rem; }
+.exception-state > span:not(.exception-empty-mark) { font-size: .72rem; }
+.exception-state-error > svg { color: var(--color-destructive); }
+.exception-state-error button { margin-top: 5px; }
+.exception-empty-mark { display: grid; width: 40px; height: 40px; place-items: center; color: var(--color-success); background: color-mix(in oklab, var(--color-success) 12%, var(--color-card)); border-radius: 50%; }
+.exception-loading { display: grid; gap: 8px; padding: 18px; }
+.exception-loading span { height: 42px; background: linear-gradient(90deg, var(--color-muted), color-mix(in oklab, var(--color-card) 78%, var(--color-muted)), var(--color-muted)); background-size: 180% 100%; border-radius: var(--radius-md); animation: exception-shimmer 1.4s ease-in-out infinite; }
+.exception-loading span:nth-child(2) { animation-delay: .12s; }.exception-loading span:nth-child(3) { animation-delay: .24s; }
+.exception-footnote { display: flex; align-items: center; gap: 7px; margin: -8px 0 0; color: var(--ex-muted); font-size: .68rem; }
+.exception-footnote svg { flex: 0 0 auto; color: var(--color-primary); }
+.exceptions-page button:focus-visible, .exceptions-page input:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+.exceptions-page .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@keyframes exception-shimmer { 50% { opacity: .5; } }
+@media (max-width: 780px) {
+  .sla-panel { grid-template-columns: 1fr; gap: 14px; }
+  .exception-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .exceptions-page { gap: 14px; }
+  .exceptions-heading { align-items: flex-start; }
+  .exceptions-heading > button { min-height: 38px; padding-inline: 10px; }
+  .exceptions-heading p { max-width: 34ch; }
+  .exception-summary-tile { min-height: 76px; padding: 11px 12px; }
+  .sla-panel { padding: 14px; }
+  .sla-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sla-controls > button { grid-column: 1 / -1; }
+  .queue-heading { padding: 14px 13px 12px; }
+  .exception-filters { display: grid; grid-template-columns: 1fr 1fr; padding: 0 13px 13px; gap: 8px; }
+  .exception-search { grid-column: 1 / -1; width: 100%; }
+  .exception-select-label { min-width: 0; }
+  .exception-pagination { align-items: flex-start; flex-direction: column; padding: 11px 13px; }
+  .exception-pagination > div { width: 100%; }
+  .exception-pagination button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exceptions-page *, .exceptions-page *::before, .exceptions-page *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

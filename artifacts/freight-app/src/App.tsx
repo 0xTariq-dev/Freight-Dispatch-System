@@ -82,9 +82,13 @@ const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const AuditHistoryPage = lazy(() => import('@/pages/AuditHistoryPage'));
 const AccessControlPage = lazy(() => import('@/pages/AccessControlPage'));
 const ReconciliationPage = lazy(() => import('@/pages/ReconciliationPage'));
+const ExceptionsPage = lazy(() => import('@/pages/ExceptionsPage'));
 const DashboardWidgets = lazy(() => import('@/components/dashboard/DashboardWidgets'));
 function SuspendedReportsPage() {
   return <Suspense fallback={<LoadingBlock />}><ReportsPage /></Suspense>;
+}
+function SuspendedExceptionsPage() {
+  return <Suspense fallback={<LoadingBlock />}><ExceptionsPage /></Suspense>;
 }
 function AdminAuditHistoryRoute() {
   const auth = useAuth();
@@ -117,7 +121,7 @@ function ReconciliationRoute() {
 const queryClient = new QueryClient();
 type DataGridFeatures = import('@workspace/askolo-design-system/components/reui/data-grid/data-grid').DataGridFeatures;
 type ClientRecord = { id:number; name:string; email:string; phone:string; address:string; company?:string|null; notes?:string|null };
-type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | 'reports' | 'audit' | 'roles' | 'reconciliation';
+type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'exceptions' | 'receipts' | 'reports' | 'audit' | 'roles' | 'reconciliation';
 type NoticeAction = { label: string; onClick: () => void };
 type Notice = { message: string; error?: boolean; info?: boolean; action?: NoticeAction } | null;
 const getStatusNames = getDeliveryStatusNames;
@@ -138,6 +142,7 @@ const getRoutes = (locale: 'ar'|'en', user: AuthUser | null): { key: PageKey; pa
   return [
     { key: 'dashboard', path: '/', label: translateText('نظرة عامة', locale), icon: LayoutDashboard },
     { key: 'deliveries', path: '/deliveries', label: translateText('الشحنات', locale), icon: Truck },
+    { key: 'exceptions', path: '/exceptions', label: locale === 'ar' ? 'مركز الاستثناءات' : 'Exceptions', icon: CircleAlert },
     { key: 'clients', path: '/clients', label: translateText('العملاء', locale), icon: Users },
     { key: 'items', path: '/items', label: translateText('المخزون', locale), icon: Package },
     { key: 'receipts', path: '/receipts', label: translateText('الإيصالات', locale), icon: ReceiptText },
@@ -147,7 +152,7 @@ const getRoutes = (locale: 'ar'|'en', user: AuthUser | null): { key: PageKey; pa
       { key: 'audit' as const, path: '/audit', label: locale === 'ar' ? 'سجل التدقيق' : 'Audit history', icon: ClipboardList },
       { key: 'roles' as const, path: '/roles', label: locale === 'ar' ? 'إدارة الصلاحيات' : 'Access control', icon: ShieldCheck },
     ] : []),
-  ].filter((route) => route.key === 'audit' || route.key === 'roles' || canView(route.key === 'items' ? 'inventory' : route.key));
+  ].filter((route) => route.key === 'audit' || route.key === 'roles' || canView(route.key === 'items' ? 'inventory' : route.key === 'exceptions' ? 'deliveries' : route.key));
 };
 
 type BreadcrumbRegistration = {
@@ -201,6 +206,7 @@ function AuthenticatedRoutes() {
       <Route path="/items/:id" component={ItemDetailPage}/>
       <Route path="/deliveries" component={DeliveriesPage}/>
       <Route path="/deliveries/:id" component={DeliveryDetailPage}/>
+      <Route path="/exceptions" component={SuspendedExceptionsPage}/>
       <Route path="/receipts" component={ReceiptsPage}/>
       <Route path="/receipts/:id" component={ReceiptDetailPage}/>
       <Route path="/audit" component={AdminAuditHistoryRoute}/>
@@ -275,6 +281,7 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
   const routes = getRoutes(locale, user);
   const requiredModule = location === '/' ? 'dashboard'
     : location.startsWith('/deliveries') ? 'deliveries'
+      : location.startsWith('/exceptions') ? 'deliveries'
       : location.startsWith('/clients') ? 'clients'
         : location.startsWith('/items') ? 'inventory'
           : location.startsWith('/receipts') ? 'receipts'

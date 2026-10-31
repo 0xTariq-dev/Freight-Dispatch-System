@@ -1213,6 +1213,166 @@ export const GetDashboardExceptionsResponse = zod.object({
 
 
 /**
+ * @summary List active operational exceptions
+ */
+export const listExceptionsQueryTodayRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+export const listExceptionsQuerySearchMax = 120;
+
+export const listExceptionsQueryLimitDefault = 50;
+export const listExceptionsQueryLimitMax = 100;
+
+export const listExceptionsQueryOffsetDefault = 0;
+export const listExceptionsQueryOffsetMin = 0;
+export const listExceptionsQueryOffsetMax = 10000;
+
+
+
+export const ListExceptionsQueryParams = zod.object({
+  "today": zod.coerce.string().regex(listExceptionsQueryTodayRegExp),
+  "type": zod.enum(['overdue_shipment', 'due_soon_shipment', 'stalled_milestone', 'return_approval_overdue']).optional(),
+  "state": zod.enum(['new', 'acknowledged']).optional(),
+  "search": zod.coerce.string().max(listExceptionsQuerySearchMax).optional(),
+  "limit": zod.coerce.number().min(1).max(listExceptionsQueryLimitMax).default(listExceptionsQueryLimitDefault),
+  "offset": zod.coerce.number().min(listExceptionsQueryOffsetMin).max(listExceptionsQueryOffsetMax).default(listExceptionsQueryOffsetDefault)
+})
+
+export const listExceptionsResponseItemsItemIdMax = 200;
+
+export const listExceptionsResponseItemsItemEntityLabelMax = 240;
+
+export const listExceptionsResponseItemsItemClientNameMax = 200;
+
+export const listExceptionsResponseItemsItemAgeHoursMin = 0;
+
+export const listExceptionsResponseItemsItemThresholdValueMin = 0;
+
+export const listExceptionsResponseItemsItemLastMilestoneKeyMax = 80;
+
+export const listExceptionsResponseItemsItemItemNameMax = 200;
+
+export const listExceptionsResponseItemsItemAcknowledgedByMax = 160;
+
+
+
+export const ListExceptionsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string().max(listExceptionsResponseItemsItemIdMax),
+  "type": zod.enum(['overdue_shipment', 'due_soon_shipment', 'stalled_milestone', 'return_approval_overdue']),
+  "severity": zod.enum(['warning', 'urgent']),
+  "state": zod.enum(['new', 'acknowledged']),
+  "entityType": zod.enum(['shipment', 'return']),
+  "entityId": zod.number(),
+  "deliveryId": zod.number(),
+  "entityLabel": zod.string().max(listExceptionsResponseItemsItemEntityLabelMax),
+  "clientName": zod.string().max(listExceptionsResponseItemsItemClientNameMax).nullable(),
+  "scheduledDate": zod.coerce.date().nullable(),
+  "triggeredAt": zod.coerce.date(),
+  "ageHours": zod.number().min(listExceptionsResponseItemsItemAgeHoursMin),
+  "thresholdValue": zod.number().min(listExceptionsResponseItemsItemThresholdValueMin),
+  "thresholdUnit": zod.enum(['hours', 'days']),
+  "lastMilestoneKey": zod.string().max(listExceptionsResponseItemsItemLastMilestoneKeyMax).nullable(),
+  "lastMilestoneAt": zod.coerce.date().nullable(),
+  "itemName": zod.string().max(listExceptionsResponseItemsItemItemNameMax).nullable(),
+  "acknowledgedAt": zod.coerce.date().nullable(),
+  "acknowledgedBy": zod.string().max(listExceptionsResponseItemsItemAcknowledgedByMax).nullable()
+})),
+  "summary": zod.object({
+  "total": zod.number(),
+  "overdueShipments": zod.number(),
+  "dueSoonShipments": zod.number(),
+  "stalledMilestones": zod.number(),
+  "returnApprovalsOverdue": zod.number(),
+  "newCount": zod.number(),
+  "acknowledgedCount": zod.number()
+}),
+  "total": zod.number(),
+  "limit": zod.number(),
+  "offset": zod.number()
+})
+
+
+/**
+ * @summary Mark an active exception as acknowledged
+ */
+export const acknowledgeExceptionPathExceptionKeyMax = 200;
+
+
+export const acknowledgeExceptionPathExceptionKeyRegExp = new RegExp('^[a-z_]+:[a-z]+:[0-9]+:[0-9]+$');
+
+
+export const AcknowledgeExceptionParams = zod.object({
+  "exceptionKey": zod.coerce.string().min(1).max(acknowledgeExceptionPathExceptionKeyMax).regex(acknowledgeExceptionPathExceptionKeyRegExp)
+})
+
+export const acknowledgeExceptionBodyTodayRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const AcknowledgeExceptionBody = zod.object({
+  "today": zod.string().regex(acknowledgeExceptionBodyTodayRegExp)
+})
+
+export const acknowledgeExceptionResponseExceptionKeyMax = 200;
+
+export const acknowledgeExceptionResponseAcknowledgedByMax = 160;
+
+
+
+export const AcknowledgeExceptionResponse = zod.object({
+  "exceptionKey": zod.string().max(acknowledgeExceptionResponseExceptionKeyMax),
+  "acknowledgedAt": zod.coerce.date(),
+  "acknowledgedBy": zod.string().max(acknowledgeExceptionResponseAcknowledgedByMax)
+})
+
+
+/**
+ * @summary Get configurable exception thresholds
+ */
+export const getExceptionSlaRulesResponseRulesItemThresholdValueMax = 720;
+
+
+
+export const GetExceptionSlaRulesResponse = zod.object({
+  "rules": zod.array(zod.object({
+  "ruleKey": zod.enum(['due_soon', 'stalled_milestone', 'return_approval']),
+  "thresholdValue": zod.number().min(1).max(getExceptionSlaRulesResponseRulesItemThresholdValueMax),
+  "thresholdUnit": zod.enum(['days', 'hours']),
+  "updatedAt": zod.coerce.date()
+}))
+})
+
+
+/**
+ * @summary Update exception thresholds
+ */
+export const updateExceptionSlaRulesBodyRulesItemThresholdValueMax = 720;
+
+export const updateExceptionSlaRulesBodyRulesMin = 3;
+export const updateExceptionSlaRulesBodyRulesMax = 3;
+
+
+
+export const UpdateExceptionSlaRulesBody = zod.object({
+  "rules": zod.array(zod.object({
+  "ruleKey": zod.enum(['due_soon', 'stalled_milestone', 'return_approval']),
+  "thresholdValue": zod.number().min(1).max(updateExceptionSlaRulesBodyRulesItemThresholdValueMax)
+})).min(updateExceptionSlaRulesBodyRulesMin).max(updateExceptionSlaRulesBodyRulesMax)
+})
+
+export const updateExceptionSlaRulesResponseRulesItemThresholdValueMax = 720;
+
+
+
+export const UpdateExceptionSlaRulesResponse = zod.object({
+  "rules": zod.array(zod.object({
+  "ruleKey": zod.enum(['due_soon', 'stalled_milestone', 'return_approval']),
+  "thresholdValue": zod.number().min(1).max(updateExceptionSlaRulesResponseRulesItemThresholdValueMax),
+  "thresholdUnit": zod.enum(['days', 'hours']),
+  "updatedAt": zod.coerce.date()
+}))
+})
+
+
+/**
  * @summary Top clients by delivered revenue
  */
 export const GetDashboardTopClientsResponseItem = zod.object({
@@ -1239,8 +1399,8 @@ export const listAuditEventsQueryPageSizeMax = 100;
 
 export const ListAuditEventsQueryParams = zod.object({
   "search": zod.coerce.string().max(listAuditEventsQuerySearchMax).optional(),
-  "action": zod.enum(['shipment.created', 'shipment.updated', 'shipment.status_changed', 'shipment.cancelled', 'return.recorded', 'return.condition_reviewed', 'receipt.issued', 'receipt.paid', 'receipt.refunded']).optional(),
-  "entityType": zod.enum(['shipment', 'receipt', 'return']).optional(),
+  "action": zod.enum(['shipment.created', 'shipment.updated', 'shipment.status_changed', 'shipment.cancelled', 'return.recorded', 'return.condition_reviewed', 'receipt.issued', 'receipt.paid', 'receipt.refunded', 'exception.acknowledged', 'exception.sla_rules_updated']).optional(),
+  "entityType": zod.enum(['shipment', 'receipt', 'return', 'exception']).optional(),
   "from": zod.date().optional(),
   "to": zod.date().optional(),
   "page": zod.coerce.number().min(1).default(listAuditEventsQueryPageDefault),
@@ -1252,11 +1412,11 @@ export const ListAuditEventsResponse = zod.object({
   "id": zod.number(),
   "actorUserId": zod.string().nullable(),
   "actorName": zod.string(),
-  "action": zod.enum(['shipment.created', 'shipment.updated', 'shipment.status_changed', 'shipment.cancelled', 'return.recorded', 'return.condition_reviewed', 'receipt.issued', 'receipt.paid', 'receipt.refunded']),
-  "entityType": zod.enum(['shipment', 'receipt', 'return']),
+  "action": zod.enum(['shipment.created', 'shipment.updated', 'shipment.status_changed', 'shipment.cancelled', 'return.recorded', 'return.condition_reviewed', 'receipt.issued', 'receipt.paid', 'receipt.refunded', 'exception.acknowledged', 'exception.sla_rules_updated']),
+  "entityType": zod.enum(['shipment', 'receipt', 'return', 'exception']),
   "entityId": zod.number(),
   "entityLabel": zod.string(),
-  "relatedEntityType": zod.union([zod.literal('shipment'),zod.literal('receipt'),zod.literal('return'),zod.literal(null)]).nullable(),
+  "relatedEntityType": zod.union([zod.literal('shipment'),zod.literal('receipt'),zod.literal('return'),zod.literal('exception'),zod.literal(null)]).nullable(),
   "relatedEntityId": zod.number().nullable(),
   "relatedEntityLabel": zod.string().nullable(),
   "details": zod.record(zod.string(), zod.unknown()),

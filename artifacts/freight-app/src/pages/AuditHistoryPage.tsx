@@ -38,6 +38,8 @@ function eventLabel(action: AuditAction, locale: 'ar' | 'en') {
     'receipt.issued': ['إصدار إيصال', 'Receipt issued'],
     'receipt.paid': ['تسجيل سداد الإيصال', 'Receipt marked paid'],
     'receipt.refunded': ['تسجيل استرداد', 'Refund recorded'],
+    'exception.acknowledged': ['الإقرار باستثناء تشغيلي', 'Operational exception acknowledged'],
+    'exception.sla_rules_updated': ['تحديث حدود اتفاقية الخدمة', 'Exception SLA thresholds updated'],
   };
   return labels[action][locale === 'ar' ? 0 : 1];
 }
@@ -126,6 +128,10 @@ function detailSummary(event: AuditEvent, locale: 'ar' | 'en') {
 function entityHref(event: AuditEvent) {
   if (event.entityType === 'shipment') return `/deliveries/${event.entityId}`;
   if (event.entityType === 'receipt') return `/receipts/${event.entityId}`;
+  if (event.entityType === 'exception' && event.relatedEntityType === 'shipment' && event.relatedEntityId) {
+    return `/deliveries/${event.relatedEntityId}`;
+  }
+  if (event.entityType === 'exception' && event.entityId > 0) return `/deliveries/${event.entityId}`;
   if (event.relatedEntityType === 'shipment' && event.relatedEntityId) {
     return `/deliveries/${event.relatedEntityId}`;
   }
@@ -137,6 +143,7 @@ function entityTypeLabel(type: AuditEntityType, locale: 'ar' | 'en') {
     shipment: ['شحنة', 'Shipment'],
     receipt: ['إيصال', 'Receipt'],
     return: ['مرتجع', 'Return'],
+    exception: ['استثناء', 'Exception'],
   };
   return labels[type][locale === 'ar' ? 0 : 1];
 }
@@ -221,6 +228,8 @@ export default function AuditHistoryPage() {
                   'receipt.issued': true,
                   'receipt.paid': true,
                   'receipt.refunded': true,
+                  'exception.acknowledged': true,
+                  'exception.sla_rules_updated': true,
                 }) as AuditAction[]).map((value) => <option key={value} value={value}>{eventLabel(value, locale)}</option>)}
               </select>
             </label>
@@ -228,7 +237,7 @@ export default function AuditHistoryPage() {
               <span>{text('السجل', 'Record type', locale)}</span>
               <select id="audit-entity" value={entityType} onChange={(event) => { setEntityType(event.currentTarget.value as AuditEntityType | ''); setPage(1); }}>
                 <option value="">{text('كل السجلات', 'All records', locale)}</option>
-                {(['shipment', 'receipt', 'return'] as AuditEntityType[]).map((value) => <option key={value} value={value}>{entityTypeLabel(value, locale)}</option>)}
+                {(['shipment', 'receipt', 'return', 'exception'] as AuditEntityType[]).map((value) => <option key={value} value={value}>{entityTypeLabel(value, locale)}</option>)}
               </select>
             </label>
             <label htmlFor="audit-from">

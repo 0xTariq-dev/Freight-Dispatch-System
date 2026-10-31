@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'wouter';
+import { useAuth } from '@workspace/replit-auth-web';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
   Bar,
@@ -30,6 +32,7 @@ import {
   getGetDeliveryQueryKey,
   getGetDeliveryStatusBreakdownQueryKey,
   getGetRevenueByMonthQueryKey,
+  getListExceptionsQueryKey,
   getListDeliveriesQueryKey,
   useGetDashboardExceptions,
   useGetDashboardOperations,
@@ -37,6 +40,7 @@ import {
   useGetDashboardTopClients,
   useGetDeliveryStatusBreakdown,
   useGetRevenueByMonth,
+  useListExceptions,
   useUpdateDeliveryStatus,
 } from '@workspace/api-client-react';
 import type {
@@ -509,17 +513,33 @@ function OperationsWidget({
   canReviewReturns: boolean;
 }) {
   const { locale } = useLanguage();
+  const auth = useAuth();
+  const canViewExceptionQueue = auth.user?.role === 'admin'
+    || Boolean(auth.user?.permissions?.deliveries?.some((action) => action === 'view' || action === 'manage'));
   const exceptions = useGetDashboardExceptions({ today });
+  const exceptionQueue = useListExceptions({ today, limit: 1, offset: 0 }, {
+    query: { queryKey: getListExceptionsQueryKey({ today, limit: 1, offset: 0 }), refetchInterval: 60_000, enabled: canViewExceptionQueue },
+  });
   useEffect(() => {
     const timer = window.setInterval(() => { void exceptions.refetch(); }, 60_000);
     return () => window.clearInterval(timer);
   }, [exceptions.refetch]);
+  useEffect(() => {
+    if (!canViewExceptionQueue) return;
+    const timer = window.setInterval(() => { void exceptionQueue.refetch(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [exceptionQueue.refetch, canViewExceptionQueue]);
   const data = exceptions.data;
+  const exceptionSummary = canViewExceptionQueue ? exceptionQueue.data?.summary : undefined;
   const summaries = data ? [
-    { key: 'overdue', label: text('شحنات متأخرة', 'Overdue shipments', locale), count: data.counts.overdueShipments, className: 'is-danger', icon: AlertCircle },
+    { key: 'overdue', label: text('شحنات متأخرة', 'Overdue shipments', locale), count: exceptionSummary?.overdueShipments ?? data.counts.overdueShipments, className: 'is-danger', icon: AlertCircle, type: canViewExceptionQueue ? 'overdue_shipment' : undefined },
+    { key: 'due', label: text('شحنات مستحقة قريباً', 'Due soon', locale), count: exceptionSummary?.dueSoonShipments ?? data.counts.dueSoonShipments, className: 'is-due', icon: CalendarClock, type: canViewExceptionQueue ? 'due_soon_shipment' : undefined },
+    ...(canViewExceptionQueue ? [
+      { key: 'stalled', label: text('مراحل متوقفة', 'Stalled milestones', locale), count: exceptionSummary?.stalledMilestones ?? 0, className: 'is-review', icon: Clock3, type: 'stalled_milestone' },
+      { key: 'approval', label: text('موافقات مرتجعة متأخرة', 'Overdue return approvals', locale), count: exceptionSummary?.returnApprovalsOverdue ?? 0, className: 'is-review', icon: ClipboardCheck, type: 'return_approval_overdue' },
+    ] : []),
     { key: 'returns', label: text('مرتجعات بانتظار الفحص', 'Returns to inspect', locale), count: data.counts.returnsAwaitingInspection, className: 'is-review', icon: ClipboardCheck },
     { key: 'receipts', label: text('إيصالات غير مدفوعة', 'Unpaid receipts', locale), count: data.counts.unpaidReceipts, className: 'is-financial', icon: ReceiptText },
-    { key: 'due', label: text('شحنات مستحقة قريباً', 'Due soon', locale), count: data.counts.dueSoonShipments, className: 'is-due', icon: CalendarClock },
   ] : [];
   const openException = (item: DashboardException) => {
     if (item.entityType === 'receipt') onOpenReceipt(item.entityId);
@@ -546,13 +566,21 @@ function OperationsWidget({
           title={text('مركز الاستثناءات', 'Operations exception center', locale)}
           description={text('مهام الشحن والإيصالات والمرتجعات التي تحتاج إلى متابعة.', 'Shipments, receipts, and returns that need attention.', locale)}
         />
+        {canViewExceptionQueue && <Link className="dw-exceptions-full-link" href="/exceptions" data-testid="link-all-exceptions">
+          {text('فتح قائمة الاستثناءات', 'Open exception queue', locale)}
+          <span aria-hidden="true">↗</span>
+        </Link>}
         {exceptions.isLoading ? <LoadingState label={text('جارٍ تحميل الاستثناءات', 'Loading operational exceptions', locale)} /> :
           exceptions.isError ? <QueryFailure retry={() => void exceptions.refetch()} locale={locale} /> :
             !data ? <EmptyState label={text('لا توجد بيانات متابعة.', 'No operational data.', locale)} /> :
               <>
                 <div className="dw-exception-summary" aria-label={text('ملخص الاستثناءات', 'Exception summary', locale)}>
-                  {summaries.map(({ key, label, count, className, icon: Icon }) => (
-                    <div key={key} className={`dw-exception-count ${className}`}>
+                  {summaries.map(({ key, label, count, className, icon: Icon, type }) => (
+                    type && canViewExceptionQueue ? <Link key={key} href={`/exceptions?type=${type}`} className={`dw-exception-count dw-exception-count-link ${className}`} data-testid={`link-exception-count-${type}`}>
+                      <Icon size={15} aria-hidden="true" />
+                      <span>{label}</span>
+                      <strong>{count.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</strong>
+                    </Link> : <div key={key} className={`dw-exception-count ${className}`} data-testid={`count-legacy-${key}`}>
                       <Icon size={15} aria-hidden="true" />
                       <span>{label}</span>
                       <strong>{count.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</strong>

@@ -19,4 +19,6 @@ export const AuditEventAction = {
   receiptissued: 'receipt.issued',
   receiptpaid: 'receipt.paid',
   receiptrefunded: 'receipt.refunded',
+  exceptionacknowledged: 'exception.acknowledged',
+  exceptionsla_rules_updated: 'exception.sla_rules_updated',
 } as const;

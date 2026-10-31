@@ -722,6 +722,102 @@ paths:
               schema:
                 $ref: "#/components/schemas/DashboardExceptions"
 
+  /exceptions:
+    get:
+      operationId: listExceptions
+      tags: [exceptions]
+      summary: List active operational exceptions
+      parameters:
+        - name: today
+          in: query
+          required: true
+          schema: { type: string, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+        - name: type
+          in: query
+          schema:
+            $ref: "#/components/schemas/ExceptionType"
+        - name: state
+          in: query
+          schema: { type: string, enum: [new, acknowledged] }
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 120 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 10000, default: 0 }
+      responses:
+        "200":
+          description: Active exception page and summary counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExceptionListResponse"
+        "400":
+          description: Invalid exception query
+
+  /exceptions/{exceptionKey}/acknowledge:
+    post:
+      operationId: acknowledgeException
+      tags: [exceptions]
+      summary: Mark an active exception as acknowledged
+      parameters:
+        - name: exceptionKey
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200, pattern: "^[a-z_]+:[a-z]+:[0-9]+:[0-9]+$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExceptionAcknowledgeInput"
+      responses:
+        "200":
+          description: Acknowledgement state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExceptionAcknowledgement"
+        "400":
+          description: Invalid exception key
+        "404":
+          description: Exception is no longer active
+
+  /admin/exception-sla:
+    get:
+      operationId: getExceptionSlaRules
+      tags: [exceptions]
+      summary: Get configurable exception thresholds
+      responses:
+        "200":
+          description: Current SLA thresholds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExceptionSlaRulesResponse"
+    put:
+      operationId: updateExceptionSlaRules
+      tags: [exceptions]
+      summary: Update exception thresholds
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExceptionSlaRulesInput"
+      responses:
+        "200":
+          description: Updated SLA thresholds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExceptionSlaRulesResponse"
+        "400":
+          description: Invalid threshold values
+
   /dashboard/top-clients:
     get:
       operationId: getDashboardTopClients
@@ -750,10 +846,10 @@ paths:
           in: query
           schema:
             type: string
-            enum: [shipment.created, shipment.updated, shipment.status_changed, shipment.cancelled, return.recorded, return.condition_reviewed, receipt.issued, receipt.paid, receipt.refunded]
+            enum: [shipment.created, shipment.updated, shipment.status_changed, shipment.cancelled, return.recorded, return.condition_reviewed, receipt.issued, receipt.paid, receipt.refunded, exception.acknowledged, exception.sla_rules_updated]
         - name: entityType
           in: query
-          schema: { type: string, enum: [shipment, receipt, return] }
+          schema: { type: string, enum: [shipment, receipt, return, exception] }
         - name: from
           in: query
           schema: { type: string, format: date }
@@ -1667,6 +1763,106 @@ components:
         dueDate: { type: ["string", "null"], format: date-time }
         amount: { type: ["number", "null"] }
 
+    ExceptionType:
+      type: string
+      enum: [overdue_shipment, due_soon_shipment, stalled_milestone, return_approval_overdue]
+
+    ExceptionItem:
+      type: object
+      required: [id, type, severity, state, entityType, entityId, deliveryId, entityLabel, clientName, scheduledDate, triggeredAt, ageHours, thresholdValue, thresholdUnit, lastMilestoneKey, lastMilestoneAt, itemName, acknowledgedAt, acknowledgedBy]
+      properties:
+        id: { type: string, maxLength: 200 }
+        type: { $ref: "#/components/schemas/ExceptionType" }
+        severity: { type: string, enum: [warning, urgent] }
+        state: { type: string, enum: [new, acknowledged] }
+        entityType: { type: string, enum: [shipment, return] }
+        entityId: { type: integer }
+        deliveryId: { type: integer }
+        entityLabel: { type: string, maxLength: 240 }
+        clientName: { type: ["string", "null"], maxLength: 200 }
+        scheduledDate: { type: ["string", "null"], format: date }
+        triggeredAt: { type: string, format: date-time }
+        ageHours: { type: number, minimum: 0 }
+        thresholdValue: { type: integer, minimum: 0 }
+        thresholdUnit: { type: string, enum: [hours, days] }
+        lastMilestoneKey: { type: ["string", "null"], maxLength: 80 }
+        lastMilestoneAt: { type: ["string", "null"], format: date-time }
+        itemName: { type: ["string", "null"], maxLength: 200 }
+        acknowledgedAt: { type: ["string", "null"], format: date-time }
+        acknowledgedBy: { type: ["string", "null"], maxLength: 160 }
+
+    ExceptionSummary:
+      type: object
+      required: [total, overdueShipments, dueSoonShipments, stalledMilestones, returnApprovalsOverdue, newCount, acknowledgedCount]
+      properties:
+        total: { type: integer }
+        overdueShipments: { type: integer }
+        dueSoonShipments: { type: integer }
+        stalledMilestones: { type: integer }
+        returnApprovalsOverdue: { type: integer }
+        newCount: { type: integer }
+        acknowledgedCount: { type: integer }
+
+    ExceptionListResponse:
+      type: object
+      required: [items, summary, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ExceptionItem" }
+        summary: { $ref: "#/components/schemas/ExceptionSummary" }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    ExceptionAcknowledgement:
+      type: object
+      required: [exceptionKey, acknowledgedAt, acknowledgedBy]
+      properties:
+        exceptionKey: { type: string, maxLength: 200 }
+        acknowledgedAt: { type: string, format: date-time }
+        acknowledgedBy: { type: string, maxLength: 160 }
+
+    ExceptionAcknowledgeInput:
+      type: object
+      required: [today]
+      properties:
+        today: { type: string, pattern: "^\\d{4}-\\d{2}-\\d{2}$" }
+
+    ExceptionSlaRule:
+      type: object
+      required: [ruleKey, thresholdValue, thresholdUnit, updatedAt]
+      properties:
+        ruleKey: { type: string, enum: [due_soon, stalled_milestone, return_approval] }
+        thresholdValue: { type: integer, minimum: 1, maximum: 720 }
+        thresholdUnit: { type: string, enum: [days, hours] }
+        updatedAt: { type: string, format: date-time }
+
+    ExceptionSlaRuleUpdate:
+      type: object
+      required: [ruleKey, thresholdValue]
+      properties:
+        ruleKey: { type: string, enum: [due_soon, stalled_milestone, return_approval] }
+        thresholdValue: { type: integer, minimum: 1, maximum: 720 }
+
+    ExceptionSlaRulesInput:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { $ref: "#/components/schemas/ExceptionSlaRuleUpdate" }
+
+    ExceptionSlaRulesResponse:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/ExceptionSlaRule" }
+
     AuditEvent:
       type: object
       required: [id, actorUserId, actorName, action, entityType, entityId, entityLabel, relatedEntityType, relatedEntityId, relatedEntityLabel, details, createdAt]
@@ -1676,13 +1872,13 @@ components:
         actorName: { type: string }
         action:
           type: string
-          enum: [shipment.created, shipment.updated, shipment.status_changed, shipment.cancelled, return.recorded, return.condition_reviewed, receipt.issued, receipt.paid, receipt.refunded]
+          enum: [shipment.created, shipment.updated, shipment.status_changed, shipment.cancelled, return.recorded, return.condition_reviewed, receipt.issued, receipt.paid, receipt.refunded, exception.acknowledged, exception.sla_rules_updated]
         entityType:
           type: string
-          enum: [shipment, receipt, return]
+          enum: [shipment, receipt, return, exception]
         entityId: { type: integer }
         entityLabel: { type: string }
-        relatedEntityType: { type: ["string", "null"], enum: [shipment, receipt, return, null] }
+        relatedEntityType: { type: ["string", "null"], enum: [shipment, receipt, return, exception, null] }
         relatedEntityId: { type: ["integer", "null"] }
         relatedEntityLabel: { type: ["string", "null"] }
         details:
