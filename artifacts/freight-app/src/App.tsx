@@ -375,15 +375,15 @@ function StatusPill({ status }: { status: DeliveryStatus }) {
   return <Badge variant={style.variant} className={style.className} radius="full">{getStatusNames(locale)[status]}</Badge>;
 }
 type LineItemRow={itemId:number;itemName:string;quantity:number;unitPrice:number;total:number};
-function LineItemsGrid({title,lines,wrapFrame=true}:{title:string;lines:LineItemRow[];wrapFrame?:boolean}) {
+function LineItemsGrid({title,lines,wrapFrame=true,onLineSelect}:{title:string;lines:LineItemRow[];wrapFrame?:boolean;onLineSelect?:(line:LineItemRow)=>void}) {
   const { locale } = useLanguage();
   const columns=useMemo<ColumnDef<DataGridFeatures,LineItemRow>[]>(()=>[
-    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title={translateText('الصنف', locale)}/>,cell:({row})=><Link href={`/items/${row.original.itemId}`} className="detail-link">{row.original.itemName}</Link>},
+    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title={translateText('الصنف', locale)}/>,cell:({row})=>onLineSelect?<button type="button" className="detail-link line-item-view-button" aria-label={locale==='ar'?`عرض تفاصيل ${row.original.itemName} في الإيصال`:`View ${row.original.itemName} details in this receipt`} onClick={()=>onLineSelect(row.original)}>{row.original.itemName}</button>:<Link href={`/items/${row.original.itemId}`} className="detail-link">{row.original.itemName}</Link>},
     {accessorKey:'quantity',header:({column})=><DataGridColumnHeader column={column} title={translateText('الكمية', locale)}/>},
     {accessorKey:'unitPrice',header:({column})=><DataGridColumnHeader column={column} title={translateText('سعر الوحدة', locale)}/>,cell:({row})=>money(row.original.unitPrice)},
     {accessorKey:'total',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,cell:({row})=><span className="numeric">{money(row.original.total)}</span>},
-  ],[locale]);
-  return <ReUiDataGrid title={title} data={lines} columns={columns} emptyMessage={translateText('لا توجد أصناف.', locale)} className="line-items-grid" wrapFrame={wrapFrame} getRowActions={(line)=>({href:`/items/${line.itemId}`})}/>;
+  ],[locale,onLineSelect]);
+  return <ReUiDataGrid title={title} data={lines} columns={columns} emptyMessage={translateText('لا توجد أصناف.', locale)} className="line-items-grid" wrapFrame={wrapFrame} getRowActions={onLineSelect?(line)=>({onView:()=>onLineSelect(line)}):(line)=>({href:`/items/${line.itemId}`})}/>;
 }
 function SearchBox({ value, onChange, placeholder='ابحث بالاسم أو الرقم' }: { value:string; onChange:(v:string)=>void; placeholder?:string }) {
   const { locale } = useLanguage();
@@ -717,18 +717,42 @@ function ReceiptsPage() {
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><ReUiDataGrid title="سجل الإيصالات" description="انقر بزر الفأرة الأيمن على أي صف لعرض المستند." data={filtered} columns={columns} emptyMessage="لا توجد إيصالات مطابقة." getRowActions={(receipt)=>({href:`/receipts/${receipt.id}`})}/></QueryState>
   </div></LocalizedTree>;
 }
+function ReceiptItemDetailDialog({receiptNumber,line,onClose}:{receiptNumber:string;line:LineItemRow;onClose:()=>void}) {
+  const { locale, direction } = useLanguage();
+  const itemQuery=useGetItem(line.itemId);
+  const item=itemQuery.data;
+  return <Modal title={locale==='ar'?'تفاصيل الصنف في الإيصال':'Receipt item details'} onClose={onClose}>
+    <div className="receipt-item-detail-sections" dir={direction}>
+      <section className="receipt-item-detail-section" aria-labelledby="receipt-line-detail-heading">
+        <h3 id="receipt-line-detail-heading">{locale==='ar'?'بيانات الصنف في هذا الإيصال':'Receipt line details'}</h3>
+        <InfoLine label={translateText('رقم الإيصال',locale)} value={receiptNumber} mono/>
+        <InfoLine label={translateText('الصنف',locale)} value={line.itemName}/>
+        <InfoLine label={translateText('الكمية',locale)} value={line.quantity.toLocaleString(locale==='ar'?'ar-EG':'en-US')}/>
+        <InfoLine label={locale==='ar'?'سعر الوحدة في الإيصال':'Receipt unit price'} value={money(line.unitPrice)}/>
+        <div className="total-line"><span>{locale==='ar'?'إجمالي الصنف في الإيصال':'Receipt line total'}</span><strong>{money(line.total)}</strong></div>
+      </section>
+      <section className="receipt-item-detail-section" aria-labelledby="inventory-item-detail-heading">
+        <h3 id="inventory-item-detail-heading">{locale==='ar'?'بيانات الصنف في المخزون':'Inventory item details'}</h3>
+        <QueryState loading={itemQuery.isLoading} error={itemQuery.isError} retry={()=>void itemQuery.refetch()}>
+          {item&&<>
+            <InfoLine label={locale==='ar'?'الفئة':'Category'} value={item.category}/>
+            <InfoLine label={locale==='ar'?'الوحدة':'Unit'} value={item.unit}/>
+            <InfoLine label={locale==='ar'?'الوصف':'Description'} value={item.description||'—'}/>
+            <InfoLine label={locale==='ar'?'سعر الوحدة الحالي في المخزون':'Current inventory unit price'} value={money(item.unitPrice)}/>
+            <InfoLine label={locale==='ar'?'الوزن':'Weight'} value={item.weight!=null?`${item.weight} ${translateText('كجم',locale)}`:'—'}/>
+            <InfoLine label={locale==='ar'?'الأبعاد':'Dimensions'} value={item.dimensions||'—'}/>
+          </>}
+        </QueryState>
+      </section>
+    </div>
+  </Modal>;
+}
 function ReceiptDetailPage() {
-  useLanguage();
+  const { locale, direction } = useLanguage();
   const params=useParams<{id:string}>(),id=Number(params.id),query=useGetReceipt(id);
+  const [selectedLine,setSelectedLine]=useState<LineItemRow|null>(null);
   const receipt=query.data;
-  usePageBreadcrumbs(receipt ? [
-    { label: receipt.receiptNumber, href: `/receipts/${receipt.id}` },
-    ...(receipt.lineItems?.[0]
-      ? [{ label: receipt.lineItems[0].itemName }]
-      : receipt.trackingNumber
-        ? [{ label: receipt.trackingNumber }]
-        : []),
-  ] : null);
+  usePageBreadcrumbs(receipt ? [{ label: receipt.receiptNumber }] : null);
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const r:Receipt=query.data;
   return <LocalizedTree><div className="page-enter">
@@ -738,10 +762,11 @@ function ReceiptDetailPage() {
       <FrameHeader><FrameTitle>إيصال استلام</FrameTitle><FrameDescription>مستند مالي صادر بتاريخ {date(r.issuedAt)}.</FrameDescription></FrameHeader>
       <div className="receipt-head"><div className="brand-symbol"><CompanyLogo resolution={120} className="company-logo-image" alt="Global Express"/></div><div><span className="eyebrow">مستند مالي</span><strong className="receipt-no">{r.receiptNumber}</strong></div></div>
       <div className="receipt-client"><div><small>العميل</small><strong>{r.clientName}</strong><span>{r.clientEmail||'—'}</span></div><div><small>رقم التتبع</small><strong className="mono">{r.trackingNumber||'—'}</strong><span>{date(r.issuedAt)}</span></div></div>
-      <LineItemsGrid title="تفاصيل الأصناف" lines={r.lineItems} wrapFrame={false}/>
+       <LineItemsGrid title="تفاصيل الأصناف" lines={r.lineItems} wrapFrame={false} onLineSelect={setSelectedLine}/>
       <div className="receipt-totals"><InfoLine label="المجموع الفرعي" value={money(r.subtotal)}/><InfoLine label="الضريبة" value={money(r.tax)}/><div className="receipt-grand"><span>الإجمالي المستحق</span><strong>{money(r.totalAmount)}</strong></div></div>
       {r.notes&&<p className="receipt-note">{r.notes}</p>}
-    </FramePanel></Frame>
+     </FramePanel></Frame>
+     {selectedLine&&<ReceiptItemDetailDialog receiptNumber={r.receiptNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
   </div></LocalizedTree>;
 }
 

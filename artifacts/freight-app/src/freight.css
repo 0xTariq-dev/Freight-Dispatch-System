@@ -180,6 +180,8 @@ table { width: 100%; border-collapse: collapse; }
 .tracking-button { padding: 0; background: none; border: 0; text-align: start; cursor: pointer; }
 .detail-link, .entity-name.detail-link { color: var(--color-primary); }
 .detail-link:hover, .entity-name.detail-link:hover { color: var(--color-primary); text-decoration: underline; }
+.line-item-view-button { display: inline-flex; min-height: 40px; align-items: center; padding: .375rem .25rem; border: 0; background: transparent; font: inherit; text-align: start; cursor: pointer; }
+.line-item-view-button:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
 .data-grid-context-surface { width: 100%; min-width: 0; }
 .data-grid-table-padding { padding: calc(var(--spacing) * 2); }
 .data-grid-pagination-padding { padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3); border-top: 1px solid var(--color-border); background: var(--color-muted); }
@@ -270,6 +272,12 @@ table { width: 100%; border-collapse: collapse; }
 .info-line { display: flex; justify-content: space-between; gap: calc(var(--spacing) * 3); padding: calc(var(--spacing) * 3) 0; border-bottom: 1px solid var(--color-border); color: var(--color-muted-foreground); font-size: .7rem; }
 .info-line:last-child { border-bottom: 0; }
 .info-line strong { max-width: 65%; color: var(--color-foreground); text-align: start; font-weight: 600; }
+.receipt-item-detail-sections { display: grid; min-width: 0; gap: calc(var(--spacing) * 4); }
+.receipt-item-detail-section { min-width: 0; }
+.receipt-item-detail-section + .receipt-item-detail-section { padding-top: calc(var(--spacing) * 4); border-top: 1px solid var(--color-border); }
+.receipt-item-detail-section h3 { margin: 0 0 calc(var(--spacing) * 2); color: var(--color-foreground); font-size: .85rem; font-weight: 650; }
+.receipt-item-detail-section .info-line { min-width: 0; flex-wrap: wrap; padding: calc(var(--spacing) * 2.5) 0; }
+.receipt-item-detail-section .info-line strong { overflow-wrap: anywhere; }
 .back-line { margin: calc(var(--spacing) * -3) 0 calc(var(--spacing) * 4.5); }
 .report-icon { width: 44px; height: 44px; color: var(--color-primary); background: color-mix(in oklab, var(--color-primary) 12%, var(--color-card)); }
 .receipt-paper { max-width: 850px; margin: 0 auto; }
