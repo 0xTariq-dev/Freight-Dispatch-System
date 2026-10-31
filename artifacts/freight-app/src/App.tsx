@@ -188,7 +188,10 @@ function AuthenticatedRoutes() {
   if (auth.isLoading) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>جارٍ تهيئة مساحة العمل</span></div></LocalizedTree>;
   if (!auth.isAuthenticated) return <LoginPage />;
   const hasModuleAccess = auth.user?.role === 'admin' || Object.values(auth.user?.permissions ?? {}).some((actions) => actions.includes('view') || actions.includes('manage'));
-  if (!hasModuleAccess) return <div className="page-enter audit-access-denied" role="alert">{direction === 'rtl' ? 'لم يتم تعيين وحدات لهذا الحساب بعد. اطلب من المسؤول تفعيل الوحدات المناسبة.' : 'No modules have been assigned to this account yet. Ask an administrator to enable the appropriate modules.'}</div>;
+  if (!hasModuleAccess) return <LocalizedTree><div className="page-enter audit-access-denied" dir={direction} role="alert">
+    <p>{direction === 'rtl' ? 'لم يتم تعيين وحدات لهذا الحساب بعد. اطلب من المسؤول تفعيل الوحدات المناسبة.' : 'No modules have been assigned to this account yet. Ask an administrator to enable the appropriate modules.'}</p>
+    <Button type="button" variant="outline" onClick={() => void auth.logout()}>{direction === 'rtl' ? 'تسجيل الخروج' : 'Sign out'}</Button>
+  </div></LocalizedTree>;
   return <Shell user={auth.user} logout={auth.logout}>
     <Switch>
       <Route path="/" component={DashboardPage}/>
@@ -270,6 +273,19 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
   });
   const [location] = useLocation();
   const routes = getRoutes(locale, user);
+  const requiredModule = location === '/' ? 'dashboard'
+    : location.startsWith('/deliveries') ? 'deliveries'
+      : location.startsWith('/clients') ? 'clients'
+        : location.startsWith('/items') ? 'inventory'
+          : location.startsWith('/receipts') ? 'receipts'
+            : location.startsWith('/reports') ? 'reports'
+              : location.startsWith('/reconciliation') ? 'reconciliation'
+                : location.startsWith('/audit') ? 'audit'
+                  : location.startsWith('/roles') ? 'roles' : null;
+  const isAdminOnlyPath = requiredModule === 'audit' || requiredModule === 'roles';
+  const canOpenCurrentPath = requiredModule === null ||
+    (isAdminOnlyPath ? user?.role === 'admin' : user?.role === 'admin' ||
+      Boolean(user?.permissions?.[requiredModule]?.some((action) => action === 'view' || action === 'manage')));
   const currentRoute = routes.find(r =>
     r.path === location || (r.path !== '/' && location.startsWith(`${r.path}/`)),
   ) || routes[0] || { key: 'dashboard' as const, path: '/', label: translateText('نظرة عامة', locale), icon: LayoutDashboard };
@@ -347,7 +363,12 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
         data-scrolled={contentScroll.scrolled}
         data-can-scroll-more={contentScroll.canScrollMore}
       >
-        <main ref={contentRef} className="content" dir={direction}>{children}</main>
+        <main ref={contentRef} className="content" dir={direction}>
+          {canOpenCurrentPath ? children : <div className="page-enter audit-access-denied" role="alert">
+            <p>{locale === 'ar' ? 'ليس لديك صلاحية لعرض هذه الوحدة.' : 'You do not have access to this module.'}</p>
+            <Button type="button" variant="outline" onClick={() => navigate(routes[0]?.path ?? '/')}>{locale === 'ar' ? 'العودة إلى الوحدة المتاحة' : 'Go to an available module'}</Button>
+          </div>}
+        </main>
         <div className="content-scroll-blur content-scroll-blur-top" aria-hidden="true" />
         <div className="content-scroll-blur content-scroll-blur-bottom" aria-hidden="true" />
       </div>

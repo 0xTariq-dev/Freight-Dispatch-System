@@ -578,6 +578,159 @@ export const LogoutSuccessValue = {
 } as const;
 export type LogoutSuccess = typeof LogoutSuccessValue;
 
+export type CreateAccessRoleRequestPermissions = {[key: string]: string[]};
+
+export interface CreateAccessRoleRequest {
+  /**
+     * @minLength 2
+     * @maxLength 60
+     */
+  name: string;
+  /** @maxLength 240 */
+  description?: string;
+  permissions: CreateAccessRoleRequestPermissions;
+}
+
+export type UpdateAccessRoleRequestPermissions = {[key: string]: string[]};
+
+export interface UpdateAccessRoleRequest {
+  /**
+     * @minLength 2
+     * @maxLength 60
+     */
+  name?: string;
+  /** @maxLength 240 */
+  description?: string;
+  permissions?: UpdateAccessRoleRequestPermissions;
+}
+
+export type CreateStaffAccountRequestModulePermissions = {[key: string]: string[]};
+
+export interface CreateStaffAccountRequest {
+  /**
+     * @minLength 3
+     * @maxLength 40
+     */
+  username: string;
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  firstName?: string;
+  /** @maxLength 100 */
+  lastName?: string;
+  /**
+     * @minLength 12
+     * @maxLength 128
+     */
+  password: string;
+  role: string;
+  modulePermissions?: CreateStaffAccountRequestModulePermissions;
+}
+
+export type UpdateStaffAccountRequestModulePermissions = {[key: string]: string[]};
+
+export interface UpdateStaffAccountRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  firstName?: string;
+  /** @maxLength 100 */
+  lastName?: string;
+  /**
+     * @minLength 12
+     * @maxLength 128
+     */
+  password?: string;
+  role?: string;
+  isActive?: boolean;
+  modulePermissions?: UpdateStaffAccountRequestModulePermissions;
+}
+
+export type CreateDeliveryMilestoneRequestMilestoneKey = typeof CreateDeliveryMilestoneRequestMilestoneKey[keyof typeof CreateDeliveryMilestoneRequestMilestoneKey];
+
+
+export const CreateDeliveryMilestoneRequestMilestoneKey = {
+  picked_up: 'picked_up',
+  hub_arrived: 'hub_arrived',
+  hub_departed: 'hub_departed',
+  out_for_delivery: 'out_for_delivery',
+} as const;
+
+export interface CreateDeliveryMilestoneRequest {
+  milestoneKey: CreateDeliveryMilestoneRequestMilestoneKey;
+  /** @maxLength 160 */
+  locationName?: string;
+  /** @maxLength 1000 */
+  notes?: string;
+}
+
+export type SaveDeliveryProofRequestSignatureSource = typeof SaveDeliveryProofRequestSignatureSource[keyof typeof SaveDeliveryProofRequestSignatureSource];
+
+
+export const SaveDeliveryProofRequestSignatureSource = {
+  drawn: 'drawn',
+  uploaded: 'uploaded',
+} as const;
+
+export interface SaveDeliveryProofRequest {
+  /**
+     * @minLength 2
+     * @maxLength 100
+     */
+  recipientName: string;
+  /** @maxLength 1000 */
+  notes?: string;
+  signatureSource?: SaveDeliveryProofRequestSignatureSource;
+  /** @maxLength 1500000 */
+  signatureDataUrl?: string;
+  /** @maxLength 4500000 */
+  photoDataUrl?: string;
+  /**
+     * @minLength 8
+     * @maxLength 500
+     */
+  correctionReason?: string;
+}
+
+export interface ReconciliationConfirmRequest {
+  /** @minimum 1 */
+  receiptId: number;
+}
+
+export type ReconciliationImportRequestMimeType = typeof ReconciliationImportRequestMimeType[keyof typeof ReconciliationImportRequestMimeType];
+
+
+export const ReconciliationImportRequestMimeType = {
+  'text/csv': 'text/csv',
+  'text/plain': 'text/plain',
+  'application/vndms-excel': 'application/vnd.ms-excel',
+} as const;
+
+export interface ReconciliationImportRequest {
+  /** @maxLength 180 */
+  originalFileName: string;
+  mimeType: ReconciliationImportRequestMimeType;
+  /** @maxLength 7000000 */
+  fileBase64: string;
+}
+
+export interface StripeSyncRequest {
+  from: string;
+  to: string;
+}
+
+export interface PaymobLookupRequest {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  reference: string;
+}
+
 export interface ErrorEnvelope {
   error: string;
 }
@@ -686,4 +839,45 @@ code?: string;
 state?: string;
 iss?: string;
 };
+
+export type GetAccessControl200 = { [key: string]: unknown };
+
+export type CreateAccessRole201 = { [key: string]: unknown };
+
+export type UpdateAccessRole200 = { [key: string]: unknown };
+
+export type CreateStaffAccount201 = { [key: string]: unknown };
+
+export type UpdateStaffAccount200 = { [key: string]: unknown };
+
+export type ListDeliveryMilestones200Item = { [key: string]: unknown };
+
+export type CreateDeliveryMilestone201 = { [key: string]: unknown };
+
+export type GetDeliveryProof200 = { [key: string]: unknown };
+
+export type SaveDeliveryProof201 = { [key: string]: unknown };
+
+export type GetReconciliationSummary200 = { [key: string]: unknown };
+
+export type ListReconciliationTransactionsParams = {
+source?: string;
+status?: string;
+};
+
+export type ListReconciliationTransactions200Item = { [key: string]: unknown };
+
+export type ConfirmReconciliationMatch200 = { [key: string]: unknown };
+
+export type DismissReconciliationMatch200 = { [key: string]: unknown };
+
+export type ListReconciliationImports200Item = { [key: string]: unknown };
+
+export type ImportReconciliationCsv200 = { [key: string]: unknown };
+
+export type ImportReconciliationCsv201 = { [key: string]: unknown };
+
+export type SyncStripeTransactions200 = { [key: string]: unknown };
+
+export type LookUpPaymobTransaction200 = { [key: string]: unknown };
 

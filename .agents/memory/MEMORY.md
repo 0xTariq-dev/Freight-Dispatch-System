@@ -9,3 +9,4 @@
 - [ReUI example install compatibility](reui-example-install-compatibility.md) — reconcile generated ReUI imports with this app's existing UI dependencies before retaining new packages.
 - [Global Express demo data](global-express-demo-data.md) — the user states all app data is dummy data and may be edited as needed.
 - [Global Express receipt issuance](global-express-receipt-issuance.md) — keep combined receipts same-client; require full-line returns and admin condition approval before refunds.
+- [API Zod and Replit schema push](api-zod-and-schema-push.md) — declare Zod directly in isolated server packages; keep nullable OIDC subjects in a partial unique index to avoid destructive push prompts.

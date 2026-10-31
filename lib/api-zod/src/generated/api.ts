@@ -1397,3 +1397,300 @@ export const LogoutMobileSessionResponse = zod.object({
 })
 
 
+/**
+ * @summary List available roles and staff accounts
+ */
+export const GetAccessControlResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Create a custom role
+ */
+export const createAccessRoleBodyNameMin = 2;
+export const createAccessRoleBodyNameMax = 60;
+
+export const createAccessRoleBodyDescriptionMax = 240;
+
+
+
+export const CreateAccessRoleBody = zod.object({
+  "name": zod.string().min(createAccessRoleBodyNameMin).max(createAccessRoleBodyNameMax),
+  "description": zod.string().max(createAccessRoleBodyDescriptionMax).optional(),
+  "permissions": zod.record(zod.string(), zod.array(zod.string()))
+})
+
+export const CreateAccessRoleResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Update a custom role
+ */
+export const UpdateAccessRoleParams = zod.object({
+  "roleKey": zod.coerce.string()
+})
+
+export const updateAccessRoleBodyNameMin = 2;
+export const updateAccessRoleBodyNameMax = 60;
+
+export const updateAccessRoleBodyDescriptionMax = 240;
+
+
+
+export const UpdateAccessRoleBody = zod.object({
+  "name": zod.string().min(updateAccessRoleBodyNameMin).max(updateAccessRoleBodyNameMax).optional(),
+  "description": zod.string().max(updateAccessRoleBodyDescriptionMax).optional(),
+  "permissions": zod.record(zod.string(), zod.array(zod.string())).optional()
+})
+
+export const UpdateAccessRoleResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Delete an unused custom role
+ */
+export const DeleteAccessRoleParams = zod.object({
+  "roleKey": zod.coerce.string()
+})
+
+export const DeleteAccessRoleResponse = zod.void()
+
+
+/**
+ * @summary Pre-provision a username and password account
+ */
+export const createStaffAccountBodyUsernameMin = 3;
+export const createStaffAccountBodyUsernameMax = 40;
+
+export const createStaffAccountBodyEmailMax = 254;
+
+export const createStaffAccountBodyFirstNameMax = 100;
+
+export const createStaffAccountBodyLastNameMax = 100;
+
+export const createStaffAccountBodyPasswordMin = 12;
+export const createStaffAccountBodyPasswordMax = 128;
+
+
+
+export const CreateStaffAccountBody = zod.object({
+  "username": zod.string().min(createStaffAccountBodyUsernameMin).max(createStaffAccountBodyUsernameMax),
+  "email": zod.email().max(createStaffAccountBodyEmailMax),
+  "firstName": zod.string().min(1).max(createStaffAccountBodyFirstNameMax).optional(),
+  "lastName": zod.string().max(createStaffAccountBodyLastNameMax).optional(),
+  "password": zod.string().min(createStaffAccountBodyPasswordMin).max(createStaffAccountBodyPasswordMax),
+  "role": zod.string(),
+  "modulePermissions": zod.record(zod.string(), zod.array(zod.string())).optional()
+})
+
+export const CreateStaffAccountResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Update a staff role and permissions
+ */
+export const UpdateStaffAccountParams = zod.object({
+  "userId": zod.coerce.string()
+})
+
+export const updateStaffAccountBodyFirstNameMax = 100;
+
+export const updateStaffAccountBodyLastNameMax = 100;
+
+export const updateStaffAccountBodyPasswordMin = 12;
+export const updateStaffAccountBodyPasswordMax = 128;
+
+
+
+export const UpdateStaffAccountBody = zod.object({
+  "firstName": zod.string().min(1).max(updateStaffAccountBodyFirstNameMax).optional(),
+  "lastName": zod.string().max(updateStaffAccountBodyLastNameMax).optional(),
+  "password": zod.string().min(updateStaffAccountBodyPasswordMin).max(updateStaffAccountBodyPasswordMax).optional(),
+  "role": zod.string().optional(),
+  "isActive": zod.boolean().optional(),
+  "modulePermissions": zod.record(zod.string(), zod.array(zod.string())).optional()
+})
+
+export const UpdateStaffAccountResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List shipment milestones
+ */
+export const ListDeliveryMilestonesParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ListDeliveryMilestonesResponseItem = zod.record(zod.string(), zod.unknown())
+export const ListDeliveryMilestonesResponse = zod.array(ListDeliveryMilestonesResponseItem)
+
+
+/**
+ * @summary Record a shipment milestone
+ */
+export const CreateDeliveryMilestoneParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const createDeliveryMilestoneBodyLocationNameMax = 160;
+
+export const createDeliveryMilestoneBodyNotesMax = 1000;
+
+
+
+export const CreateDeliveryMilestoneBody = zod.object({
+  "milestoneKey": zod.enum(['picked_up', 'hub_arrived', 'hub_departed', 'out_for_delivery']),
+  "locationName": zod.string().max(createDeliveryMilestoneBodyLocationNameMax).optional(),
+  "notes": zod.string().max(createDeliveryMilestoneBodyNotesMax).optional()
+})
+
+export const CreateDeliveryMilestoneResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Get proof of delivery
+ */
+export const GetDeliveryProofParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetDeliveryProofResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Save or correct proof of delivery
+ */
+export const SaveDeliveryProofParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const saveDeliveryProofBodyRecipientNameMin = 2;
+export const saveDeliveryProofBodyRecipientNameMax = 100;
+
+export const saveDeliveryProofBodyNotesMax = 1000;
+
+export const saveDeliveryProofBodySignatureDataUrlMax = 1500000;
+
+export const saveDeliveryProofBodyPhotoDataUrlMax = 4500000;
+
+export const saveDeliveryProofBodyCorrectionReasonMin = 8;
+export const saveDeliveryProofBodyCorrectionReasonMax = 500;
+
+
+
+export const SaveDeliveryProofBody = zod.object({
+  "recipientName": zod.string().min(saveDeliveryProofBodyRecipientNameMin).max(saveDeliveryProofBodyRecipientNameMax),
+  "notes": zod.string().max(saveDeliveryProofBodyNotesMax).optional(),
+  "signatureSource": zod.enum(['drawn', 'uploaded']).optional(),
+  "signatureDataUrl": zod.string().max(saveDeliveryProofBodySignatureDataUrlMax).optional(),
+  "photoDataUrl": zod.string().max(saveDeliveryProofBodyPhotoDataUrlMax).optional(),
+  "correctionReason": zod.string().min(saveDeliveryProofBodyCorrectionReasonMin).max(saveDeliveryProofBodyCorrectionReasonMax).optional()
+})
+
+export const SaveDeliveryProofResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Get internal receipt and refund totals
+ */
+export const GetReconciliationSummaryResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List imported provider transactions
+ */
+export const ListReconciliationTransactionsQueryParams = zod.object({
+  "source": zod.coerce.string().optional(),
+  "status": zod.coerce.string().optional()
+})
+
+export const ListReconciliationTransactionsResponseItem = zod.record(zod.string(), zod.unknown())
+export const ListReconciliationTransactionsResponse = zod.array(ListReconciliationTransactionsResponseItem)
+
+
+/**
+ * @summary Manually confirm a receipt match
+ */
+export const ConfirmReconciliationMatchParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+
+
+export const ConfirmReconciliationMatchBody = zod.object({
+  "receiptId": zod.number().min(1)
+})
+
+export const ConfirmReconciliationMatchResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Dismiss a provider transaction
+ */
+export const DismissReconciliationMatchParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DismissReconciliationMatchResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary List retained bank statements
+ */
+export const ListReconciliationImportsResponseItem = zod.record(zod.string(), zod.unknown())
+export const ListReconciliationImportsResponse = zod.array(ListReconciliationImportsResponseItem)
+
+
+/**
+ * @summary Import a bank statement CSV
+ */
+export const importReconciliationCsvBodyOriginalFileNameMax = 180;
+
+export const importReconciliationCsvBodyFileBase64Max = 7000000;
+
+
+
+export const ImportReconciliationCsvBody = zod.object({
+  "originalFileName": zod.string().max(importReconciliationCsvBodyOriginalFileNameMax),
+  "mimeType": zod.enum(['text/csv', 'text/plain', 'application/vnd.ms-excel']),
+  "fileBase64": zod.string().max(importReconciliationCsvBodyFileBase64Max)
+})
+
+export const ImportReconciliationCsvResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Download a retained original bank statement
+ */
+export const DownloadReconciliationImportParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DownloadReconciliationImportResponse = zod.unknown()
+
+
+/**
+ * @summary Sync Stripe payments and refunds
+ */
+export const SyncStripeTransactionsBody = zod.object({
+  "from": zod.coerce.date(),
+  "to": zod.coerce.date()
+})
+
+export const SyncStripeTransactionsResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Look up a Paymob order reference
+ */
+export const lookUpPaymobTransactionBodyReferenceMax = 120;
+
+
+
+export const LookUpPaymobTransactionBody = zod.object({
+  "reference": zod.string().min(1).max(lookUpPaymobTransactionBodyReferenceMax)
+})
+
+export const LookUpPaymobTransactionResponse = zod.record(zod.string(), zod.unknown())
+
+

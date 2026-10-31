@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@workspace/askolo-design-system/components/reui/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@workspace/askolo-design-system/components/reui/ui/alert-dialog";
 import { Input } from "@workspace/askolo-design-system/components/reui/ui/input";
 import { useLanguage } from "@/i18n";
 
@@ -19,7 +29,7 @@ type Transaction = {
 };
 type ReceiptChoice = { id: number; receiptNumber: string; clientName: string; totalAmount: number; status: string };
 type ImportRecord = { id: number; originalFileName: string; fileSizeBytes: number; rowCount: number; importedAt: string; expiresAt: string };
-type Summary = { receiptCount: number; receiptValue: number; paidCount: number; refundedValue: number; pendingMatches: number; confirmedMatches: number };
+type Summary = { receiptCount: number; receiptValue: number; netRevenue: number; paidCount: number; refundedValue: number; pendingMatches: number; confirmedMatches: number };
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -57,6 +67,7 @@ export default function ReconciliationPage() {
   const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymobReference, setPaymobReference] = useState("");
   const [receiptSelection, setReceiptSelection] = useState<Record<number, string>>({});
+  const [pendingMatch, setPendingMatch] = useState<Transaction | null>(null);
   const [sourceFilter, setSourceFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -89,9 +100,9 @@ export default function ReconciliationPage() {
     () => sourceFilter === "all" ? transactions : transactions.filter((item) => item.source === sourceFilter),
     [sourceFilter, transactions],
   );
-  const money = (amount: number) => new Intl.NumberFormat(ar ? "ar-EG" : "en-US", {
+  const money = (amount: number, currency = "EGP") => new Intl.NumberFormat(ar ? "ar-EG" : "en-US", {
     style: "currency",
-    currency: "EGP",
+    currency,
     maximumFractionDigits: 2,
   }).format(amount);
   const dateTime = (value: string) => new Intl.DateTimeFormat(ar ? "ar-EG" : "en-US", {
@@ -217,6 +228,7 @@ export default function ReconciliationPage() {
     {notice && <div role="status" className="notice notice-success">{notice}</div>}
     <div className="reconciliation-stats">
       <article><span>{t("الإيصالات", "Receipts")}</span><strong>{summary?.receiptCount ?? "—"}</strong><small>{money(summary?.receiptValue ?? 0)}</small></article>
+      <article><span>{t("صافي الإيراد", "Net revenue")}</span><strong>{money(summary?.netRevenue ?? 0)}</strong><small>{t("بعد خصم الاستردادات", "After refunds")}</small></article>
       <article><span>{t("الإيصالات المدفوعة", "Paid receipts")}</span><strong>{summary?.paidCount ?? "—"}</strong><small>{t("الحالة الداخلية المسجلة", "Internal status records")}</small></article>
       <article><span>{t("المبالغ المستردة", "Refunded")}</span><strong>{money(summary?.refundedValue ?? 0)}</strong><small>{t("تُخصم عند احتساب صافي الإيراد", "Deducted from net revenue")}</small></article>
       <article><span>{t("مطابقات بانتظار المراجعة", "Matches awaiting review")}</span><strong>{summary?.pendingMatches ?? "—"}</strong><small>{t("المؤكدة", "Confirmed")}: {summary?.confirmedMatches ?? "—"}</small></article>
@@ -234,7 +246,7 @@ export default function ReconciliationPage() {
       </article>
       <article className="reconciliation-source-card">
         <h2>Stripe</h2>
-        <p>{t("مزامنة معاملات الدفع والاسترداد من حساب Stripe للفترة المختارة.", "Sync payment and refund transactions from Stripe for the selected range.")}</p>
+        <p>{t("مزامنة معاملات الدفع والاسترداد من حساب Stripe للفترة المختارة. تُجلب حتى 1,000 معاملة لكل نوع في المزامنة.", "Sync payment and refund transactions from Stripe for the selected range. Each sync reads up to 1,000 entries of each type.")}</p>
         <div className="reconciliation-date-range"><label>{t("من", "From")}<Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>{t("إلى", "To")}<Input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label></div>
         <Button type="button" onClick={() => void syncStripe()} disabled={busy}>{t("مزامنة Stripe", "Sync Stripe")}</Button>
       </article>
@@ -263,14 +275,14 @@ export default function ReconciliationPage() {
               <td>{dateTime(transaction.occurredAt)}</td>
               <td className="reconciliation-reference" title={transaction.externalId ?? transaction.reference ?? ""}>{transaction.reference ?? transaction.externalId ?? "—"}</td>
               <td>{transaction.direction === "refund" ? t("استرداد", "Refund") : t("دفع", "Payment")}</td>
-              <td>{money(transaction.amount)}</td>
+              <td>{money(transaction.amount, transaction.currency)}</td>
               <td><span className={`reconciliation-status ${transaction.matchStatus}`}>{statusName(transaction.matchStatus)}</span></td>
               <td>{linkedReceipt ? linkedReceipt.receiptNumber : transaction.matchStatus === "confirmed" ? "—" : <select aria-label={t("اختيار إيصال", "Choose receipt")} value={selected} onChange={(event) => setReceiptSelection((state) => ({ ...state, [transaction.id]: event.target.value }))}>
                 <option value="">{t("اختر إيصالاً", "Choose receipt")}</option>
                 {receipts.map((receipt) => <option key={receipt.id} value={receipt.id}>{receipt.receiptNumber} · {receipt.clientName}</option>)}
               </select>}</td>
               <td className="reconciliation-actions">{transaction.matchStatus === "confirmed" || transaction.matchStatus === "ignored" ? "—" : <>
-                <Button type="button" size="sm" onClick={() => void confirmMatch(transaction)} disabled={busy || !selected}>{t("تأكيد", "Confirm")}</Button>
+                <Button type="button" size="sm" onClick={() => setPendingMatch(transaction)} disabled={busy || !selected}>{t("تأكيد", "Confirm")}</Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => void dismiss(transaction)} disabled={busy}>{t("تجاهل", "Dismiss")}</Button>
               </>}</td>
             </tr>;
@@ -279,5 +291,26 @@ export default function ReconciliationPage() {
         {!filteredTransactions.length && <div className="compact-empty">{t("لا توجد معاملات لهذا المصدر.", "No transactions for this source yet.")}</div>}
       </div>}
     </section>
+    <AlertDialog open={Boolean(pendingMatch)} onOpenChange={(open) => { if (!open) setPendingMatch(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("تأكيد مطابقة المعاملة", "Confirm transaction match")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {pendingMatch && t(
+              `تأكيد ربط مبلغ ${money(pendingMatch.amount, pendingMatch.currency)} بالإيصال ${receipts.find((receipt) => receipt.id === Number(receiptSelection[pendingMatch.id] || pendingMatch.suggestedReceiptId))?.receiptNumber ?? ""}؟`,
+              `Link ${money(pendingMatch.amount, pendingMatch.currency)} to receipt ${receipts.find((receipt) => receipt.id === Number(receiptSelection[pendingMatch.id] || pendingMatch.suggestedReceiptId))?.receiptNumber ?? ""}?`,
+            )}
+            {" "}{t("لن يتغير وضع الإيصال تلقائياً.", "The receipt status will not change automatically.")}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("إلغاء", "Cancel")}</AlertDialogCancel>
+          <AlertDialogAction onClick={() => {
+            if (pendingMatch) void confirmMatch(pendingMatch);
+            setPendingMatch(null);
+          }}>{t("تأكيد المطابقة", "Confirm match")}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>;
 }

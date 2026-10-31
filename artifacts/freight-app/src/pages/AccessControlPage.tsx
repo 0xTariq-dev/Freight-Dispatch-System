@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@workspace/askolo-design-system/components/reui/ui/alert-dialog";
 import { Button } from "@workspace/askolo-design-system/components/reui/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@workspace/askolo-design-system/components/reui/ui/dialog";
 import { Input } from "@workspace/askolo-design-system/components/reui/ui/input";
 import { useLanguage } from "@/i18n";
 
@@ -27,8 +38,6 @@ const modules = [
   ["receipts", "Receipts", "الإيصالات"],
   ["reports", "Reports", "التقارير"],
   ["reconciliation", "Reconciliation", "التسوية المالية"],
-  ["audit", "Audit history", "سجل التدقيق"],
-  ["roles", "Access control", "إدارة الصلاحيات"],
 ] as const;
 const actions = [
   ["view", "View", "عرض"],
@@ -76,7 +85,7 @@ function PermissionMatrix({
     else delete next[module];
     onChange(next);
   };
-  return <div className="permission-matrix">
+  return <div className="permission-matrix-wrap"><div className="permission-matrix">
     <div className="permission-matrix-head">
       <span>{locale === "ar" ? "الوحدة" : "Module"}</span>
       {actions.map(([key, en, ar]) => <span key={key}>{locale === "ar" ? ar : en}</span>)}
@@ -95,7 +104,7 @@ function PermissionMatrix({
         </label>;
       })}
     </div>)}
-  </div>;
+  </div></div>;
 }
 
 export default function AccessControlPage() {
@@ -110,6 +119,7 @@ export default function AccessControlPage() {
   const [roleDescription, setRoleDescription] = useState("");
   const [roleDraft, setRoleDraft] = useState<Permissions>({});
   const [editingRole, setEditingRole] = useState<Role | null>(null);
+  const [deleteRoleOpen, setDeleteRoleOpen] = useState(false);
   const [userDraft, setUserDraft] = useState<Permissions>({});
   const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
   const [userOpen, setUserOpen] = useState(false);
@@ -240,6 +250,28 @@ export default function AccessControlPage() {
     }
   };
 
+  const deleteRole = async () => {
+    if (!editingRole) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await requestJson(`/api/admin/roles/${encodeURIComponent(editingRole.roleKey)}`, { method: "DELETE" });
+      setDeleteRoleOpen(false);
+      setEditingRole(null);
+      setRoleName("");
+      setRoleDescription("");
+      setRoleDraft({});
+      setNotice(isArabic ? "تم حذف الدور المخصص." : "Custom role deleted.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete role");
+      setDeleteRoleOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const t = (ar: string, en: string) => isArabic ? ar : en;
   return <div className="page-enter access-page" dir={isArabic ? "rtl" : "ltr"}>
     <div className="toolbar access-toolbar">
@@ -278,7 +310,10 @@ export default function AccessControlPage() {
             <label>{t("الوصف", "Description")}<Input maxLength={240} value={roleDescription} onChange={(event) => setRoleDescription(event.target.value)} /></label>
           </div>
           <PermissionMatrix value={roleDraft} onChange={setRoleDraft} locale={locale} prefix="role" />
-          <div className="modal-actions"><Button type="submit" disabled={busy}>{busy ? t("جارٍ الحفظ…", "Saving…") : editingRole ? t("حفظ الدور", "Save role") : t("إنشاء الدور", "Create role")}</Button></div>
+          <div className="modal-actions">
+            {editingRole && <Button type="button" variant="destructive" onClick={() => setDeleteRoleOpen(true)} disabled={busy}>{t("حذف الدور", "Delete role")}</Button>}
+            <Button type="submit" disabled={busy}>{busy ? t("جارٍ الحفظ…", "Saving…") : editingRole ? t("حفظ الدور", "Save role") : t("إنشاء الدور", "Create role")}</Button>
+          </div>
         </form>
       </section>
 
@@ -300,10 +335,14 @@ export default function AccessControlPage() {
       </section>
     </>}
 
-    {userOpen && <div className="access-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setUserOpen(false); }}>
-      <section className="access-modal" role="dialog" aria-modal="true" aria-labelledby="access-user-title">
-        <div className="access-modal-title"><h2 id="access-user-title">{editingUser ? t("إدارة الحساب", "Manage account") : t("إنشاء حساب مسبق", "Pre-provision account")}</h2><Button type="button" variant="ghost" onClick={() => setUserOpen(false)} aria-label={t("إغلاق", "Close")}>×</Button></div>
+    <Dialog open={userOpen} onOpenChange={setUserOpen}>
+      <DialogContent className="access-modal">
+        <DialogHeader>
+          <DialogTitle>{editingUser ? t("إدارة الحساب", "Manage account") : t("إنشاء حساب مسبق", "Pre-provision account")}</DialogTitle>
+          <DialogDescription>{t("إدارة بيانات الدخول والدور والصلاحيات الخاصة بالحساب.", "Manage login details, role, and account-specific permissions.")}</DialogDescription>
+        </DialogHeader>
         <form className="access-user-form" onSubmit={saveUser}>
+          {error && <p className="form-error" role="alert">{error}</p>}
           {!editingUser && <div className="form-grid">
             <label>{t("اسم المستخدم", "Username")}<Input required minLength={3} maxLength={40} value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" /></label>
             <label>{t("البريد الإلكتروني", "Email")}<Input required type="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -319,7 +358,19 @@ export default function AccessControlPage() {
           <PermissionMatrix value={userDraft} onChange={setUserDraft} locale={locale} prefix="user" />
           <div className="modal-actions"><Button type="button" variant="outline" onClick={() => setUserOpen(false)}>{t("إلغاء", "Cancel")}</Button><Button type="submit" disabled={busy}>{busy ? t("جارٍ الحفظ…", "Saving…") : t("حفظ الحساب", "Save account")}</Button></div>
         </form>
-      </section>
-    </div>}
+      </DialogContent>
+    </Dialog>
+    <AlertDialog open={deleteRoleOpen} onOpenChange={setDeleteRoleOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("حذف الدور المخصص؟", "Delete this custom role?")}</AlertDialogTitle>
+          <AlertDialogDescription>{t("لا يمكن حذف دور ما زال مرتبطاً بحسابات مستخدمين.", "A role assigned to any staff account cannot be deleted.")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("إلغاء", "Cancel")}</AlertDialogCancel>
+          <AlertDialogAction onClick={() => void deleteRole()}>{t("حذف الدور", "Delete role")}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>;
 }

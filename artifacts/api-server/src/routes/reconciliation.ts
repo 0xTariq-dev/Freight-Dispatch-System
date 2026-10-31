@@ -166,7 +166,8 @@ async function suggestReceipt(reference: string | null, amount: number, currency
   return suggestReceiptFromCandidates(await loadReceiptCandidates(), reference, amount, currency);
 }
 
-async function saveTransaction(input: {
+async function saveTransaction(
+  input: {
   source: string;
   externalId: string;
   reference: string | null;
@@ -176,8 +177,12 @@ async function saveTransaction(input: {
   direction: string;
   description: string | null;
   importId?: number | null;
-}) {
-  const suggestedReceiptId = await suggestReceipt(input.reference, input.amount, input.currency);
+  },
+  receiptCandidates?: Awaited<ReturnType<typeof loadReceiptCandidates>>,
+) {
+  const suggestedReceiptId = receiptCandidates
+    ? suggestReceiptFromCandidates(receiptCandidates, input.reference, input.amount, input.currency)
+    : await suggestReceipt(input.reference, input.amount, input.currency);
   const [transaction] = await db.insert(reconciliationTransactionsTable).values({
     source: input.source,
     externalId: input.externalId,
@@ -223,12 +228,17 @@ router.get("/reconciliation/summary", async (_req, res): Promise<void> => {
     db.select({ matchStatus: reconciliationTransactionsTable.matchStatus }).from(reconciliationTransactionsTable),
     db.select({ amount: receiptRefundsTable.amount }).from(receiptRefundsTable),
   ]);
-  const receiptTotal = receipts.reduce((sum, receipt) => sum + Number(receipt.totalAmount), 0);
+  const paidStatuses = new Set(["paid", "refund_partial", "refund_full"]);
+  const grossPaid = receipts
+    .filter((receipt) => paidStatuses.has(receipt.status))
+    .reduce((sum, receipt) => sum + Number(receipt.totalAmount), 0);
+  const refundedValue = refunds.reduce((sum, refund) => sum + Number(refund.amount), 0);
   res.json({
     receiptCount: receipts.length,
-    receiptValue: receiptTotal,
-    paidCount: receipts.filter((receipt) => receipt.status === "paid").length,
-    refundedValue: refunds.reduce((sum, refund) => sum + Number(refund.amount), 0),
+    receiptValue: grossPaid,
+    netRevenue: grossPaid - refundedValue,
+    paidCount: receipts.filter((receipt) => paidStatuses.has(receipt.status)).length,
+    refundedValue,
     pendingMatches: transactions.filter((row) => row.matchStatus === "suggested").length,
     confirmedMatches: transactions.filter((row) => row.matchStatus === "confirmed").length,
   });
@@ -282,9 +292,13 @@ router.get("/reconciliation/imports/:id/file", async (req, res): Promise<void> =
     res.status(404).json({ error: "The retained statement was not found or has expired" });
     return;
   }
-  const safeName = record.originalFileName.replace(/[\r\n"\\]/g, "_");
+  const safeName = record.originalFileName.replace(/[^\x20-\x7E"\\]/g, "_").replace(/["\\]/g, "_");
+  const encodedName = encodeURIComponent(record.originalFileName).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
   res.setHeader("Content-Type", record.mimeType);
-  res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${safeName}"; filename*=UTF-8''${encodedName}`);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.send(record.fileBytes);
 });
@@ -403,6 +417,7 @@ router.post("/reconciliation/providers/stripe/sync", async (req, res): Promise<v
   }
   let startingAfter = "";
   let insertedCount = 0;
+  const receiptCandidates = await loadReceiptCandidates();
   try {
     for (let page = 0; page < 10; page += 1) {
       const url = new URL("https://api.stripe.com/v1/charges");
@@ -443,7 +458,7 @@ router.post("/reconciliation/providers/stripe/sync", async (req, res): Promise<v
             currency,
             direction: "payment",
             description: charge.description?.slice(0, 300) ?? null,
-          });
+          }, receiptCandidates);
           if (transaction) insertedCount += 1;
         }
       }
@@ -496,7 +511,7 @@ router.post("/reconciliation/providers/stripe/sync", async (req, res): Promise<v
           currency,
           direction: "refund",
           description: refund.description?.slice(0, 300) ?? "Stripe refund",
-        });
+        }, receiptCandidates);
         if (transaction) insertedCount += 1;
       }
       if (!payload.has_more || refunds.length === 0) break;
@@ -698,3 +713,5 @@ router.post("/reconciliation/transactions/:id/dismiss", async (req, res): Promis
   }
   res.json(toSafeTransaction(transaction));
 });
+
+export default router;

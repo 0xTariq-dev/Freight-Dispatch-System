@@ -957,6 +957,298 @@ paths:
               schema:
                 $ref: '#/components/schemas/LogoutSuccess'
 
+  /admin/access-control:
+    get:
+      operationId: getAccessControl
+      tags: [roles]
+      summary: List available roles and staff accounts
+      responses:
+        "200":
+          description: Roles and accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "403": { description: Administrator access required }
+  /admin/roles:
+    post:
+      operationId: createAccessRole
+      tags: [roles]
+      summary: Create a custom role
+      requestBody:
+        required: true
+        content:
+          application/json:
+              schema: { $ref: "#/components/schemas/CreateAccessRoleRequest" }
+      responses:
+        "201":
+          description: Role created
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Invalid role }
+        "403": { description: Administrator access required }
+  /admin/roles/{roleKey}:
+    parameters:
+      - { name: roleKey, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateAccessRole
+      tags: [roles]
+      summary: Update a custom role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateAccessRoleRequest" }
+      responses:
+        "200":
+          description: Role updated
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "403": { description: Administrator access required }
+    delete:
+      operationId: deleteAccessRole
+      tags: [roles]
+      summary: Delete an unused custom role
+      responses:
+        "204": { description: Role deleted }
+        "409": { description: Role is assigned to users }
+        "403": { description: Administrator access required }
+  /admin/users:
+    post:
+      operationId: createStaffAccount
+      tags: [roles]
+      summary: Pre-provision a username and password account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateStaffAccountRequest" }
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Invalid account }
+        "403": { description: Administrator access required }
+  /admin/users/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateStaffAccount
+      tags: [roles]
+      summary: Update a staff role and permissions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateStaffAccountRequest" }
+      responses:
+        "200":
+          description: Account updated
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "403": { description: Administrator access required }
+  /deliveries/{id}/milestones:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: listDeliveryMilestones
+      tags: [deliveries]
+      summary: List shipment milestones
+      responses:
+        "200":
+          description: Shipment milestones
+          content:
+            application/json:
+              schema: { type: array, items: { type: object, additionalProperties: true } }
+    post:
+      operationId: createDeliveryMilestone
+      tags: [deliveries]
+      summary: Record a shipment milestone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDeliveryMilestoneRequest" }
+      responses:
+        "201":
+          description: Milestone recorded
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Invalid milestone }
+  /deliveries/{id}/proof:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getDeliveryProof
+      tags: [deliveries]
+      summary: Get proof of delivery
+      responses:
+        "200":
+          description: Proof or empty result
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    post:
+      operationId: saveDeliveryProof
+      tags: [deliveries]
+      summary: Save or correct proof of delivery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveDeliveryProofRequest" }
+      responses:
+        "201":
+          description: Proof saved
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "403": { description: Administrator correction required }
+  /reconciliation/summary:
+    get:
+      operationId: getReconciliationSummary
+      tags: [reconciliation]
+      summary: Get internal receipt and refund totals
+      responses:
+        "200":
+          description: Reconciliation summary
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /reconciliation/transactions:
+    get:
+      operationId: listReconciliationTransactions
+      tags: [reconciliation]
+      summary: List imported provider transactions
+      parameters:
+        - { name: source, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: Reconciliation transactions
+          content:
+            application/json:
+              schema: { type: array, items: { type: object, additionalProperties: true } }
+  /reconciliation/transactions/{id}/confirm:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: confirmReconciliationMatch
+      tags: [reconciliation]
+      summary: Manually confirm a receipt match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReconciliationConfirmRequest" }
+      responses:
+        "200":
+          description: Match confirmed
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: Invalid or conflicting match }
+  /reconciliation/transactions/{id}/dismiss:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      operationId: dismissReconciliationMatch
+      tags: [reconciliation]
+      summary: Dismiss a provider transaction
+      responses:
+        "200":
+          description: Transaction dismissed
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /reconciliation/imports:
+    get:
+      operationId: listReconciliationImports
+      tags: [reconciliation]
+      summary: List retained bank statements
+      responses:
+        "200":
+          description: Statement import records
+          content:
+            application/json:
+              schema: { type: array, items: { type: object, additionalProperties: true } }
+    post:
+      operationId: importReconciliationCsv
+      tags: [reconciliation]
+      summary: Import a bank statement CSV
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReconciliationImportRequest" }
+      responses:
+        "200":
+          description: Duplicate statement result
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "201":
+          description: Statement imported
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "400": { description: Invalid CSV statement }
+  /reconciliation/imports/{id}/file:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: downloadReconciliationImport
+      tags: [reconciliation]
+      summary: Download a retained original bank statement
+      responses:
+        "200":
+          description: Original CSV
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        "404": { description: File missing or expired }
+  /reconciliation/providers/stripe/sync:
+    post:
+      operationId: syncStripeTransactions
+      tags: [reconciliation]
+      summary: Sync Stripe payments and refunds
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StripeSyncRequest" }
+      responses:
+        "200":
+          description: Stripe sync result
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "503": { description: Stripe is not configured }
+  /reconciliation/providers/paymob/lookup:
+    post:
+      operationId: lookUpPaymobTransaction
+      tags: [reconciliation]
+      summary: Look up a Paymob order reference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymobLookupRequest" }
+      responses:
+        "200":
+          description: Paymob lookup result
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "503": { description: Paymob is not configured }
+
 components:
   parameters:
     AuthorizationSessionHeader:
@@ -1498,6 +1790,97 @@ components:
         success:
           type: boolean
           const: true
+    CreateAccessRoleRequest:
+      type: object
+      required: [name, permissions]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 60 }
+        description: { type: string, maxLength: 240 }
+        permissions:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    UpdateAccessRoleRequest:
+      type: object
+      properties:
+        name: { type: string, minLength: 2, maxLength: 60 }
+        description: { type: string, maxLength: 240 }
+        permissions:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    CreateStaffAccountRequest:
+      type: object
+      required: [username, email, password, role]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 40 }
+        email: { type: string, format: email, maxLength: 254 }
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        password: { type: string, minLength: 12, maxLength: 128 }
+        role: { type: string }
+        modulePermissions:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    UpdateStaffAccountRequest:
+      type: object
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        password: { type: string, minLength: 12, maxLength: 128 }
+        role: { type: string }
+        isActive: { type: boolean }
+        modulePermissions:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    CreateDeliveryMilestoneRequest:
+      type: object
+      required: [milestoneKey]
+      properties:
+        milestoneKey:
+          type: string
+          enum: [picked_up, hub_arrived, hub_departed, out_for_delivery]
+        locationName: { type: string, maxLength: 160 }
+        notes: { type: string, maxLength: 1000 }
+    SaveDeliveryProofRequest:
+      type: object
+      required: [recipientName]
+      properties:
+        recipientName: { type: string, minLength: 2, maxLength: 100 }
+        notes: { type: string, maxLength: 1000 }
+        signatureSource: { type: string, enum: [drawn, uploaded] }
+        signatureDataUrl: { type: string, maxLength: 1500000 }
+        photoDataUrl: { type: string, maxLength: 4500000 }
+        correctionReason: { type: string, minLength: 8, maxLength: 500 }
+    ReconciliationConfirmRequest:
+      type: object
+      required: [receiptId]
+      properties:
+        receiptId: { type: integer, minimum: 1 }
+    ReconciliationImportRequest:
+      type: object
+      required: [originalFileName, mimeType, fileBase64]
+      properties:
+        originalFileName: { type: string, maxLength: 180 }
+        mimeType: { type: string, enum: [text/csv, text/plain, application/vnd.ms-excel] }
+        fileBase64: { type: string, maxLength: 7000000 }
+    StripeSyncRequest:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+    PaymobLookupRequest:
+      type: object
+      required: [reference]
+      properties:
+        reference: { type: string, minLength: 1, maxLength: 120 }
     ErrorEnvelope:
       type: object
       required: [error]

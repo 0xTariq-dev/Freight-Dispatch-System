@@ -818,3 +818,170 @@ table { width: 100%; border-collapse: collapse; }
   .client-metric-grid { grid-template-columns: 1fr; }
   .activity-heatmap { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+
+.access-page,
+.reconciliation-page { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.access-toolbar,
+.reconciliation-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.access-toolbar h1,
+.reconciliation-toolbar h1 { margin: .15rem 0 .4rem; }
+.access-role-section,
+.access-users-section,
+.reconciliation-source-card,
+.reconciliation-transactions,
+.delivery-operations-panel {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 1rem);
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--card-shadow, 0 3px 12px rgb(0 0 0 / 7%));
+}
+.access-role-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: .7rem; }
+.access-role-card {
+  display: grid;
+  gap: .45rem;
+  min-height: 112px;
+  padding: .85rem;
+  text-align: start;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: .8rem;
+  cursor: pointer;
+}
+.access-role-card span,
+.access-role-card small,
+.access-editor-heading p,
+.access-editor-heading h3,
+.access-user-form h3 { margin: 0; }
+.access-role-card span,
+.access-role-card small { color: var(--muted-foreground); font-size: .82rem; }
+.access-role-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent); }
+.access-editor { display: grid; gap: 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.access-editor-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.form-grid label,
+.access-user-form label,
+.reconciliation-source-card label,
+.delivery-milestone-form label,
+.delivery-proof-form label { display: grid; gap: .4rem; min-width: 0; }
+.permission-matrix-wrap,
+.access-user-table-wrap,
+.reconciliation-table-wrap { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.permission-matrix { min-width: 820px; display: grid; border: 1px solid var(--border); border-radius: .7rem; overflow: hidden; }
+.permission-matrix-head,
+.permission-matrix-row { display: grid; grid-template-columns: minmax(130px, 1.6fr) repeat(10, minmax(55px, 1fr)); align-items: center; gap: .35rem; padding: .55rem .65rem; }
+.permission-matrix-head { background: var(--muted); font-size: .75rem; font-weight: 650; }
+.permission-matrix-row + .permission-matrix-row { border-top: 1px solid var(--border); }
+.permission-matrix-row > strong { font-size: .84rem; }
+.permission-checkbox { display: flex !important; justify-content: center; align-items: center; min-height: 30px; }
+.permission-checkbox input,
+.access-active-toggle input { width: 1rem; height: 1rem; accent-color: var(--primary); }
+.access-user-table,
+.reconciliation-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.access-user-table { min-width: 720px; }
+.reconciliation-table { min-width: 980px; }
+.access-user-table th,
+.access-user-table td,
+.reconciliation-table th,
+.reconciliation-table td { padding: .7rem .65rem; text-align: start; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.access-user-table th,
+.reconciliation-table th { color: var(--muted-foreground); font-size: .76rem; font-weight: 650; }
+.access-user-table td:first-child small { display: block; margin-top: .15rem; color: var(--muted-foreground); }
+.access-state,
+.reconciliation-status { display: inline-flex; align-items: center; border-radius: 999px; padding: .2rem .55rem; background: var(--muted); color: var(--foreground); font-size: .77rem; }
+.access-state.active,
+.reconciliation-status.confirmed { background: color-mix(in srgb, #14804a 14%, var(--card)); color: color-mix(in srgb, #075b32 90%, var(--foreground)); }
+.reconciliation-status.suggested { background: color-mix(in srgb, #c17a00 17%, var(--card)); color: color-mix(in srgb, #744700 90%, var(--foreground)); }
+.reconciliation-status.ignored { opacity: .7; }
+.access-modal { width: min(1120px, calc(100vw - 2rem)); max-width: none; max-height: min(90dvh, 900px); overflow: auto; }
+.access-user-form { display: grid; gap: 1rem; }
+.access-user-form .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.access-active-toggle { display: flex !important; align-items: center; gap: .55rem !important; }
+.reconciliation-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
+.reconciliation-stats article { min-width: 0; display: grid; gap: .3rem; padding: .9rem; border: 1px solid var(--border); border-radius: .85rem; background: var(--card); box-shadow: var(--card-shadow, 0 3px 12px rgb(0 0 0 / 7%)); }
+.reconciliation-stats article span,
+.reconciliation-stats article small { color: var(--muted-foreground); font-size: .8rem; }
+.reconciliation-stats article strong { overflow-wrap: anywhere; font-size: clamp(1.05rem, 2vw, 1.5rem); }
+.reconciliation-source-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; }
+.reconciliation-source-card { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
+.reconciliation-source-card h2,
+.reconciliation-source-card p { margin: 0; }
+.reconciliation-source-card h2 { font-size: 1rem; }
+.reconciliation-source-card p { color: var(--muted-foreground); font-size: .85rem; line-height: 1.5; }
+.reconciliation-date-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; width: 100%; }
+.file-picker { position: relative; display: inline-flex !important; width: fit-content; align-items: center; padding: .55rem .8rem; border: 1px solid var(--border); border-radius: .65rem; cursor: pointer; }
+.file-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.import-history { width: 100%; list-style: none; padding: 0; margin: .15rem 0 0; }
+.import-history li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .55rem 0; border-top: 1px solid var(--border); }
+.import-history li span { min-width: 0; display: grid; gap: .15rem; }
+.import-history li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-history li small { color: var(--muted-foreground); font-size: .75rem; }
+.import-history a { flex: 0 0 auto; }
+.reconciliation-toolbar p { max-width: 72ch; margin: .2rem 0 0; }
+.reconciliation-transactions .panel-heading select,
+.reconciliation-table select,
+.delivery-milestone-form select { min-height: 2.4rem; padding: .4rem .55rem; border: 1px solid var(--border); border-radius: .55rem; color: var(--foreground); background: var(--background); }
+.reconciliation-reference { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reconciliation-actions { white-space: nowrap; }
+.delivery-operations-panel { grid-column: 1 / -1; display: grid; gap: 1rem; }
+.delivery-milestone-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
+.delivery-milestone-list li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: .7rem; align-items: start; }
+.milestone-dot { width: 10px; height: 10px; margin-top: .38rem; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 17%, transparent); }
+.delivery-milestone-list li > div { display: grid; gap: .12rem; }
+.delivery-milestone-list small,
+.delivery-milestone-list p { margin: 0; color: var(--muted-foreground); font-size: .82rem; }
+.delivery-milestone-list span:not(.milestone-dot) { font-size: .84rem; }
+.delivery-milestone-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: .65rem; padding: .8rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.delivery-milestone-notes { grid-column: span 2; }
+.delivery-proof-block { display: grid; gap: .9rem; }
+.delivery-proof-summary,
+.delivery-proof-form { display: grid; gap: .75rem; padding: .9rem; border: 1px solid var(--border); border-radius: .8rem; background: color-mix(in srgb, var(--muted) 35%, var(--card)); }
+.delivery-proof-summary > div:first-child { display: grid; gap: .2rem; }
+.delivery-proof-summary small { color: var(--muted-foreground); }
+.delivery-proof-summary p { margin: 0; }
+.delivery-proof-media { display: flex; flex-wrap: wrap; gap: .8rem; }
+.delivery-proof-media figure { margin: 0; display: grid; gap: .3rem; }
+.delivery-proof-media img,
+.proof-upload-preview { width: min(100%, 260px); max-height: 220px; object-fit: contain; border: 1px solid var(--border); border-radius: .55rem; background: var(--background); }
+.delivery-proof-media figcaption { color: var(--muted-foreground); font-size: .8rem; }
+.delivery-proof-form h3,
+.delivery-proof-form p { margin: 0; }
+.proof-input-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.proof-signature-options { display: grid; gap: .6rem; }
+.proof-signature-options > div { display: grid; gap: .35rem; }
+.signature-pad-wrap { display: grid; gap: .4rem; }
+.signature-pad { display: block; width: 100%; height: 112px; border: 1px dashed var(--border); border-radius: .6rem; background: #fff; cursor: crosshair; }
+.delivery-proof-form input[type="file"] { max-width: 100%; }
+.access-page :focus-visible,
+.reconciliation-page :focus-visible,
+.delivery-operations-panel :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  .reconciliation-source-grid { grid-template-columns: 1fr 1fr; }
+  .reconciliation-source-card:first-child { grid-column: 1 / -1; }
+  .reconciliation-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .delivery-milestone-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .access-toolbar,
+  .reconciliation-toolbar { align-items: stretch; flex-direction: column; }
+  .access-toolbar > button,
+  .reconciliation-toolbar > button { align-self: flex-start; }
+  .access-role-section,
+  .access-users-section,
+  .reconciliation-source-card,
+  .reconciliation-transactions,
+  .delivery-operations-panel { padding: .75rem; }
+  .access-role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .access-user-form .form-grid,
+  .reconciliation-source-grid,
+  .proof-input-grid { grid-template-columns: 1fr; }
+  .reconciliation-source-card:first-child { grid-column: auto; }
+  .reconciliation-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reconciliation-date-range { grid-template-columns: 1fr 1fr; }
+  .delivery-milestone-form { grid-template-columns: 1fr; }
+  .delivery-milestone-notes { grid-column: auto; }
+  .access-modal { max-height: 88dvh; }
+}

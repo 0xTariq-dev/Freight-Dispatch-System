@@ -27,8 +27,15 @@ import type {
   Client,
   ClientInput,
   ClientUpdate,
+  ConfirmReconciliationMatch200,
+  CreateAccessRole201,
+  CreateAccessRoleRequest,
+  CreateDeliveryMilestone201,
+  CreateDeliveryMilestoneRequest,
   CreateReceiptRefundInput,
   CreateShipmentReturnInput,
+  CreateStaffAccount201,
+  CreateStaffAccountRequest,
   DashboardExceptions,
   DashboardOperations,
   DashboardStats,
@@ -38,12 +45,18 @@ import type {
   DeliveryStatusBreakdown,
   DeliveryStatusUpdate,
   DeliveryUpdate,
+  DismissReconciliationMatch200,
   ErrorEnvelope,
   ExportDeliveriesExcelParams,
+  GetAccessControl200,
   GetDashboardExceptionsParams,
   GetDashboardOperationsParams,
+  GetDeliveryProof200,
+  GetReconciliationSummary200,
   HandleBrowserLoginCallbackParams,
   HealthStatus,
+  ImportReconciliationCsv200,
+  ImportReconciliationCsv201,
   Item,
   ItemCategory,
   ItemCategoryInput,
@@ -52,19 +65,35 @@ import type {
   ListAuditEventsParams,
   ListClientsParams,
   ListDeliveriesParams,
+  ListDeliveryMilestones200Item,
   ListItemsParams,
   ListReceiptsParams,
+  ListReconciliationImports200Item,
+  ListReconciliationTransactions200Item,
+  ListReconciliationTransactionsParams,
   LocalLoginRequest,
   LogoutSuccess,
+  LookUpPaymobTransaction200,
   MobileTokenExchangeRequest,
   MobileTokenExchangeSuccess,
   MonthlyRevenue,
+  PaymobLookupRequest,
   Receipt,
   ReceiptInput,
   ReceiptRefund,
   ReceiptReturn,
+  ReconciliationConfirmRequest,
+  ReconciliationImportRequest,
   ReturnConditionReviewInput,
-  ShipmentReturn
+  SaveDeliveryProof201,
+  SaveDeliveryProofRequest,
+  ShipmentReturn,
+  StripeSyncRequest,
+  SyncStripeTransactions200,
+  UpdateAccessRole200,
+  UpdateAccessRoleRequest,
+  UpdateStaffAccount200,
+  UpdateStaffAccountRequest
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -3663,5 +3692,1408 @@ export const useLogoutMobileSession = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getLogoutMobileSessionMutationOptions(options));
+    }
+
+export const getGetAccessControlUrl = () => {
+
+
+
+
+  return `/api/admin/access-control`
+}
+
+/**
+ * @summary List available roles and staff accounts
+ */
+export const getAccessControl = async ( options?: RequestInit): Promise<GetAccessControl200> => {
+
+  return customFetch<GetAccessControl200>(getGetAccessControlUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccessControlQueryKey = () => {
+    return [
+    `/api/admin/access-control`
+    ] as const;
+    }
+
+
+export const getGetAccessControlQueryOptions = <TData = Awaited<ReturnType<typeof getAccessControl>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccessControl>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccessControlQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccessControl>>> = ({ signal }) => getAccessControl({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccessControl>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAccessControlQueryResult = NonNullable<Awaited<ReturnType<typeof getAccessControl>>>
+export type GetAccessControlQueryError = ErrorType<void>
+
+
+/**
+ * @summary List available roles and staff accounts
+ */
+
+export function useGetAccessControl<TData = Awaited<ReturnType<typeof getAccessControl>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccessControl>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAccessControlQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAccessRoleUrl = () => {
+
+
+
+
+  return `/api/admin/roles`
+}
+
+/**
+ * @summary Create a custom role
+ */
+export const createAccessRole = async (createAccessRoleRequest: CreateAccessRoleRequest, options?: RequestInit): Promise<CreateAccessRole201> => {
+
+  return customFetch<CreateAccessRole201>(getCreateAccessRoleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createAccessRoleRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateAccessRoleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAccessRole>>, TError,{data: BodyType<CreateAccessRoleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAccessRole>>, TError,{data: BodyType<CreateAccessRoleRequest>}, TContext> => {
+
+const mutationKey = ['createAccessRole'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAccessRole>>, {data: BodyType<CreateAccessRoleRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAccessRole(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAccessRoleMutationResult = NonNullable<Awaited<ReturnType<typeof createAccessRole>>>
+    export type CreateAccessRoleMutationBody = BodyType<CreateAccessRoleRequest>
+    export type CreateAccessRoleMutationError = ErrorType<void>
+
+    /**
+ * @summary Create a custom role
+ */
+export const useCreateAccessRole = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAccessRole>>, TError,{data: BodyType<CreateAccessRoleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAccessRole>>,
+        TError,
+        {data: BodyType<CreateAccessRoleRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateAccessRoleMutationOptions(options));
+    }
+
+export const getUpdateAccessRoleUrl = (roleKey: string,) => {
+
+
+
+
+  return `/api/admin/roles/${roleKey}`
+}
+
+/**
+ * @summary Update a custom role
+ */
+export const updateAccessRole = async (roleKey: string,
+    updateAccessRoleRequest: UpdateAccessRoleRequest, options?: RequestInit): Promise<UpdateAccessRole200> => {
+
+  return customFetch<UpdateAccessRole200>(getUpdateAccessRoleUrl(roleKey),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateAccessRoleRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateAccessRoleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccessRole>>, TError,{roleKey: string;data: BodyType<UpdateAccessRoleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAccessRole>>, TError,{roleKey: string;data: BodyType<UpdateAccessRoleRequest>}, TContext> => {
+
+const mutationKey = ['updateAccessRole'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAccessRole>>, {roleKey: string;data: BodyType<UpdateAccessRoleRequest>}> = (props) => {
+          const {roleKey,data} = props ?? {};
+
+          return  updateAccessRole(roleKey,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAccessRoleMutationResult = NonNullable<Awaited<ReturnType<typeof updateAccessRole>>>
+    export type UpdateAccessRoleMutationBody = BodyType<UpdateAccessRoleRequest>
+    export type UpdateAccessRoleMutationError = ErrorType<void>
+
+    /**
+ * @summary Update a custom role
+ */
+export const useUpdateAccessRole = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAccessRole>>, TError,{roleKey: string;data: BodyType<UpdateAccessRoleRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAccessRole>>,
+        TError,
+        {roleKey: string;data: BodyType<UpdateAccessRoleRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateAccessRoleMutationOptions(options));
+    }
+
+export const getDeleteAccessRoleUrl = (roleKey: string,) => {
+
+
+
+
+  return `/api/admin/roles/${roleKey}`
+}
+
+/**
+ * @summary Delete an unused custom role
+ */
+export const deleteAccessRole = async (roleKey: string, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteAccessRoleUrl(roleKey),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAccessRoleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAccessRole>>, TError,{roleKey: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAccessRole>>, TError,{roleKey: string}, TContext> => {
+
+const mutationKey = ['deleteAccessRole'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAccessRole>>, {roleKey: string}> = (props) => {
+          const {roleKey} = props ?? {};
+
+          return  deleteAccessRole(roleKey,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAccessRoleMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAccessRole>>>
+
+    export type DeleteAccessRoleMutationError = ErrorType<void>
+
+    /**
+ * @summary Delete an unused custom role
+ */
+export const useDeleteAccessRole = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAccessRole>>, TError,{roleKey: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAccessRole>>,
+        TError,
+        {roleKey: string},
+        TContext
+      > => {
+      return useMutation(getDeleteAccessRoleMutationOptions(options));
+    }
+
+export const getCreateStaffAccountUrl = () => {
+
+
+
+
+  return `/api/admin/users`
+}
+
+/**
+ * @summary Pre-provision a username and password account
+ */
+export const createStaffAccount = async (createStaffAccountRequest: CreateStaffAccountRequest, options?: RequestInit): Promise<CreateStaffAccount201> => {
+
+  return customFetch<CreateStaffAccount201>(getCreateStaffAccountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createStaffAccountRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateStaffAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStaffAccount>>, TError,{data: BodyType<CreateStaffAccountRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createStaffAccount>>, TError,{data: BodyType<CreateStaffAccountRequest>}, TContext> => {
+
+const mutationKey = ['createStaffAccount'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createStaffAccount>>, {data: BodyType<CreateStaffAccountRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createStaffAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateStaffAccountMutationResult = NonNullable<Awaited<ReturnType<typeof createStaffAccount>>>
+    export type CreateStaffAccountMutationBody = BodyType<CreateStaffAccountRequest>
+    export type CreateStaffAccountMutationError = ErrorType<void>
+
+    /**
+ * @summary Pre-provision a username and password account
+ */
+export const useCreateStaffAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStaffAccount>>, TError,{data: BodyType<CreateStaffAccountRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createStaffAccount>>,
+        TError,
+        {data: BodyType<CreateStaffAccountRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateStaffAccountMutationOptions(options));
+    }
+
+export const getUpdateStaffAccountUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/users/${userId}`
+}
+
+/**
+ * @summary Update a staff role and permissions
+ */
+export const updateStaffAccount = async (userId: string,
+    updateStaffAccountRequest: UpdateStaffAccountRequest, options?: RequestInit): Promise<UpdateStaffAccount200> => {
+
+  return customFetch<UpdateStaffAccount200>(getUpdateStaffAccountUrl(userId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateStaffAccountRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateStaffAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateStaffAccount>>, TError,{userId: string;data: BodyType<UpdateStaffAccountRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateStaffAccount>>, TError,{userId: string;data: BodyType<UpdateStaffAccountRequest>}, TContext> => {
+
+const mutationKey = ['updateStaffAccount'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateStaffAccount>>, {userId: string;data: BodyType<UpdateStaffAccountRequest>}> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  updateStaffAccount(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateStaffAccountMutationResult = NonNullable<Awaited<ReturnType<typeof updateStaffAccount>>>
+    export type UpdateStaffAccountMutationBody = BodyType<UpdateStaffAccountRequest>
+    export type UpdateStaffAccountMutationError = ErrorType<void>
+
+    /**
+ * @summary Update a staff role and permissions
+ */
+export const useUpdateStaffAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateStaffAccount>>, TError,{userId: string;data: BodyType<UpdateStaffAccountRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateStaffAccount>>,
+        TError,
+        {userId: string;data: BodyType<UpdateStaffAccountRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateStaffAccountMutationOptions(options));
+    }
+
+export const getListDeliveryMilestonesUrl = (id: number,) => {
+
+
+
+
+  return `/api/deliveries/${id}/milestones`
+}
+
+/**
+ * @summary List shipment milestones
+ */
+export const listDeliveryMilestones = async (id: number, options?: RequestInit): Promise<ListDeliveryMilestones200Item[]> => {
+
+  return customFetch<ListDeliveryMilestones200Item[]>(getListDeliveryMilestonesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDeliveryMilestonesQueryKey = (id: number,) => {
+    return [
+    `/api/deliveries/${id}/milestones`
+    ] as const;
+    }
+
+
+export const getListDeliveryMilestonesQueryOptions = <TData = Awaited<ReturnType<typeof listDeliveryMilestones>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDeliveryMilestones>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDeliveryMilestonesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDeliveryMilestones>>> = ({ signal }) => listDeliveryMilestones(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDeliveryMilestones>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListDeliveryMilestonesQueryResult = NonNullable<Awaited<ReturnType<typeof listDeliveryMilestones>>>
+export type ListDeliveryMilestonesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List shipment milestones
+ */
+
+export function useListDeliveryMilestones<TData = Awaited<ReturnType<typeof listDeliveryMilestones>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listDeliveryMilestones>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListDeliveryMilestonesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDeliveryMilestoneUrl = (id: number,) => {
+
+
+
+
+  return `/api/deliveries/${id}/milestones`
+}
+
+/**
+ * @summary Record a shipment milestone
+ */
+export const createDeliveryMilestone = async (id: number,
+    createDeliveryMilestoneRequest: CreateDeliveryMilestoneRequest, options?: RequestInit): Promise<CreateDeliveryMilestone201> => {
+
+  return customFetch<CreateDeliveryMilestone201>(getCreateDeliveryMilestoneUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createDeliveryMilestoneRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateDeliveryMilestoneMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeliveryMilestone>>, TError,{id: number;data: BodyType<CreateDeliveryMilestoneRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDeliveryMilestone>>, TError,{id: number;data: BodyType<CreateDeliveryMilestoneRequest>}, TContext> => {
+
+const mutationKey = ['createDeliveryMilestone'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDeliveryMilestone>>, {id: number;data: BodyType<CreateDeliveryMilestoneRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createDeliveryMilestone(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDeliveryMilestoneMutationResult = NonNullable<Awaited<ReturnType<typeof createDeliveryMilestone>>>
+    export type CreateDeliveryMilestoneMutationBody = BodyType<CreateDeliveryMilestoneRequest>
+    export type CreateDeliveryMilestoneMutationError = ErrorType<void>
+
+    /**
+ * @summary Record a shipment milestone
+ */
+export const useCreateDeliveryMilestone = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDeliveryMilestone>>, TError,{id: number;data: BodyType<CreateDeliveryMilestoneRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createDeliveryMilestone>>,
+        TError,
+        {id: number;data: BodyType<CreateDeliveryMilestoneRequest>},
+        TContext
+      > => {
+      return useMutation(getCreateDeliveryMilestoneMutationOptions(options));
+    }
+
+export const getGetDeliveryProofUrl = (id: number,) => {
+
+
+
+
+  return `/api/deliveries/${id}/proof`
+}
+
+/**
+ * @summary Get proof of delivery
+ */
+export const getDeliveryProof = async (id: number, options?: RequestInit): Promise<GetDeliveryProof200> => {
+
+  return customFetch<GetDeliveryProof200>(getGetDeliveryProofUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDeliveryProofQueryKey = (id: number,) => {
+    return [
+    `/api/deliveries/${id}/proof`
+    ] as const;
+    }
+
+
+export const getGetDeliveryProofQueryOptions = <TData = Awaited<ReturnType<typeof getDeliveryProof>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDeliveryProof>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDeliveryProofQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDeliveryProof>>> = ({ signal }) => getDeliveryProof(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDeliveryProof>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDeliveryProofQueryResult = NonNullable<Awaited<ReturnType<typeof getDeliveryProof>>>
+export type GetDeliveryProofQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get proof of delivery
+ */
+
+export function useGetDeliveryProof<TData = Awaited<ReturnType<typeof getDeliveryProof>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDeliveryProof>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDeliveryProofQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveDeliveryProofUrl = (id: number,) => {
+
+
+
+
+  return `/api/deliveries/${id}/proof`
+}
+
+/**
+ * @summary Save or correct proof of delivery
+ */
+export const saveDeliveryProof = async (id: number,
+    saveDeliveryProofRequest: SaveDeliveryProofRequest, options?: RequestInit): Promise<SaveDeliveryProof201> => {
+
+  return customFetch<SaveDeliveryProof201>(getSaveDeliveryProofUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(saveDeliveryProofRequest)
+  }
+);}
+
+
+
+
+
+export const getSaveDeliveryProofMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDeliveryProof>>, TError,{id: number;data: BodyType<SaveDeliveryProofRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveDeliveryProof>>, TError,{id: number;data: BodyType<SaveDeliveryProofRequest>}, TContext> => {
+
+const mutationKey = ['saveDeliveryProof'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveDeliveryProof>>, {id: number;data: BodyType<SaveDeliveryProofRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveDeliveryProof(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveDeliveryProofMutationResult = NonNullable<Awaited<ReturnType<typeof saveDeliveryProof>>>
+    export type SaveDeliveryProofMutationBody = BodyType<SaveDeliveryProofRequest>
+    export type SaveDeliveryProofMutationError = ErrorType<void>
+
+    /**
+ * @summary Save or correct proof of delivery
+ */
+export const useSaveDeliveryProof = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDeliveryProof>>, TError,{id: number;data: BodyType<SaveDeliveryProofRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveDeliveryProof>>,
+        TError,
+        {id: number;data: BodyType<SaveDeliveryProofRequest>},
+        TContext
+      > => {
+      return useMutation(getSaveDeliveryProofMutationOptions(options));
+    }
+
+export const getGetReconciliationSummaryUrl = () => {
+
+
+
+
+  return `/api/reconciliation/summary`
+}
+
+/**
+ * @summary Get internal receipt and refund totals
+ */
+export const getReconciliationSummary = async ( options?: RequestInit): Promise<GetReconciliationSummary200> => {
+
+  return customFetch<GetReconciliationSummary200>(getGetReconciliationSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReconciliationSummaryQueryKey = () => {
+    return [
+    `/api/reconciliation/summary`
+    ] as const;
+    }
+
+
+export const getGetReconciliationSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getReconciliationSummary>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReconciliationSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReconciliationSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReconciliationSummary>>> = ({ signal }) => getReconciliationSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReconciliationSummary>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetReconciliationSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getReconciliationSummary>>>
+export type GetReconciliationSummaryQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get internal receipt and refund totals
+ */
+
+export function useGetReconciliationSummary<TData = Awaited<ReturnType<typeof getReconciliationSummary>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getReconciliationSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetReconciliationSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListReconciliationTransactionsUrl = (params?: ListReconciliationTransactionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reconciliation/transactions?${stringifiedParams}` : `/api/reconciliation/transactions`
+}
+
+/**
+ * @summary List imported provider transactions
+ */
+export const listReconciliationTransactions = async (params?: ListReconciliationTransactionsParams, options?: RequestInit): Promise<ListReconciliationTransactions200Item[]> => {
+
+  return customFetch<ListReconciliationTransactions200Item[]>(getListReconciliationTransactionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListReconciliationTransactionsQueryKey = (params?: ListReconciliationTransactionsParams,) => {
+    return [
+    `/api/reconciliation/transactions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListReconciliationTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listReconciliationTransactions>>, TError = ErrorType<unknown>>(params?: ListReconciliationTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listReconciliationTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListReconciliationTransactionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listReconciliationTransactions>>> = ({ signal }) => listReconciliationTransactions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listReconciliationTransactions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListReconciliationTransactionsQueryResult = NonNullable<Awaited<ReturnType<typeof listReconciliationTransactions>>>
+export type ListReconciliationTransactionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List imported provider transactions
+ */
+
+export function useListReconciliationTransactions<TData = Awaited<ReturnType<typeof listReconciliationTransactions>>, TError = ErrorType<unknown>>(
+ params?: ListReconciliationTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listReconciliationTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListReconciliationTransactionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getConfirmReconciliationMatchUrl = (id: number,) => {
+
+
+
+
+  return `/api/reconciliation/transactions/${id}/confirm`
+}
+
+/**
+ * @summary Manually confirm a receipt match
+ */
+export const confirmReconciliationMatch = async (id: number,
+    reconciliationConfirmRequest: ReconciliationConfirmRequest, options?: RequestInit): Promise<ConfirmReconciliationMatch200> => {
+
+  return customFetch<ConfirmReconciliationMatch200>(getConfirmReconciliationMatchUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(reconciliationConfirmRequest)
+  }
+);}
+
+
+
+
+
+export const getConfirmReconciliationMatchMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmReconciliationMatch>>, TError,{id: number;data: BodyType<ReconciliationConfirmRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmReconciliationMatch>>, TError,{id: number;data: BodyType<ReconciliationConfirmRequest>}, TContext> => {
+
+const mutationKey = ['confirmReconciliationMatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmReconciliationMatch>>, {id: number;data: BodyType<ReconciliationConfirmRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  confirmReconciliationMatch(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmReconciliationMatchMutationResult = NonNullable<Awaited<ReturnType<typeof confirmReconciliationMatch>>>
+    export type ConfirmReconciliationMatchMutationBody = BodyType<ReconciliationConfirmRequest>
+    export type ConfirmReconciliationMatchMutationError = ErrorType<void>
+
+    /**
+ * @summary Manually confirm a receipt match
+ */
+export const useConfirmReconciliationMatch = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmReconciliationMatch>>, TError,{id: number;data: BodyType<ReconciliationConfirmRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof confirmReconciliationMatch>>,
+        TError,
+        {id: number;data: BodyType<ReconciliationConfirmRequest>},
+        TContext
+      > => {
+      return useMutation(getConfirmReconciliationMatchMutationOptions(options));
+    }
+
+export const getDismissReconciliationMatchUrl = (id: number,) => {
+
+
+
+
+  return `/api/reconciliation/transactions/${id}/dismiss`
+}
+
+/**
+ * @summary Dismiss a provider transaction
+ */
+export const dismissReconciliationMatch = async (id: number, options?: RequestInit): Promise<DismissReconciliationMatch200> => {
+
+  return customFetch<DismissReconciliationMatch200>(getDismissReconciliationMatchUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDismissReconciliationMatchMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissReconciliationMatch>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof dismissReconciliationMatch>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['dismissReconciliationMatch'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismissReconciliationMatch>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  dismissReconciliationMatch(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DismissReconciliationMatchMutationResult = NonNullable<Awaited<ReturnType<typeof dismissReconciliationMatch>>>
+
+    export type DismissReconciliationMatchMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Dismiss a provider transaction
+ */
+export const useDismissReconciliationMatch = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissReconciliationMatch>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof dismissReconciliationMatch>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDismissReconciliationMatchMutationOptions(options));
+    }
+
+export const getListReconciliationImportsUrl = () => {
+
+
+
+
+  return `/api/reconciliation/imports`
+}
+
+/**
+ * @summary List retained bank statements
+ */
+export const listReconciliationImports = async ( options?: RequestInit): Promise<ListReconciliationImports200Item[]> => {
+
+  return customFetch<ListReconciliationImports200Item[]>(getListReconciliationImportsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListReconciliationImportsQueryKey = () => {
+    return [
+    `/api/reconciliation/imports`
+    ] as const;
+    }
+
+
+export const getListReconciliationImportsQueryOptions = <TData = Awaited<ReturnType<typeof listReconciliationImports>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listReconciliationImports>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListReconciliationImportsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listReconciliationImports>>> = ({ signal }) => listReconciliationImports({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listReconciliationImports>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListReconciliationImportsQueryResult = NonNullable<Awaited<ReturnType<typeof listReconciliationImports>>>
+export type ListReconciliationImportsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List retained bank statements
+ */
+
+export function useListReconciliationImports<TData = Awaited<ReturnType<typeof listReconciliationImports>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listReconciliationImports>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListReconciliationImportsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getImportReconciliationCsvUrl = () => {
+
+
+
+
+  return `/api/reconciliation/imports`
+}
+
+/**
+ * @summary Import a bank statement CSV
+ */
+export const importReconciliationCsv = async (reconciliationImportRequest: ReconciliationImportRequest, options?: RequestInit): Promise<ImportReconciliationCsv200 | ImportReconciliationCsv201> => {
+
+  return customFetch<ImportReconciliationCsv200 | ImportReconciliationCsv201>(getImportReconciliationCsvUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(reconciliationImportRequest)
+  }
+);}
+
+
+
+
+
+export const getImportReconciliationCsvMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importReconciliationCsv>>, TError,{data: BodyType<ReconciliationImportRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importReconciliationCsv>>, TError,{data: BodyType<ReconciliationImportRequest>}, TContext> => {
+
+const mutationKey = ['importReconciliationCsv'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importReconciliationCsv>>, {data: BodyType<ReconciliationImportRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  importReconciliationCsv(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportReconciliationCsvMutationResult = NonNullable<Awaited<ReturnType<typeof importReconciliationCsv>>>
+    export type ImportReconciliationCsvMutationBody = BodyType<ReconciliationImportRequest>
+    export type ImportReconciliationCsvMutationError = ErrorType<void>
+
+    /**
+ * @summary Import a bank statement CSV
+ */
+export const useImportReconciliationCsv = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importReconciliationCsv>>, TError,{data: BodyType<ReconciliationImportRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importReconciliationCsv>>,
+        TError,
+        {data: BodyType<ReconciliationImportRequest>},
+        TContext
+      > => {
+      return useMutation(getImportReconciliationCsvMutationOptions(options));
+    }
+
+export const getDownloadReconciliationImportUrl = (id: number,) => {
+
+
+
+
+  return `/api/reconciliation/imports/${id}/file`
+}
+
+/**
+ * @summary Download a retained original bank statement
+ */
+export const downloadReconciliationImport = async (id: number, options?: RequestInit): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadReconciliationImportUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadReconciliationImportQueryKey = (id: number,) => {
+    return [
+    `/api/reconciliation/imports/${id}/file`
+    ] as const;
+    }
+
+
+export const getDownloadReconciliationImportQueryOptions = <TData = Awaited<ReturnType<typeof downloadReconciliationImport>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadReconciliationImport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadReconciliationImportQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadReconciliationImport>>> = ({ signal }) => downloadReconciliationImport(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadReconciliationImport>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadReconciliationImportQueryResult = NonNullable<Awaited<ReturnType<typeof downloadReconciliationImport>>>
+export type DownloadReconciliationImportQueryError = ErrorType<void>
+
+
+/**
+ * @summary Download a retained original bank statement
+ */
+
+export function useDownloadReconciliationImport<TData = Awaited<ReturnType<typeof downloadReconciliationImport>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadReconciliationImport>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadReconciliationImportQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSyncStripeTransactionsUrl = () => {
+
+
+
+
+  return `/api/reconciliation/providers/stripe/sync`
+}
+
+/**
+ * @summary Sync Stripe payments and refunds
+ */
+export const syncStripeTransactions = async (stripeSyncRequest: StripeSyncRequest, options?: RequestInit): Promise<SyncStripeTransactions200> => {
+
+  return customFetch<SyncStripeTransactions200>(getSyncStripeTransactionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(stripeSyncRequest)
+  }
+);}
+
+
+
+
+
+export const getSyncStripeTransactionsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncStripeTransactions>>, TError,{data: BodyType<StripeSyncRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncStripeTransactions>>, TError,{data: BodyType<StripeSyncRequest>}, TContext> => {
+
+const mutationKey = ['syncStripeTransactions'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncStripeTransactions>>, {data: BodyType<StripeSyncRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  syncStripeTransactions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncStripeTransactionsMutationResult = NonNullable<Awaited<ReturnType<typeof syncStripeTransactions>>>
+    export type SyncStripeTransactionsMutationBody = BodyType<StripeSyncRequest>
+    export type SyncStripeTransactionsMutationError = ErrorType<void>
+
+    /**
+ * @summary Sync Stripe payments and refunds
+ */
+export const useSyncStripeTransactions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncStripeTransactions>>, TError,{data: BodyType<StripeSyncRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof syncStripeTransactions>>,
+        TError,
+        {data: BodyType<StripeSyncRequest>},
+        TContext
+      > => {
+      return useMutation(getSyncStripeTransactionsMutationOptions(options));
+    }
+
+export const getLookUpPaymobTransactionUrl = () => {
+
+
+
+
+  return `/api/reconciliation/providers/paymob/lookup`
+}
+
+/**
+ * @summary Look up a Paymob order reference
+ */
+export const lookUpPaymobTransaction = async (paymobLookupRequest: PaymobLookupRequest, options?: RequestInit): Promise<LookUpPaymobTransaction200> => {
+
+  return customFetch<LookUpPaymobTransaction200>(getLookUpPaymobTransactionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(paymobLookupRequest)
+  }
+);}
+
+
+
+
+
+export const getLookUpPaymobTransactionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof lookUpPaymobTransaction>>, TError,{data: BodyType<PaymobLookupRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof lookUpPaymobTransaction>>, TError,{data: BodyType<PaymobLookupRequest>}, TContext> => {
+
+const mutationKey = ['lookUpPaymobTransaction'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof lookUpPaymobTransaction>>, {data: BodyType<PaymobLookupRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  lookUpPaymobTransaction(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LookUpPaymobTransactionMutationResult = NonNullable<Awaited<ReturnType<typeof lookUpPaymobTransaction>>>
+    export type LookUpPaymobTransactionMutationBody = BodyType<PaymobLookupRequest>
+    export type LookUpPaymobTransactionMutationError = ErrorType<void>
+
+    /**
+ * @summary Look up a Paymob order reference
+ */
+export const useLookUpPaymobTransaction = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof lookUpPaymobTransaction>>, TError,{data: BodyType<PaymobLookupRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof lookUpPaymobTransaction>>,
+        TError,
+        {data: BodyType<PaymobLookupRequest>},
+        TContext
+      > => {
+      return useMutation(getLookUpPaymobTransactionMutationOptions(options));
     }
 
