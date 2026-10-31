@@ -65,9 +65,10 @@ a:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; bor
 .sidebar-collapsed .logout-link { justify-content: center; }
 .workspace { grid-column: 1; grid-row: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-xl); direction: rtl; }
 .topbar { min-height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 clamp(18px, 3.2vw, 48px); background: var(--color-card); border-bottom: 1px solid var(--color-border); }
-.crumb { display: flex; min-width: 0; align-items: center; color: var(--color-muted-foreground); font-size: .76rem; }
-.crumb-list { min-width: 0; gap: calc(var(--spacing) * 2); list-style: none; }
-.crumb-link, .crumb-page { display: inline-flex; min-width: 0; align-items: center; gap: calc(var(--spacing) * 1.5); }
+.crumb { display: flex; min-width: 0; max-width: min(68vw, 780px); align-items: center; color: var(--color-muted-foreground); font-size: .76rem; }
+.crumb-list { min-width: 0; max-width: 100%; gap: calc(var(--spacing) * 2); list-style: none; overflow-x: auto; scrollbar-width: none; }
+.crumb-list::-webkit-scrollbar { display: none; }
+.crumb-link, .crumb-page { display: inline-flex; min-width: 0; max-width: 18rem; align-items: center; gap: calc(var(--spacing) * 1.5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-link { color: var(--color-muted-foreground); }
 .crumb-page { color: var(--color-foreground); font-weight: 600; }
 .topbar-end { display: flex; align-items: center; gap: calc(var(--spacing) * 4); }
@@ -188,7 +189,7 @@ table { width: 100%; border-collapse: collapse; }
 .table-pagination-controls { justify-content: flex-end; }
 .pagination-size-trigger { width: 64px; min-width: 64px; }
 .table-pagination-nav { width: max-content; flex: 0 0 auto; margin: 0; }
-.shipment-detail-dialog { width: min(720px, calc(100vw - 24px)); max-height: min(88dvh, 850px); overflow-y: auto; }
+.shipment-detail-dialog { width: min(960px, calc(100vw - 24px)); max-width: min(960px, calc(100vw - 24px)); max-height: min(88dvh, 850px); overflow-y: auto; }
 .shipment-dialog-body { display: grid; min-width: 0; gap: calc(var(--spacing) * 4); }
 .shipment-dialog-status { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 3); color: var(--color-muted-foreground); font-size: .75rem; }
 .shipment-dialog-info { display: grid; gap: calc(var(--spacing) * 1.5); }
@@ -365,10 +366,11 @@ table { width: 100%; border-collapse: collapse; }
   .topbar { min-height: 57px; padding: 0 calc(var(--spacing) * 4); }
   .topbar { justify-content: flex-start; gap: calc(var(--spacing) * 2); }
   .crumb { min-width: 0; flex: 1 1 auto; margin-inline-start: 0; }
-  .crumb-list { flex-wrap: nowrap; overflow: hidden; }
+  .crumb { max-width: none; }
+  .crumb-list { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-inline: contain; }
   .crumb-list > li { flex: 0 0 auto; }
-  .crumb-list > li:last-child { min-width: 0; overflow: hidden; }
-  .crumb-page { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crumb-list > li:last-child { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .crumb-link, .crumb-page { max-width: 12rem; }
   .topbar-end { flex: 0 0 auto; margin-inline-start: auto; }
   .topbar-end { gap: calc(var(--spacing) * 2); }
   .mobile-scrim { position: fixed; z-index: 15; inset: 0; display: block !important; border: 0 !important; border-radius: 0 !important; background: color-mix(in oklab, var(--color-invert) 55%, transparent) !important; }

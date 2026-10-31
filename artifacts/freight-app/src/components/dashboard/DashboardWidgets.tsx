@@ -57,6 +57,7 @@ import {
   CardFramePanel as FramePanel,
 } from '@/components/CardSurfaces';
 import { ReUiDataGrid } from '@/components/ReUiDataGrid';
+import { getDeliveryStatusName } from '@/lib/delivery-status';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -105,12 +106,6 @@ const statusColor: Record<DeliveryStatus, string> = {
   in_transit: 'var(--color-info)',
   delivered: 'var(--color-success)',
   cancelled: 'var(--color-destructive)',
-};
-const statusLabel: Record<DeliveryStatus, [string, string]> = {
-  pending: ['قيد الانتظار', 'Pending'],
-  in_transit: ['في الطريق', 'In transit'],
-  delivered: ['تم التسليم', 'Delivered'],
-  cancelled: ['ملغاة', 'Cancelled'],
 };
 function text(ar: string, en: string, locale: 'ar' | 'en') {
   return locale === 'ar' ? ar : en;
@@ -212,10 +207,10 @@ function PipelineWidget({ today, onOpenDelivery }: { today: string; onOpenDelive
   }, [pipeline.data]);
 
   const columns = useMemo(() => ({
-    pending: { title: statusLabel.pending[locale === 'ar' ? 0 : 1], icon: Clock3 },
-    in_transit: { title: statusLabel.in_transit[locale === 'ar' ? 0 : 1], icon: Truck },
-    delivered: { title: statusLabel.delivered[locale === 'ar' ? 0 : 1], icon: CircleCheck },
-    cancelled: { title: statusLabel.cancelled[locale === 'ar' ? 0 : 1], icon: CircleDot },
+    pending: { title: getDeliveryStatusName('pending', locale), icon: Clock3 },
+    in_transit: { title: getDeliveryStatusName('in_transit', locale), icon: Truck },
+    delivered: { title: getDeliveryStatusName('delivered', locale), icon: CircleCheck },
+    cancelled: { title: getDeliveryStatusName('cancelled', locale), icon: CircleDot },
   }), [locale]);
 
   const handleCommit = (_next: Record<string, Delivery[]>, meta: KanbanCommitMeta<Delivery>) => {
@@ -317,8 +312,8 @@ function PipelineWidget({ today, onOpenDelivery }: { today: string; onOpenDelive
             <AlertDialogTitle>{text('تأكيد تغيير حالة الشحنة', 'Confirm shipment status change', locale)}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmation && text(
-                `هل تريد نقل الشحنة ${confirmation.delivery.trackingNumber} من «${statusLabel[confirmation.from][0]}» إلى «${statusLabel[confirmation.to][0]}»؟`,
-                `Move shipment ${confirmation.delivery.trackingNumber} from “${statusLabel[confirmation.from][1]}” to “${statusLabel[confirmation.to][1]}”?`,
+                `هل تريد نقل الشحنة ${confirmation.delivery.trackingNumber} من «${getDeliveryStatusName(confirmation.from, 'ar')}» إلى «${getDeliveryStatusName(confirmation.to, 'ar')}»؟`,
+                `Move shipment ${confirmation.delivery.trackingNumber} from “${getDeliveryStatusName(confirmation.from, 'en')}” to “${getDeliveryStatusName(confirmation.to, 'en')}”?`,
                 locale,
               )}
             </AlertDialogDescription>
@@ -445,10 +440,10 @@ function StatusWidget() {
   const total = chartData.reduce((sum, item) => sum + item.count, 0);
   const config = useMemo(() => ({
     count: { label: text('الشحنات', 'Shipments', locale) },
-    pending: { label: statusLabel.pending[locale === 'ar' ? 0 : 1], color: statusColor.pending },
-    in_transit: { label: statusLabel.in_transit[locale === 'ar' ? 0 : 1], color: statusColor.in_transit },
-    delivered: { label: statusLabel.delivered[locale === 'ar' ? 0 : 1], color: statusColor.delivered },
-    cancelled: { label: statusLabel.cancelled[locale === 'ar' ? 0 : 1], color: statusColor.cancelled },
+    pending: { label: getDeliveryStatusName('pending', locale), color: statusColor.pending },
+    in_transit: { label: getDeliveryStatusName('in_transit', locale), color: statusColor.in_transit },
+    delivered: { label: getDeliveryStatusName('delivered', locale), color: statusColor.delivered },
+    cancelled: { label: getDeliveryStatusName('cancelled', locale), color: statusColor.cancelled },
   }) satisfies ChartConfig, [locale]);
   return (
     <Frame spacing="sm" className="dw-panel dw-status-panel">
@@ -481,7 +476,7 @@ function StatusWidget() {
                   {chartData.map((item) => (
                     <li key={item.status}>
                       <span className={`dw-legend-dot dw-mark-${item.status}`} aria-hidden="true" />
-                      <span>{statusLabel[item.status][locale === 'ar' ? 0 : 1]}</span>
+                      <span>{getDeliveryStatusName(item.status, locale)}</span>
                       <strong>{item.count.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</strong>
                     </li>
                   ))}

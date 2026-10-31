@@ -63,10 +63,10 @@ router.get("/reports/deliveries-excel", async (req, res): Promise<void> => {
     headerRow.height = 22;
 
     const statusMap: Record<string, string> = {
-      pending: "معلق",
+      pending: "قيد الانتظار",
       in_transit: "في الطريق",
-      delivered: "مُسلَّم",
-      cancelled: "ملغي",
+      delivered: "تم التسليم",
+      cancelled: "ملغاة",
     };
 
     for (const d of deliveries) {

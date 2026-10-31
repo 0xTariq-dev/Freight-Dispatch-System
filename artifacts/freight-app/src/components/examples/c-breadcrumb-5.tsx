@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react"
+import { Fragment } from "react"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -10,38 +11,61 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon, HouseIcon } from "lucide-react"
 import { Link } from "wouter"
 
+export type BreadcrumbSegment = {
+  label: string
+  href?: string
+  icon?: LucideIcon
+}
+
 type C5BreadcrumbProps = {
   rootLabel: string
-  currentLabel: string
-  currentIcon: LucideIcon
+  segments: BreadcrumbSegment[]
   direction: "rtl" | "ltr"
 }
 
 export function C5Breadcrumb({
   rootLabel,
-  currentLabel,
-  currentIcon: CurrentIcon,
+  segments,
   direction,
 }: C5BreadcrumbProps) {
   const SeparatorIcon = direction === "rtl" ? ChevronLeftIcon : ChevronRightIcon
   return (
-    <Breadcrumb aria-label={rootLabel} className="crumb">
+    <Breadcrumb aria-label={direction === "rtl" ? "مسار التنقل" : "Breadcrumb"} className="crumb">
       <BreadcrumbList dir={direction} className="crumb-list">
         <BreadcrumbItem>
           <BreadcrumbLink asChild className="crumb-link">
             <Link href="/">
-            <HouseIcon className="size-4" />
+              <HouseIcon className="size-4" aria-hidden="true" />
               {rootLabel}
             </Link>
           </BreadcrumbLink>
         </BreadcrumbItem>
-        <BreadcrumbSeparator><SeparatorIcon aria-hidden="true" /></BreadcrumbSeparator>
-        <BreadcrumbItem aria-current="page">
-          <BreadcrumbPage className="crumb-page">
-            <CurrentIcon className="size-4" aria-hidden="true" />
-            {currentLabel}
-          </BreadcrumbPage>
-        </BreadcrumbItem>
+        {segments.map((segment, index) => {
+          const isCurrent = index === segments.length - 1
+          const SegmentIcon = segment.icon
+          return (
+            <Fragment key={`${segment.href ?? "current"}-${segment.label}-${index}`}>
+              <BreadcrumbSeparator>
+                <SeparatorIcon aria-hidden="true" />
+              </BreadcrumbSeparator>
+              <BreadcrumbItem>
+                {isCurrent || !segment.href ? (
+                  <BreadcrumbPage className="crumb-page">
+                    {SegmentIcon && <SegmentIcon className="size-4" aria-hidden="true" />}
+                    <span>{segment.label}</span>
+                  </BreadcrumbPage>
+                ) : (
+                  <BreadcrumbLink asChild className="crumb-link">
+                    <Link href={segment.href}>
+                      {SegmentIcon && <SegmentIcon className="size-4" aria-hidden="true" />}
+                      {segment.label}
+                    </Link>
+                  </BreadcrumbLink>
+                )}
+              </BreadcrumbItem>
+            </Fragment>
+          )
+        })}
       </BreadcrumbList>
     </Breadcrumb>
   )

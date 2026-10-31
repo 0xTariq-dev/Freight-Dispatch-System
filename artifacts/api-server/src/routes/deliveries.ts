@@ -178,11 +178,28 @@ router.patch("/deliveries/:id", async (req, res): Promise<void> => {
   const [delivery] = await db
     .update(deliveriesTable)
     .set(updateData)
-    .where(eq(deliveriesTable.id, params.data.id))
+    .where(and(
+      eq(deliveriesTable.id, params.data.id),
+      eq(deliveriesTable.status, "pending"),
+    ))
     .returning();
 
   if (!delivery) {
-    res.status(404).json({ error: "Delivery not found" });
+    const [existing] = await db
+      .select({ id: deliveriesTable.id, status: deliveriesTable.status })
+      .from(deliveriesTable)
+      .where(eq(deliveriesTable.id, params.data.id));
+
+    if (!existing) {
+      res.status(404).json({ error: "Delivery not found" });
+      return;
+    }
+
+    req.log.info(
+      { deliveryId: existing.id, status: existing.status },
+      "Rejected shipment detail edit after dispatch",
+    );
+    res.status(400).json({ error: "Shipment details can only be edited while pending" });
     return;
   }
 

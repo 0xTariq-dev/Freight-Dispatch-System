@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -6,7 +6,7 @@ import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } f
 import { useAuth } from '@workspace/replit-auth-web';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import {
-  ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, House,
+  ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
   LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Truck, Users, X,
 } from 'lucide-react';
@@ -53,7 +53,8 @@ import { Input } from '@workspace/askolo-design-system/components/reui/ui/input'
 import { Label } from '@workspace/askolo-design-system/components/reui/ui/label';
 import { Textarea } from '@workspace/askolo-design-system/components/reui/ui/textarea';
 import { C1Sidebar } from '@/components/examples/c-sidebar-1';
-import { C5Breadcrumb } from '@/components/examples/c-breadcrumb-5';
+import { C5Breadcrumb, type BreadcrumbSegment } from '@/components/examples/c-breadcrumb-5';
+import { getDeliveryStatusNames } from '@/lib/delivery-status';
 import { InlineEditField } from '@/components/examples/c-label-12';
 import { AlignedSelect, type SelectOption } from '@/components/AlignedSelect';
 import { CardFrame as Frame, CardFramePanel as FramePanel } from '@/components/CardSurfaces';
@@ -70,12 +71,7 @@ type ClientRecord = { id:number; name:string; email:string; phone:string; addres
 type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | 'reports';
 type NoticeAction = { label: string; onClick: () => void };
 type Notice = { message: string; error?: boolean; info?: boolean; action?: NoticeAction } | null;
-const getStatusNames = (locale: 'ar'|'en'): Record<DeliveryStatus, string> => ({
-  pending: translateText('قيد الانتظار', locale),
-  in_transit: translateText('في الطريق', locale),
-  delivered: translateText('تم التسليم', locale),
-  cancelled: translateText('ملغاة', locale),
-});
+const getStatusNames = getDeliveryStatusNames;
 const statusBadgeStyles = {
   pending: { variant: 'warning', className: 'text-warning-foreground' },
   in_transit: { variant: 'info', className: 'text-info-foreground' },
@@ -92,6 +88,26 @@ const getRoutes = (locale: 'ar'|'en'): { key: PageKey; path: string; label: stri
   { key: 'receipts', path: '/receipts', label: translateText('الإيصالات', locale), icon: ReceiptText },
   { key: 'reports', path: '/reports', label: translateText('التقارير', locale), icon: FileSpreadsheet },
 ];
+
+type BreadcrumbRegistration = {
+  pathname: string;
+  segments: BreadcrumbSegment[];
+};
+type RegisterBreadcrumbs = (pathname: string, segments: BreadcrumbSegment[] | null) => void;
+const BreadcrumbRegistrationContext = createContext<RegisterBreadcrumbs | null>(null);
+
+function usePageBreadcrumbs(segments: BreadcrumbSegment[] | null) {
+  const register = useContext(BreadcrumbRegistrationContext);
+  const [pathname] = useLocation();
+  const serializedSegments = JSON.stringify(segments);
+
+  useEffect(() => {
+    if (!register || serializedSegments === 'null') return;
+    const parsedSegments = JSON.parse(serializedSegments) as BreadcrumbSegment[];
+    register(pathname, parsedSegments);
+    return () => register(pathname, null);
+  }, [register, pathname, serializedSegments]);
+}
 
 function App() {
   return <LanguageProvider><QueryClientProvider client={queryClient}>
@@ -176,6 +192,7 @@ function LoginPage() {
 function Shell({ children, logout, user }: { children: ReactNode; logout: () => void; user: AuthUser | null }) {
   const { direction, locale } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [breadcrumbRegistration, setBreadcrumbRegistration] = useState<BreadcrumbRegistration | null>(null);
   const contentRef = useRef<HTMLElement | null>(null);
   const [contentScroll, setContentScroll] = useState({ overflow: false, scrolled: false, canScrollMore: false });
   const [sidebarPinned, setSidebarPinned] = useState(() => {
@@ -187,7 +204,29 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
   });
   const [location] = useLocation();
   const routes = getRoutes(locale);
-  const currentRoute = routes.find(r => r.path === location || (r.path !== '/' && location.startsWith(r.path))) || routes[0];
+  const currentRoute = routes.find(r =>
+    r.path === location || (r.path !== '/' && location.startsWith(`${r.path}/`)),
+  ) || routes[0];
+  const isDetailPath = currentRoute.path !== location;
+  const registeredSegments = breadcrumbRegistration?.pathname === location
+    ? breadcrumbRegistration.segments
+    : null;
+  const breadcrumbSegments: BreadcrumbSegment[] = [
+    {
+      label: currentRoute.label,
+      icon: currentRoute.icon,
+      ...(isDetailPath ? { href: currentRoute.path } : {}),
+    },
+    ...(registeredSegments ?? (isDetailPath
+      ? [{ label: translateText('جارٍ التحميل', locale) }]
+      : [])),
+  ];
+  const registerBreadcrumbs = useCallback<RegisterBreadcrumbs>((pathname, segments) => {
+    setBreadcrumbRegistration((current) => {
+      if (!segments) return current?.pathname === pathname ? null : current;
+      return { pathname, segments };
+    });
+  }, []);
   const current = currentRoute?.label || translateText('مساحة العمل', locale);
   const updateContentScroll = useCallback(() => {
     const element = contentRef.current;
@@ -227,13 +266,13 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
       // Keep the current in-memory preference when storage is unavailable.
     }
   }, [sidebarPinned]);
-  return <LocalizedTree><div className={`app-shell ${sidebarPinned ? 'sidebar-pinned' : 'sidebar-unpinned'} ${locale === 'en' ? 'is-ltr' : ''}`} dir={direction} data-direction={direction}>
+  return <LocalizedTree><BreadcrumbRegistrationContext.Provider value={registerBreadcrumbs}><div className={`app-shell ${sidebarPinned ? 'sidebar-pinned' : 'sidebar-unpinned'} ${locale === 'en' ? 'is-ltr' : ''}`} dir={direction} data-direction={direction}>
     <C1Sidebar routes={routes} current={current} mobileOpen={mobileOpen} pinned={sidebarPinned} user={user} logout={logout} onNavigate={()=>setMobileOpen(false)} onTogglePinned={()=>setSidebarPinned(pinned => !pinned)} direction={direction}/>
     {mobileOpen && <Button variant="ghost" size="icon" className="mobile-scrim" aria-label={translateText('إغلاق القائمة الجانبية', locale)} onClick={()=>setMobileOpen(false)}/>}
     <div className="workspace" dir={direction}>
       <header className="topbar">
         <Button variant="ghost" size="icon" className="icon-button mobile-menu" aria-label={translateText('فتح القائمة', locale)} aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={20}/></Button>
-        <C5Breadcrumb rootLabel={translateText('مساحة العمل', locale)} currentLabel={current} currentIcon={currentRoute?.icon || House} direction={direction}/>
+        <C5Breadcrumb rootLabel={translateText('مساحة العمل', locale)} segments={breadcrumbSegments} direction={direction}/>
         <div className="topbar-end"><span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US',{dateStyle:'full'}).format(new Date())}</span><LanguageSwitcher/><ThemeToggleButton/></div>
       </header>
       <div
@@ -247,7 +286,7 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
         <div className="content-scroll-blur content-scroll-blur-bottom" aria-hidden="true" />
       </div>
     </div>
-  </div></LocalizedTree>;
+  </div></BreadcrumbRegistrationContext.Provider></LocalizedTree>;
 }
 
 function PageHeading({ title, action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
@@ -358,6 +397,7 @@ function ShipmentDetailsDialog({ deliveryId, onClose }: { deliveryId: number; on
   const { locale, direction } = useLanguage();
   const query = useGetDelivery(deliveryId);
   const delivery = query.data;
+  usePageBreadcrumbs(delivery ? [{ label: delivery.trackingNumber }] : null);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="shipment-detail-dialog" showCloseButton={false}>
@@ -512,6 +552,7 @@ function ClientDetailPage() {
 function ClientDetailRecord({clientId}:{clientId:number}) {
   useLanguage();
   const query=useGetClient(clientId);
+  usePageBreadcrumbs(query.data ? [{ label: query.data.name }] : null);
   if(query.isLoading)return <LoadingBlock/>;
   if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const client=query.data;
@@ -572,6 +613,7 @@ function ItemDetailPage() {
 function ItemDetailRecord({itemId}:{itemId:number}) {
   const { locale } = useLanguage();
   const query=useGetItem(itemId);
+  usePageBreadcrumbs(query.data ? [{ label: query.data.name }] : null);
   if(query.isLoading)return <LoadingBlock/>;
   if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const item=query.data;
@@ -605,7 +647,7 @@ function DeliveriesPage() {
     {accessorKey:'originAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('من', locale)}/>,cell:({row})=><span className="address-cell">{row.original.originAddress}</span>},
     {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('إلى', locale)}/>,cell:({row})=><span className="address-cell">{row.original.destinationAddress}</span>},
     {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title={translateText('موعد التسليم', locale)}/>,cell:({row})=>date(row.original.scheduledDate)},
-    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة', locale)}/>,cell:({row})=><div className="status-select"><AlignedSelect value={row.original.status} onValueChange={value=>{if(value)status(row.original,value as DeliveryStatus)}} ariaLabel={`${translateText('حالة الشحنة', locale)} ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div>},
+    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة', locale)}/>,cell:({row})=><div className="status-select"><AlignedSelect value={row.original.status} disabled={row.original.status==='delivered'||row.original.status==='cancelled'} onValueChange={value=>{if(value)status(row.original,value as DeliveryStatus)}} ariaLabel={`${translateText('حالة الشحنة', locale)} ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div>},
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
   ],[locale,status]);
   return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/>
@@ -632,24 +674,27 @@ function DeliveryDetailPage() {
   const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id),qc=useQueryClient();
   const update=useUpdateDelivery(),statusMut=useUpdateDeliveryStatus(),receiptCreate=useCreateReceipt(),[notice,setNotice]=useState<Notice>(null),[edit,setEdit]=useState(false),[form,setForm]=useState({originAddress:'',destinationAddress:'',scheduledDate:'',notes:''});
   const d=query.data;
-  function editStart(){if(!d)return;setForm({originAddress:d.originAddress,destinationAddress:d.destinationAddress,scheduledDate:d.scheduledDate.slice(0,10),notes:d.notes||''});setEdit(true);}
-  function save(e:FormEvent){e.preventDefault();if(!d)return;update.mutate({id:d.id,data:{originAddress:form.originAddress,destinationAddress:form.destinationAddress,scheduledDate:new Date(form.scheduledDate).toISOString(),notes:form.notes}},{onSuccess:()=>{setEdit(false);setNotice({message:'تم تحديث تفاصيل الشحنة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()});},onError:()=>setNotice({message:'تعذر تحديث الشحنة',error:true})});}
+  usePageBreadcrumbs(d ? [{ label: d.trackingNumber }] : null);
+  const canEditDetails = d?.status === 'pending';
+  const isTerminalStatus = d?.status === 'delivered' || d?.status === 'cancelled';
+  function editStart(){if(!d||!canEditDetails)return;setForm({originAddress:d.originAddress,destinationAddress:d.destinationAddress,scheduledDate:d.scheduledDate.slice(0,10),notes:d.notes||''});setEdit(true);}
+  function save(e:FormEvent){e.preventDefault();if(!d||d.status!=='pending'){setEdit(false);return;}update.mutate({id:d.id,data:{originAddress:form.originAddress,destinationAddress:form.destinationAddress,scheduledDate:new Date(form.scheduledDate).toISOString(),notes:form.notes}},{onSuccess:()=>{setEdit(false);setNotice({message:'تم تحديث تفاصيل الشحنة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()});},onError:()=>setNotice({message:'تعذر تحديث الشحنة',error:true})});}
   function makeReceipt(){if(!d)return;receiptCreate.mutate({data:{deliveryId:d.id}},{onSuccess:r=>{setNotice({message:'تم إصدار الإيصال'});qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});window.location.assign(`/receipts/${r.id}`);},onError:()=>setNotice({message:'تعذر إصدار الإيصال',error:true})});}
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!d)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   return <LocalizedTree><div className="page-enter">
     <div className="back-line"><Link href="/deliveries" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الشحنات</Link></div>
-    <PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<><Button type="button" variant="outline" onClick={editStart}>تعديل التفاصيل</Button><Button type="button" onClick={makeReceipt} disabled={receiptCreate.isPending}><ReceiptText aria-hidden="true"/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</Button></>}/>
+     <PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<><Button type="button" variant="outline" onClick={editStart} disabled={!canEditDetails} title={!canEditDetails ? (locale === 'ar' ? 'لا يمكن تعديل التفاصيل بعد إرسال الشحنة' : 'Details cannot be edited after dispatch') : undefined}>تعديل التفاصيل</Button><Button type="button" onClick={makeReceipt} disabled={receiptCreate.isPending}><ReceiptText aria-hidden="true"/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</Button></>}/>
     <NoticeToast notice={notice} close={()=>setNotice(null)}/>
     <div className="detail-grid">
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>مسار الشحنة</FrameTitle><FrameDescription>حالة الرحلة وعناوين الاستلام والتسليم.</FrameDescription></FrameHeader>
-        <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><div className="filter-select"><span>تحديث الحالة</span><AlignedSelect value={d.status} onValueChange={value=>{if(value)statusMut.mutate({id:d.id,data:{status:value as DeliveryStatus}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div></div>
+        <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><div className="filter-select"><span>تحديث الحالة</span><AlignedSelect value={d.status} disabled={isTerminalStatus} onValueChange={value=>{if(value)statusMut.mutate({id:d.id,data:{status:value as DeliveryStatus}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div></div>
         <div className="route-detail"><div className="route-point"><span className="route-circle origin" aria-hidden="true"/><div><small>نقطة الانطلاق</small><strong>{d.originAddress}</strong></div></div><div className="route-connector" aria-hidden="true"><i/></div><div className="route-point"><span className="route-circle destination" aria-hidden="true"/><div><small>الوجهة</small><strong>{d.destinationAddress}</strong></div></div></div>
       </FramePanel></Frame>
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات أساسية</FrameTitle><FrameDescription>ملخص الشحنة والتواريخ.</FrameDescription></FrameHeader><InfoLine label="العميل" value={d.clientName}/><InfoLine label="رقم التتبع" value={d.trackingNumber} mono/><InfoLine label="تاريخ التسليم المتوقع" value={date(d.scheduledDate)}/><InfoLine label="تاريخ التسليم الفعلي" value={date(d.deliveredAt||undefined)}/><InfoLine label="ملاحظات" value={d.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
     </div>
     <LineItemsGrid title="الأصناف المشحونة" lines={d.lineItems}/>
     <div className="total-line"><span>إجمالي الشحنة</span><strong>{money(d.totalAmount)}</strong></div>
-    {edit&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق" value={form.originAddress} inlineEdit><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة" value={form.destinationAddress} inlineEdit><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم" value={form.scheduledDate} inlineEdit><Input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit wide><Textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEdit(false)}>إلغاء</Button><Button type="submit" disabled={update.isPending}>حفظ التغييرات</Button></div></form></Modal>}
+     {edit&&canEditDetails&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق" value={form.originAddress} inlineEdit><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة" value={form.destinationAddress} inlineEdit><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم" value={form.scheduledDate} inlineEdit><Input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit wide><Textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEdit(false)}>إلغاء</Button><Button type="submit" disabled={update.isPending}>حفظ التغييرات</Button></div></form></Modal>}
   </div></LocalizedTree>;
 }
 function InfoLine({label,value,mono=false}:{label:string;value:string;mono?:boolean}){return <div className="info-line"><span>{label}</span><strong className={mono?'mono':''}><bdi dir={mono?'ltr':'auto'}>{value}</bdi></strong></div>}
@@ -675,6 +720,15 @@ function ReceiptsPage() {
 function ReceiptDetailPage() {
   useLanguage();
   const params=useParams<{id:string}>(),id=Number(params.id),query=useGetReceipt(id);
+  const receipt=query.data;
+  usePageBreadcrumbs(receipt ? [
+    { label: receipt.receiptNumber, href: `/receipts/${receipt.id}` },
+    ...(receipt.lineItems?.[0]
+      ? [{ label: receipt.lineItems[0].itemName }]
+      : receipt.trackingNumber
+        ? [{ label: receipt.trackingNumber }]
+        : []),
+  ] : null);
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const r:Receipt=query.data;
   return <LocalizedTree><div className="page-enter">

@@ -17,6 +17,7 @@ type AlignedSelectProps = {
   className?: string;
   size?: 'sm' | 'default';
   required?: boolean;
+  disabled?: boolean;
 };
 
 export function AlignedSelect({
@@ -30,6 +31,7 @@ export function AlignedSelect({
   className,
   size = 'default',
   required = false,
+  disabled = false,
 }: AlignedSelectProps) {
   const { direction } = useLanguage();
 
@@ -41,6 +43,7 @@ export function AlignedSelect({
         aria-labelledby={ariaLabelledBy}
         className={className}
         size={size}
+        disabled={disabled}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
