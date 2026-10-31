@@ -1,8 +1,8 @@
 import { Router, type IRouter } from "express";
 import { count, desc, eq, sql } from "drizzle-orm";
-import { db, pool, clientsTable, deliveriesTable } from "@workspace/db";
+import { db, pool, clientsTable, deliveriesTable, receiptsTable, shipmentReturnsTable } from "@workspace/db";
 import type { DeliveryLineItemRecord } from "@workspace/db";
-import { GetDashboardOperationsQueryParams } from "@workspace/api-zod";
+import { GetDashboardExceptionsResponse, GetDashboardOperationsQueryParams } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -285,6 +285,164 @@ router.get("/dashboard/operations", async (req, res): Promise<void> => {
   } catch (err) {
     logger.error({ err }, "Dashboard operations query failed");
     res.status(500).json({ error: "Unable to load dashboard operations" });
+  }
+});
+
+router.get("/dashboard/exceptions", async (req, res): Promise<void> => {
+  const query = GetDashboardOperationsQueryParams.safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "Invalid dashboard date" });
+    return;
+  }
+
+  const today = query.data.today;
+  const parsedToday = new Date(`${today}T00:00:00.000Z`);
+  if (
+    Number.isNaN(parsedToday.getTime()) ||
+    parsedToday.toISOString().slice(0, 10) !== today
+  ) {
+    res.status(400).json({ error: "Invalid dashboard date" });
+    return;
+  }
+  const dueThrough = shiftIsoDate(today, 7);
+
+  try {
+    const [
+      overdueCount,
+      dueSoonCount,
+      unpaidReceiptCount,
+      returnInspectionCount,
+      overdueShipments,
+      dueSoonShipments,
+      unpaidReceipts,
+      pendingReturns,
+    ] = await Promise.all([
+      db.select({ count: count() }).from(deliveriesTable)
+        .where(sql`status IN ('pending', 'in_transit') AND scheduled_date::date < ${today}::date`),
+      db.select({ count: count() }).from(deliveriesTable)
+        .where(sql`status IN ('pending', 'in_transit') AND scheduled_date::date BETWEEN ${today}::date AND ${dueThrough}::date`),
+      db.select({ count: count() }).from(receiptsTable)
+        .where(eq(receiptsTable.status, "issued")),
+      db.select({ count: count() }).from(shipmentReturnsTable)
+        .where(eq(shipmentReturnsTable.conditionStatus, "pending_inspection")),
+      db.select({
+        id: deliveriesTable.id,
+        trackingNumber: deliveriesTable.trackingNumber,
+        clientName: deliveriesTable.clientName,
+        scheduledDate: deliveriesTable.scheduledDate,
+        totalAmount: deliveriesTable.totalAmount,
+        createdAt: deliveriesTable.createdAt,
+      }).from(deliveriesTable)
+        .where(sql`status IN ('pending', 'in_transit') AND scheduled_date::date < ${today}::date`)
+        .orderBy(deliveriesTable.scheduledDate)
+        .limit(6),
+      db.select({
+        id: deliveriesTable.id,
+        trackingNumber: deliveriesTable.trackingNumber,
+        clientName: deliveriesTable.clientName,
+        scheduledDate: deliveriesTable.scheduledDate,
+        totalAmount: deliveriesTable.totalAmount,
+        createdAt: deliveriesTable.createdAt,
+      }).from(deliveriesTable)
+        .where(sql`status IN ('pending', 'in_transit') AND scheduled_date::date BETWEEN ${today}::date AND ${dueThrough}::date`)
+        .orderBy(deliveriesTable.scheduledDate)
+        .limit(6),
+      db.select({
+        id: receiptsTable.id,
+        receiptNumber: receiptsTable.receiptNumber,
+        clientName: receiptsTable.clientName,
+        totalAmount: receiptsTable.totalAmount,
+        issuedAt: receiptsTable.issuedAt,
+        deliveryId: receiptsTable.deliveryId,
+      }).from(receiptsTable)
+        .where(eq(receiptsTable.status, "issued"))
+        .orderBy(receiptsTable.issuedAt)
+        .limit(6),
+      db.select({
+        id: shipmentReturnsTable.id,
+        deliveryId: deliveriesTable.id,
+        trackingNumber: deliveriesTable.trackingNumber,
+        itemName: shipmentReturnsTable.itemName,
+        quantity: shipmentReturnsTable.quantity,
+        createdAt: shipmentReturnsTable.createdAt,
+      }).from(shipmentReturnsTable)
+        .innerJoin(deliveriesTable, eq(deliveriesTable.id, shipmentReturnsTable.deliveryId))
+        .where(eq(shipmentReturnsTable.conditionStatus, "pending_inspection"))
+        .orderBy(shipmentReturnsTable.createdAt)
+        .limit(6),
+    ]);
+
+    const items = [
+      ...overdueShipments.map((row) => ({
+        id: `overdue-shipment-${row.id}`,
+        type: "overdue_shipment" as const,
+        entityType: "shipment" as const,
+        entityId: row.id,
+        entityLabel: row.trackingNumber,
+        description: row.clientName,
+        relatedDeliveryId: row.id,
+        relatedEntityId: null,
+        occurredAt: row.createdAt.toISOString(),
+        dueDate: new Date(row.scheduledDate).toISOString(),
+        amount: Number(row.totalAmount),
+      })),
+      ...pendingReturns.map((row) => ({
+        id: `return-inspection-${row.id}`,
+        type: "return_inspection" as const,
+        entityType: "return" as const,
+        entityId: row.id,
+        entityLabel: row.itemName,
+        description: `${row.trackingNumber} · ${Number(row.quantity)}`,
+        relatedDeliveryId: row.deliveryId,
+        relatedEntityId: null,
+        occurredAt: row.createdAt.toISOString(),
+        dueDate: null,
+        amount: null,
+      })),
+      ...unpaidReceipts.map((row) => ({
+        id: `unpaid-receipt-${row.id}`,
+        type: "unpaid_receipt" as const,
+        entityType: "receipt" as const,
+        entityId: row.id,
+        entityLabel: row.receiptNumber,
+        description: row.clientName,
+        relatedDeliveryId: row.deliveryId,
+        relatedEntityId: null,
+        occurredAt: row.issuedAt.toISOString(),
+        dueDate: null,
+        amount: Number(row.totalAmount),
+      })),
+      ...dueSoonShipments.map((row) => ({
+        id: `due-shipment-${row.id}`,
+        type: "due_soon_shipment" as const,
+        entityType: "shipment" as const,
+        entityId: row.id,
+        entityLabel: row.trackingNumber,
+        description: row.clientName,
+        relatedDeliveryId: row.id,
+        relatedEntityId: null,
+        occurredAt: row.createdAt.toISOString(),
+        dueDate: new Date(row.scheduledDate).toISOString(),
+        amount: Number(row.totalAmount),
+      })),
+    ];
+
+    res.json(GetDashboardExceptionsResponse.parse({
+      counts: {
+        overdueShipments: Number(overdueCount[0]?.count ?? 0),
+        dueSoonShipments: Number(dueSoonCount[0]?.count ?? 0),
+        unpaidReceipts: Number(unpaidReceiptCount[0]?.count ?? 0),
+        returnsAwaitingInspection: Number(returnInspectionCount[0]?.count ?? 0),
+        total: Number(overdueCount[0]?.count ?? 0)
+          + Number(dueSoonCount[0]?.count ?? 0)
+          + Number(unpaidReceiptCount[0]?.count ?? 0)
+          + Number(returnInspectionCount[0]?.count ?? 0),
+      },
+      items,
+    }));
+  } catch (err) {
+    logger.error({ err }, "Dashboard exception queue query failed");
+    res.status(500).json({ error: "Unable to load dashboard exceptions" });
   }
 });
 

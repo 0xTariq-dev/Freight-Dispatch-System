@@ -1,6 +1,6 @@
 import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { eq, and, ilike, inArray, or, sum, sql } from "drizzle-orm";
-import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable, shipmentReturnsTable, usersTable } from "@workspace/db";
+import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable, shipmentReturnsTable, usersTable, auditEventsTable } from "@workspace/db";
 import type { DeliveryLineItemRecord, ShipmentReturn } from "@workspace/db";
 import {
   ListDeliveriesQueryParams,
@@ -181,13 +181,32 @@ router.post("/deliveries", async (req, res): Promise<void> => {
       .returning();
 
     if (!delivery) throw new Error("Delivery insert returned no record");
+    await tx.insert(auditEventsTable).values({
+      actorUserId: req.user?.id ?? null,
+      action: "shipment.created",
+      entityType: "shipment",
+      entityId: delivery.id,
+      entityLabel: delivery.trackingNumber,
+      details: { status: delivery.status, amount: Number(delivery.totalAmount) },
+    });
     let receiptId: number | null = null;
     if (parsed.data.issueReceipt) {
       const [receipt] = await tx.insert(receiptsTable)
         .values(buildReceiptValues([delivery], client, parsed.data.notes ?? null))
-        .returning({ id: receiptsTable.id });
+        .returning();
       if (!receipt) throw new Error("Receipt insert returned no record");
       receiptId = receipt.id;
+      await tx.insert(auditEventsTable).values({
+        actorUserId: req.user?.id ?? null,
+        action: "receipt.issued",
+        entityType: "receipt",
+        entityId: receipt.id,
+        entityLabel: receipt.receiptNumber,
+        relatedEntityType: "shipment",
+        relatedEntityId: delivery.id,
+        relatedEntityLabel: delivery.trackingNumber,
+        details: { amount: Number(receipt.totalAmount), shipmentCount: 1, mode: "individual" },
+      });
     }
     return { delivery, receiptId };
   });
@@ -267,6 +286,21 @@ router.post("/deliveries/:id/returns", returnWriteRateLimit, async (req, res): P
         notes: parsed.data.notes ?? null,
       }).returning();
       if (!record) throw new Error("Return record insert returned no record");
+      await tx.insert(auditEventsTable).values({
+        actorUserId: req.user?.id ?? null,
+        action: "return.recorded",
+        entityType: "return",
+        entityId: record.id,
+        entityLabel: record.itemName,
+        relatedEntityType: "shipment",
+        relatedEntityId: delivery.id,
+        relatedEntityLabel: delivery.trackingNumber,
+        details: {
+          quantity: requestedQuantity,
+          amount: subtotal,
+          conditionStatus: "pending_inspection",
+        },
+      });
       return record;
     });
     res.status(201).json(formatShipmentReturn(created));
@@ -327,6 +361,23 @@ router.patch("/deliveries/:id/returns/:returnId/condition", returnWriteRateLimit
         .where(eq(shipmentReturnsTable.id, record.id))
         .returning();
       if (!updated) throw new Error("Return review update returned no record");
+      await tx.insert(auditEventsTable).values({
+        actorUserId: userId,
+        action: "return.condition_reviewed",
+        entityType: "return",
+        entityId: updated.id,
+        entityLabel: updated.itemName,
+        relatedEntityType: "shipment",
+        relatedEntityId: params.data.id,
+        relatedEntityLabel: (await tx.select({ trackingNumber: deliveriesTable.trackingNumber })
+          .from(deliveriesTable)
+          .where(eq(deliveriesTable.id, params.data.id))
+          .limit(1))[0]?.trackingNumber ?? `Shipment ${params.data.id}`,
+        details: {
+          fromCondition: record.conditionStatus,
+          toCondition: updated.conditionStatus,
+        },
+      });
       return updated;
     });
     res.json(formatShipmentReturn(reviewed));
@@ -400,35 +451,58 @@ router.patch("/deliveries/:id", async (req, res): Promise<void> => {
     updateData.clientName = client.name;
   }
 
-  const [delivery] = await db
-    .update(deliveriesTable)
-    .set(updateData)
-    .where(and(
-      eq(deliveriesTable.id, params.data.id),
-      eq(deliveriesTable.status, "pending"),
-    ))
-    .returning();
-
-  if (!delivery) {
-    const [existing] = await db
-      .select({ id: deliveriesTable.id, status: deliveriesTable.status })
-      .from(deliveriesTable)
-      .where(eq(deliveriesTable.id, params.data.id));
-
-    if (!existing) {
-      res.status(404).json({ error: "Delivery not found" });
-      return;
+  const result = await db.transaction(async (tx) => {
+    const [existing] = await tx.select().from(deliveriesTable)
+      .where(eq(deliveriesTable.id, params.data.id))
+      .for("update");
+    if (!existing) return { kind: "not-found" as const };
+    if (existing.status !== "pending") {
+      return { kind: "not-editable" as const, status: existing.status };
     }
 
+    const [delivery] = await tx.update(deliveriesTable)
+      .set(updateData)
+      .where(and(
+        eq(deliveriesTable.id, params.data.id),
+        eq(deliveriesTable.status, "pending"),
+      ))
+      .returning();
+    if (!delivery) return { kind: "not-editable" as const, status: existing.status };
+
+    const changedFields = Object.entries(parsed.data)
+      .filter(([, value]) => value !== undefined)
+      .map(([field]) => field);
+    if (changedFields.length) {
+      await tx.insert(auditEventsTable).values({
+        actorUserId: req.user?.id ?? null,
+        action: "shipment.updated",
+        entityType: "shipment",
+        entityId: delivery.id,
+        entityLabel: delivery.trackingNumber,
+        details: {
+          changedFields,
+          previousAmount: Number(existing.totalAmount),
+          amount: Number(delivery.totalAmount),
+        },
+      });
+    }
+    return { kind: "updated" as const, delivery };
+  });
+
+  if (result.kind === "not-found") {
+    res.status(404).json({ error: "Delivery not found" });
+    return;
+  }
+  if (result.kind === "not-editable") {
     req.log.info(
-      { deliveryId: existing.id, status: existing.status },
+      { deliveryId: params.data.id, status: result.status },
       "Rejected shipment detail edit after dispatch",
     );
     res.status(400).json({ error: "Shipment details can only be edited while pending" });
     return;
   }
 
-  res.json(formatDelivery(delivery));
+  res.json(formatDelivery(result.delivery));
 });
 
 router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
@@ -483,6 +557,16 @@ router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
         .set(updateData)
         .where(eq(deliveriesTable.id, params.data.id))
         .returning();
+      if (updated && existing.status !== updated.status) {
+        await tx.insert(auditEventsTable).values({
+          actorUserId: req.user?.id ?? null,
+          action: updated.status === "cancelled" ? "shipment.cancelled" : "shipment.status_changed",
+          entityType: "shipment",
+          entityId: updated.id,
+          entityLabel: updated.trackingNumber,
+          details: { fromStatus: existing.status, toStatus: updated.status },
+        });
+      }
       return updated ?? null;
     });
     if (!delivery) {
@@ -540,6 +624,14 @@ router.delete("/deliveries/:id", async (req, res): Promise<void> => {
         .where(eq(deliveriesTable.id, params.data.id))
         .returning();
       if (!updated) throw new Error("Shipment cancellation update returned no record");
+      await tx.insert(auditEventsTable).values({
+        actorUserId: req.user?.id ?? null,
+        action: "shipment.cancelled",
+        entityType: "shipment",
+        entityId: updated.id,
+        entityLabel: updated.trackingNumber,
+        details: { fromStatus: existing.status, toStatus: "cancelled" },
+      });
       return updated;
     });
     res.json(formatDelivery(cancelled));

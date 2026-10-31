@@ -8,7 +8,7 @@ import { CompanyLogo } from '@/components/CompanyLogo';
 import { ReceiptIssueDialog } from '@/components/receipts/ReceiptIssueDialog';
 import { ReceiptStatusBoard } from '@/components/receipts/ReceiptStatusBoard';
 import {
-  ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown,
+  ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, ClipboardList,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
   Eye, LayoutDashboard, Menu, Package, Plus, ReceiptText, RotateCcw, Search, Tag, Truck, Users, X,
 } from 'lucide-react';
@@ -77,15 +77,26 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { LanguageProvider, LocalizedTree, formatDate, formatMoney, translateText, useLanguage } from '@/i18n';
 import NotFound from '@/pages/not-found';
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
+const AuditHistoryPage = lazy(() => import('@/pages/AuditHistoryPage'));
 const DashboardWidgets = lazy(() => import('@/components/dashboard/DashboardWidgets'));
 function SuspendedReportsPage() {
   return <Suspense fallback={<LoadingBlock />}><ReportsPage /></Suspense>;
+}
+function AdminAuditHistoryRoute() {
+  const auth = useAuth();
+  const { locale } = useLanguage();
+  if (auth.user?.role !== 'admin') {
+    return <div className="page-enter audit-access-denied" role="alert">
+      {locale === 'ar' ? 'ليس لديك صلاحية لعرض سجل التدقيق.' : 'You do not have permission to view the audit history.'}
+    </div>;
+  }
+  return <Suspense fallback={<LoadingBlock />}><AuditHistoryPage /></Suspense>;
 }
 
 const queryClient = new QueryClient();
 type DataGridFeatures = import('@workspace/askolo-design-system/components/reui/data-grid/data-grid').DataGridFeatures;
 type ClientRecord = { id:number; name:string; email:string; phone:string; address:string; company?:string|null; notes?:string|null };
-type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | 'reports';
+type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | 'reports' | 'audit';
 type NoticeAction = { label: string; onClick: () => void };
 type Notice = { message: string; error?: boolean; info?: boolean; action?: NoticeAction } | null;
 const getStatusNames = getDeliveryStatusNames;
@@ -101,13 +112,14 @@ const statusBadgeStyles = {
 } as const;
 const money = (n?: number, includeCurrency = false) => formatMoney(n, undefined, includeCurrency);
 const date = (value?: string) => formatDate(value);
-const getRoutes = (locale: 'ar'|'en'): { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[] => [
+const getRoutes = (locale: 'ar'|'en', includeAudit = false): { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[] => [
   { key: 'dashboard', path: '/', label: translateText('نظرة عامة', locale), icon: LayoutDashboard },
   { key: 'deliveries', path: '/deliveries', label: translateText('الشحنات', locale), icon: Truck },
   { key: 'clients', path: '/clients', label: translateText('العملاء', locale), icon: Users },
   { key: 'items', path: '/items', label: translateText('المخزون', locale), icon: Package },
   { key: 'receipts', path: '/receipts', label: translateText('الإيصالات', locale), icon: ReceiptText },
   { key: 'reports', path: '/reports', label: translateText('التقارير', locale), icon: FileSpreadsheet },
+  ...(includeAudit ? [{ key: 'audit' as const, path: '/audit', label: locale === 'ar' ? 'سجل التدقيق' : 'Audit history', icon: ClipboardList }] : []),
 ];
 
 type BreadcrumbRegistration = {
@@ -158,6 +170,7 @@ function AuthenticatedRoutes() {
       <Route path="/deliveries/:id" component={DeliveryDetailPage}/>
       <Route path="/receipts" component={ReceiptsPage}/>
       <Route path="/receipts/:id" component={ReceiptDetailPage}/>
+      <Route path="/audit" component={AdminAuditHistoryRoute}/>
       <Route path="/reports" component={SuspendedReportsPage}/>
       <Route component={NotFound}/>
     </Switch>
@@ -224,7 +237,7 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
     }
   });
   const [location] = useLocation();
-  const routes = getRoutes(locale);
+  const routes = getRoutes(locale, user?.role === 'admin');
   const currentRoute = routes.find(r =>
     r.path === location || (r.path !== '/' && location.startsWith(`${r.path}/`)),
   ) || routes[0];
@@ -531,6 +544,8 @@ function SelectField({ label, value, onValueChange, options, placeholder, wide=f
 
 function DashboardPage() {
   const { locale, direction } = useLanguage();
+  const auth = useAuth();
+  const [, setLocation] = useLocation();
   const ViewAllArrow = direction === 'rtl' ? ArrowLeft : ArrowRight;
   const stats=useGetDashboardStats(), recent=useGetRecentDeliveries();
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<number | null>(null);
@@ -553,7 +568,12 @@ function DashboardPage() {
       <StatCard title="إيراد هذا الشهر" value={stat?money(stat.monthlyRevenue,true):undefined} icon={TrendingUp} detail="من الشحنات المسلّمة" accent="coral"/>
       <StatCard title="إيرادات كلية" value={stat?money(stat.totalRevenue,true):undefined} icon={ArrowDownLeft} detail="إجمالي الإيرادات المسجلة" accent="blue"/>
     </div>
-    <Suspense fallback={<LoadingBlock />}><DashboardWidgets onOpenDelivery={setSelectedDeliveryId} /></Suspense>
+    <Suspense fallback={<LoadingBlock />}><DashboardWidgets
+      onOpenDelivery={setSelectedDeliveryId}
+      onOpenReceipt={id=>setLocation(`/receipts/${id}`)}
+      onReviewReturn={id=>setLocation(`/deliveries/${id}`)}
+      canReviewReturns={auth.user?.role === 'admin'}
+    /></Suspense>
     <section className="recent-section"><div className="panel-heading"><div><span className="eyebrow">آخر التحديثات</span><h2>أحدث الشحنات</h2></div><Button variant="ghost" nativeButton={false} render={<Link href="/deliveries"/>}>كل الشحنات <ViewAllArrow size={15}/></Button></div>
       <QueryState loading={recent.isLoading} error={recent.isError} retry={()=>recent.refetch()} empty={!recent.isLoading&&!!recent.data&&recent.data.length===0}>
         <ReUiDataGrid title="الشحنات الأخيرة" data={recentRows} columns={recentColumns} emptyMessage="لا توجد شحنات حديثة." getRowActions={(delivery)=>({onView:()=>setSelectedDeliveryId(delivery.id)})}/>

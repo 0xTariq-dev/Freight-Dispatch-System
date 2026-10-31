@@ -1179,6 +1179,40 @@ export const GetDashboardOperationsResponse = zod.object({
 
 
 /**
+ * @summary Operational exceptions requiring attention
+ */
+export const getDashboardExceptionsQueryTodayRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
+
+
+export const GetDashboardExceptionsQueryParams = zod.object({
+  "today": zod.coerce.string().regex(getDashboardExceptionsQueryTodayRegExp)
+})
+
+export const GetDashboardExceptionsResponse = zod.object({
+  "counts": zod.object({
+  "overdueShipments": zod.number(),
+  "dueSoonShipments": zod.number(),
+  "unpaidReceipts": zod.number(),
+  "returnsAwaitingInspection": zod.number(),
+  "total": zod.number()
+}),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['overdue_shipment', 'due_soon_shipment', 'unpaid_receipt', 'return_inspection']),
+  "entityType": zod.enum(['shipment', 'receipt', 'return']),
+  "entityId": zod.number(),
+  "entityLabel": zod.string(),
+  "description": zod.string(),
+  "relatedDeliveryId": zod.number().nullable(),
+  "relatedEntityId": zod.number().nullable(),
+  "occurredAt": zod.coerce.date(),
+  "dueDate": zod.coerce.date().nullable(),
+  "amount": zod.number().nullable()
+}))
+})
+
+
+/**
  * @summary Top clients by delivered revenue
  */
 export const GetDashboardTopClientsResponseItem = zod.object({
@@ -1189,6 +1223,50 @@ export const GetDashboardTopClientsResponseItem = zod.object({
   "activeDeliveries": zod.number()
 })
 export const GetDashboardTopClientsResponse = zod.array(GetDashboardTopClientsResponseItem)
+
+
+/**
+ * @summary Search operational audit history
+ */
+export const listAuditEventsQuerySearchMax = 120;
+
+export const listAuditEventsQueryPageDefault = 1;
+
+export const listAuditEventsQueryPageSizeDefault = 25;
+export const listAuditEventsQueryPageSizeMax = 100;
+
+
+
+export const ListAuditEventsQueryParams = zod.object({
+  "search": zod.coerce.string().max(listAuditEventsQuerySearchMax).optional(),
+  "action": zod.enum(['shipment.created', 'shipment.updated', 'shipment.status_changed', 'shipment.cancelled', 'return.recorded', 'return.condition_reviewed', 'receipt.issued', 'receipt.paid', 'receipt.refunded']).optional(),
+  "entityType": zod.enum(['shipment', 'receipt', 'return']).optional(),
+  "from": zod.date().optional(),
+  "to": zod.date().optional(),
+  "page": zod.coerce.number().min(1).default(listAuditEventsQueryPageDefault),
+  "pageSize": zod.coerce.number().min(1).max(listAuditEventsQueryPageSizeMax).default(listAuditEventsQueryPageSizeDefault)
+})
+
+export const ListAuditEventsResponse = zod.object({
+  "data": zod.array(zod.object({
+  "id": zod.number(),
+  "actorUserId": zod.string().nullable(),
+  "actorName": zod.string(),
+  "action": zod.enum(['shipment.created', 'shipment.updated', 'shipment.status_changed', 'shipment.cancelled', 'return.recorded', 'return.condition_reviewed', 'receipt.issued', 'receipt.paid', 'receipt.refunded']),
+  "entityType": zod.enum(['shipment', 'receipt', 'return']),
+  "entityId": zod.number(),
+  "entityLabel": zod.string(),
+  "relatedEntityType": zod.union([zod.literal('shipment'),zod.literal('receipt'),zod.literal('return'),zod.literal(null)]).nullable(),
+  "relatedEntityId": zod.number().nullable(),
+  "relatedEntityLabel": zod.string().nullable(),
+  "details": zod.record(zod.string(), zod.unknown()),
+  "createdAt": zod.coerce.date()
+})),
+  "page": zod.number(),
+  "pageSize": zod.number(),
+  "total": zod.number(),
+  "totalPages": zod.number()
+})
 
 
 /**

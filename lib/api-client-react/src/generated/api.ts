@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AuditEventPage,
   AuthUserEnvelope,
   BulkReceiptInput,
   BulkReceiptResult,
@@ -28,6 +29,7 @@ import type {
   ClientUpdate,
   CreateReceiptRefundInput,
   CreateShipmentReturnInput,
+  DashboardExceptions,
   DashboardOperations,
   DashboardStats,
   DashboardTopClient,
@@ -38,6 +40,7 @@ import type {
   DeliveryUpdate,
   ErrorEnvelope,
   ExportDeliveriesExcelParams,
+  GetDashboardExceptionsParams,
   GetDashboardOperationsParams,
   HandleBrowserLoginCallbackParams,
   HealthStatus,
@@ -46,6 +49,7 @@ import type {
   ItemCategoryInput,
   ItemInput,
   ItemUpdate,
+  ListAuditEventsParams,
   ListClientsParams,
   ListDeliveriesParams,
   ListItemsParams,
@@ -2727,6 +2731,90 @@ export function useGetDashboardOperations<TData = Awaited<ReturnType<typeof getD
 
 
 
+export const getGetDashboardExceptionsUrl = (params: GetDashboardExceptionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/dashboard/exceptions?${stringifiedParams}` : `/api/dashboard/exceptions`
+}
+
+/**
+ * @summary Operational exceptions requiring attention
+ */
+export const getDashboardExceptions = async (params: GetDashboardExceptionsParams, options?: RequestInit): Promise<DashboardExceptions> => {
+
+  return customFetch<DashboardExceptions>(getGetDashboardExceptionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardExceptionsQueryKey = (params?: GetDashboardExceptionsParams,) => {
+    return [
+    `/api/dashboard/exceptions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDashboardExceptionsQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardExceptions>>, TError = ErrorType<unknown>>(params: GetDashboardExceptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardExceptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardExceptionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardExceptions>>> = ({ signal }) => getDashboardExceptions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardExceptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDashboardExceptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardExceptions>>>
+export type GetDashboardExceptionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Operational exceptions requiring attention
+ */
+
+export function useGetDashboardExceptions<TData = Awaited<ReturnType<typeof getDashboardExceptions>>, TError = ErrorType<unknown>>(
+ params: GetDashboardExceptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDashboardExceptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDashboardExceptionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetDashboardTopClientsUrl = () => {
 
 
@@ -2792,6 +2880,90 @@ export function useGetDashboardTopClients<TData = Awaited<ReturnType<typeof getD
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetDashboardTopClientsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAuditEventsUrl = (params?: ListAuditEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/audit/events?${stringifiedParams}` : `/api/audit/events`
+}
+
+/**
+ * @summary Search operational audit history
+ */
+export const listAuditEvents = async (params?: ListAuditEventsParams, options?: RequestInit): Promise<AuditEventPage> => {
+
+  return customFetch<AuditEventPage>(getListAuditEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAuditEventsQueryKey = (params?: ListAuditEventsParams,) => {
+    return [
+    `/api/audit/events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAuditEventsQueryOptions = <TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<void>>(params?: ListAuditEventsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAuditEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditEvents>>> = ({ signal }) => listAuditEvents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAuditEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditEvents>>>
+export type ListAuditEventsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Search operational audit history
+ */
+
+export function useListAuditEvents<TData = Awaited<ReturnType<typeof listAuditEvents>>, TError = ErrorType<void>>(
+ params?: ListAuditEventsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditEvents>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAuditEventsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

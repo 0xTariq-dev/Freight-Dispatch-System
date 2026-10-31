@@ -17,6 +17,8 @@ import {
   CircleDot,
   Clock3,
   GripVertical,
+  ClipboardCheck,
+  ReceiptText,
   RefreshCw,
   Truck,
 } from 'lucide-react';
@@ -29,6 +31,7 @@ import {
   getGetDeliveryStatusBreakdownQueryKey,
   getGetRevenueByMonthQueryKey,
   getListDeliveriesQueryKey,
+  useGetDashboardExceptions,
   useGetDashboardOperations,
   useGetDashboardPipeline,
   useGetDashboardTopClients,
@@ -39,6 +42,7 @@ import {
 import type {
   DashboardOperations,
   DashboardTopClient,
+  DashboardException,
   Delivery,
   DeliveryStatus,
   MonthlyRevenue,
@@ -489,43 +493,92 @@ function StatusWidget() {
   );
 }
 
-function OperationsWidget({ today, onOpenDelivery }: { today: string; onOpenDelivery: (id: number) => void }) {
+function OperationsWidget({
+  today,
+  onOpenDelivery,
+  onOpenReceipt,
+  onReviewReturn,
+  canReviewReturns,
+}: {
+  today: string;
+  onOpenDelivery: (id: number) => void;
+  onOpenReceipt: (id: number) => void;
+  onReviewReturn: (deliveryId: number) => void;
+  canReviewReturns: boolean;
+}) {
   const { locale } = useLanguage();
-  const operations = useGetDashboardOperations({ today });
-  const data = operations.data;
+  const exceptions = useGetDashboardExceptions({ today });
+  useEffect(() => {
+    const timer = window.setInterval(() => { void exceptions.refetch(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [exceptions.refetch]);
+  const data = exceptions.data;
+  const summaries = data ? [
+    { key: 'overdue', label: text('شحنات متأخرة', 'Overdue shipments', locale), count: data.counts.overdueShipments, className: 'is-danger', icon: AlertCircle },
+    { key: 'returns', label: text('مرتجعات بانتظار الفحص', 'Returns to inspect', locale), count: data.counts.returnsAwaitingInspection, className: 'is-review', icon: ClipboardCheck },
+    { key: 'receipts', label: text('إيصالات غير مدفوعة', 'Unpaid receipts', locale), count: data.counts.unpaidReceipts, className: 'is-financial', icon: ReceiptText },
+    { key: 'due', label: text('شحنات مستحقة قريباً', 'Due soon', locale), count: data.counts.dueSoonShipments, className: 'is-due', icon: CalendarClock },
+  ] : [];
+  const openException = (item: DashboardException) => {
+    if (item.entityType === 'receipt') onOpenReceipt(item.entityId);
+    else if (item.type === 'return_inspection' && item.relatedDeliveryId) onReviewReturn(item.relatedDeliveryId);
+    else if (item.relatedDeliveryId) onOpenDelivery(item.relatedDeliveryId);
+    else onOpenDelivery(item.entityId);
+  };
+  const typeLabel = (type: DashboardException['type']) => ({
+    overdue_shipment: text('متأخرة', 'Overdue', locale),
+    due_soon_shipment: text('مستحقة قريباً', 'Due soon', locale),
+    unpaid_receipt: text('إيصال غير مدفوع', 'Unpaid receipt', locale),
+    return_inspection: text('فحص مرتجع', 'Return inspection', locale),
+  })[type];
+  const actionLabel = (item: DashboardException) => item.type === 'return_inspection'
+    ? text(canReviewReturns ? 'مراجعة المرتجع' : 'عرض المرتجع', canReviewReturns ? 'Review return' : 'View return', locale)
+    : item.entityType === 'receipt'
+      ? text('عرض الإيصال', 'View receipt', locale)
+      : text('عرض الشحنة', 'View shipment', locale);
   return (
-    <Frame spacing="sm" className="dw-panel dw-operations">
+    <Frame spacing="sm" className="dw-panel dw-operations dw-exception-center">
       <FramePanel>
         <PanelHeading
-          eyebrow={text('مواعيد التسليم', 'Delivery schedule', locale)}
-          title={text('مراقبة الشحنات المستحقة', 'Due shipment watchlist', locale)}
-          description={text('الشحنات المتأخرة والمقرر تسليمها قريباً.', 'Overdue and upcoming shipments.', locale)}
+          eyebrow={text('أولوية العمليات', 'Operations priority', locale)}
+          title={text('مركز الاستثناءات', 'Operations exception center', locale)}
+          description={text('مهام الشحن والإيصالات والمرتجعات التي تحتاج إلى متابعة.', 'Shipments, receipts, and returns that need attention.', locale)}
         />
-        {operations.isLoading ? <LoadingState label={text('جارٍ تحميل قائمة المتابعة', 'Loading watchlist', locale)} /> :
-          operations.isError ? <QueryFailure retry={() => void operations.refetch()} locale={locale} /> :
-            !data ? <EmptyState label={text('لا توجد بيانات متابعة.', 'No watchlist data.', locale)} /> :
+        {exceptions.isLoading ? <LoadingState label={text('جارٍ تحميل الاستثناءات', 'Loading operational exceptions', locale)} /> :
+          exceptions.isError ? <QueryFailure retry={() => void exceptions.refetch()} locale={locale} /> :
+            !data ? <EmptyState label={text('لا توجد بيانات متابعة.', 'No operational data.', locale)} /> :
               <>
-                <div className="dw-watch-summary">
-                  <div className="dw-watch-count dw-overdue"><AlertCircle size={16} aria-hidden="true" /><span>{text('متأخرة', 'Overdue', locale)}</span><strong>{data.overdueCount}</strong></div>
-                  <div className="dw-watch-count dw-due-soon"><CalendarClock size={16} aria-hidden="true" /><span>{text('مستحقة قريباً', 'Due soon', locale)}</span><strong>{data.dueSoonCount}</strong></div>
+                <div className="dw-exception-summary" aria-label={text('ملخص الاستثناءات', 'Exception summary', locale)}>
+                  {summaries.map(({ key, label, count, className, icon: Icon }) => (
+                    <div key={key} className={`dw-exception-count ${className}`}>
+                      <Icon size={15} aria-hidden="true" />
+                      <span>{label}</span>
+                      <strong>{count.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')}</strong>
+                    </div>
+                  ))}
                 </div>
-                {data.watchlist.length === 0 ? <EmptyState label={text('لا توجد شحنات مستحقة أو متأخرة.', 'No due or overdue shipments.', locale)} /> :
-                  <ul className="dw-watchlist">
-                    {data.watchlist.map((delivery) => {
-                      const overdue = delivery.scheduledDate.slice(0, 10) < today;
+                {data.counts.total === 0 ? <EmptyState label={text('لا توجد مهام تشغيلية تحتاج إلى متابعة.', 'No operational exceptions need attention.', locale)} /> :
+                  <ul className="dw-exception-list" aria-label={text('الاستثناءات التشغيلية', 'Operational exceptions', locale)}>
+                    {data.items.map((item) => {
+                      const urgent = item.type === 'overdue_shipment' || item.type === 'return_inspection';
                       return (
-                        <li key={delivery.id}>
-                          <button type="button" onClick={() => onOpenDelivery(delivery.id)} className="dw-watch-link" data-testid={`link-watchlist-${delivery.id}`}>
-                            <span className={`dw-watch-indicator ${overdue ? 'is-overdue' : ''}`} aria-hidden="true">{overdue ? <AlertCircle size={15} /> : <CalendarClock size={15} />}</span>
-                            <span className="dw-watch-copy">
-                              <strong>{delivery.trackingNumber}</strong>
-                              <small>{delivery.clientName} · {delivery.destinationAddress}</small>
-                            </span>
-                            <span className="dw-watch-date">
-                              <Badge variant={overdue ? 'destructive' : 'warning'} size="sm">{text(overdue ? 'متأخرة' : 'قريباً', overdue ? 'Overdue' : 'Soon', locale)}</Badge>
-                              <small>{formatDate(delivery.scheduledDate, locale)}</small>
-                            </span>
-                          </button>
+                        <li key={item.id} className={`dw-exception-item ${urgent ? 'is-urgent' : ''}`}>
+                          <div className="dw-exception-copy">
+                            <div className="dw-exception-title">
+                              <Badge variant={urgent ? 'destructive' : item.type === 'due_soon_shipment' ? 'warning' : 'info'} size="sm">
+                                {typeLabel(item.type)}
+                              </Badge>
+                              <strong dir="auto">{item.entityLabel}</strong>
+                            </div>
+                            <small dir="auto">{item.description}</small>
+                          </div>
+                          <div className="dw-exception-meta">
+                            {item.dueDate && <small>{formatDate(item.dueDate, locale)}</small>}
+                            {item.amount !== null && <strong className="numeric">{formatMoney(item.amount, locale)}</strong>}
+                            <Button type="button" size="sm" variant="outline" onClick={() => openException(item)}>
+                              {actionLabel(item)}
+                            </Button>
+                          </div>
                         </li>
                       );
                     })}
@@ -647,7 +700,12 @@ function TopClientsWidget() {
   );
 }
 
-export function DashboardWidgets({ onOpenDelivery }: { onOpenDelivery: (id: number) => void }) {
+export function DashboardWidgets({ onOpenDelivery, onOpenReceipt, onReviewReturn, canReviewReturns }: {
+  onOpenDelivery: (id: number) => void;
+  onOpenReceipt: (id: number) => void;
+  onReviewReturn: (deliveryId: number) => void;
+  canReviewReturns: boolean;
+}) {
   const { locale, direction } = useLanguage();
   const today = useMemo(getToday, []);
   return (
@@ -660,7 +718,7 @@ export function DashboardWidgets({ onOpenDelivery }: { onOpenDelivery: (id: numb
         <StatusWidget />
       </div>
       <div className="dw-operations-grid">
-        <OperationsWidget today={today} onOpenDelivery={onOpenDelivery} />
+        <OperationsWidget today={today} onOpenDelivery={onOpenDelivery} onOpenReceipt={onOpenReceipt} onReviewReturn={onReviewReturn} canReviewReturns={canReviewReturns} />
         <PerformanceWidget today={today} />
       </div>
       <div className="dw-clients-grid">

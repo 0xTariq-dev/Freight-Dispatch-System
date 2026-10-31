@@ -6,3 +6,4 @@ export * from "./receipts";
 export * from "./shipment-returns";
 export * from "./receipt-refunds";
 export * from "./users";
+export * from "./audit-events";

@@ -13,6 +13,7 @@ import deliveriesRouter from "./deliveries";
 import receiptsRouter from "./receipts";
 import dashboardRouter from "./dashboard";
 import reportsRouter from "./reports";
+import auditRouter from "./audit";
 
 const router: IRouter = Router();
 
@@ -36,5 +37,6 @@ router.use(deliveriesRouter);
 router.use(receiptsRouter);
 router.use(dashboardRouter);
 router.use(reportsRouter);
+router.use(auditRouter);
 
 export default router;

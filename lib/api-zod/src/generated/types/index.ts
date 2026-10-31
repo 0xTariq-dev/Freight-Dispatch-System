@@ -6,6 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './auditEvent';
+export * from './auditEventAction';
+export * from './auditEventDetails';
+export * from './auditEventEntityType';
+export * from './auditEventPage';
+export * from './auditEventRelatedEntityType';
 export * from './authorizationSessionHeaderParameter';
 export * from './authUser';
 export * from './authUserEnvelope';
@@ -17,6 +23,11 @@ export * from './clientInput';
 export * from './clientUpdate';
 export * from './createReceiptRefundInput';
 export * from './createShipmentReturnInput';
+export * from './dashboardException';
+export * from './dashboardExceptionEntityType';
+export * from './dashboardExceptions';
+export * from './dashboardExceptionsCounts';
+export * from './dashboardExceptionType';
 export * from './dashboardOperations';
 export * from './dashboardStats';
 export * from './dashboardTopClient';
@@ -31,6 +42,7 @@ export * from './deliveryStatusUpdateStatus';
 export * from './deliveryUpdate';
 export * from './errorEnvelope';
 export * from './exportDeliveriesExcelParams';
+export * from './getDashboardExceptionsParams';
 export * from './getDashboardOperationsParams';
 export * from './handleBrowserLoginCallbackParams';
 export * from './healthStatus';
@@ -39,6 +51,9 @@ export * from './itemCategory';
 export * from './itemCategoryInput';
 export * from './itemInput';
 export * from './itemUpdate';
+export * from './listAuditEventsAction';
+export * from './listAuditEventsEntityType';
+export * from './listAuditEventsParams';
 export * from './listClientsParams';
 export * from './listDeliveriesParams';
 export * from './listDeliveriesStatus';

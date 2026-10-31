@@ -1,6 +1,6 @@
 import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { eq, and, inArray, or, sql, sum } from "drizzle-orm";
-import { db, receiptsTable, deliveriesTable, clientsTable, shipmentReturnsTable, receiptRefundsTable } from "@workspace/db";
+import { db, receiptsTable, deliveriesTable, clientsTable, shipmentReturnsTable, receiptRefundsTable, auditEventsTable } from "@workspace/db";
 import type { DeliveryLineItemRecord, ShipmentReturn } from "@workspace/db";
 import {
   ListReceiptsQueryParams,
@@ -143,7 +143,7 @@ router.post("/receipts", receiptIssuanceLimit, async (req, res): Promise<void> =
   }
 
   try {
-    const result = await issueReceiptBatch([parsed.data.deliveryId], "individual", parsed.data.notes, parsed.data.taxRate);
+    const result = await issueReceiptBatch([parsed.data.deliveryId], "individual", parsed.data.notes, parsed.data.taxRate, req.user?.id ?? null);
     if (result.receipts.length === 0) {
       res.status(409).json({ error: "A receipt already exists for this shipment" });
       return;
@@ -176,6 +176,7 @@ router.post("/receipts/bulk", receiptIssuanceLimit, async (req, res): Promise<vo
       parsed.data.mode,
       parsed.data.notes,
       parsed.data.taxRate,
+      req.user?.id ?? null,
     );
     res.status(201).json({
       receipts: result.receipts.map(formatReceipt),
@@ -199,6 +200,7 @@ async function issueReceiptBatch(
   mode: "individual" | "combined",
   notes?: string,
   taxRate = 0,
+  actorUserId: string | null = null,
 ) {
   return db.transaction(async (tx) => {
     // Serialize issuance so simultaneous requests cannot create duplicate receipts.
@@ -246,7 +248,24 @@ async function issueReceiptBatch(
       const [receipt] = await tx.insert(receiptsTable)
         .values(buildReceiptValues(group, client, notes, taxRate))
         .returning();
-      if (receipt) receipts.push(receipt);
+      if (receipt) {
+        receipts.push(receipt);
+        await tx.insert(auditEventsTable).values({
+          actorUserId,
+          action: "receipt.issued",
+          entityType: "receipt",
+          entityId: receipt.id,
+          entityLabel: receipt.receiptNumber,
+          relatedEntityType: "shipment",
+          relatedEntityId: group[0]!.id,
+          relatedEntityLabel: group[0]!.trackingNumber,
+          details: {
+            amount: Number(receipt.totalAmount),
+            shipmentCount: group.length,
+            mode,
+          },
+        });
+      }
     }
     return { receipts, skippedDeliveryIds };
   });
@@ -337,6 +356,21 @@ router.post("/receipts/:id/mark-paid", receiptIssuanceLimit, async (req, res): P
         .where(eq(receiptsTable.id, existing.id))
         .returning();
       if (!updated) throw new Error("Receipt payment update returned no record");
+      await tx.insert(auditEventsTable).values({
+        actorUserId: req.user?.id ?? null,
+        action: "receipt.paid",
+        entityType: "receipt",
+        entityId: updated.id,
+        entityLabel: updated.receiptNumber,
+        relatedEntityType: "shipment",
+        relatedEntityId: updated.deliveryId,
+        relatedEntityLabel: updated.trackingNumber,
+        details: {
+          fromStatus: existing.status,
+          toStatus: updated.status,
+          amount: Number(updated.totalAmount),
+        },
+      });
       return updated;
     });
     res.json(formatReceipt(receipt));
@@ -429,6 +463,21 @@ router.post("/receipts/:id/refunds", receiptIssuanceLimit, async (req, res): Pro
         ? "refund_full"
         : nextRefundedCents > 0 ? "refund_partial" : "paid";
       await tx.update(receiptsTable).set({ status }).where(eq(receiptsTable.id, receipt.id));
+      await tx.insert(auditEventsTable).values({
+        actorUserId: req.user?.id ?? null,
+        action: "receipt.refunded",
+        entityType: "receipt",
+        entityId: receipt.id,
+        entityLabel: receipt.receiptNumber,
+        relatedEntityType: "return",
+        relatedEntityId: returned.id,
+        relatedEntityLabel: `Return ${returned.id}`,
+        details: {
+          amount: amountCents / 100,
+          receiptStatus: status,
+          returnId: returned.id,
+        },
+      });
       return created;
     });
     res.status(201).json(formatReceiptRefund(refund));

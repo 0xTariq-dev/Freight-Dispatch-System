@@ -400,6 +400,121 @@ export interface DashboardOperations {
   watchlist: Delivery[];
 }
 
+export type DashboardExceptionsCounts = {
+  overdueShipments: number;
+  dueSoonShipments: number;
+  unpaidReceipts: number;
+  returnsAwaitingInspection: number;
+  total: number;
+};
+
+export type DashboardExceptionType = typeof DashboardExceptionType[keyof typeof DashboardExceptionType];
+
+
+export const DashboardExceptionType = {
+  overdue_shipment: 'overdue_shipment',
+  due_soon_shipment: 'due_soon_shipment',
+  unpaid_receipt: 'unpaid_receipt',
+  return_inspection: 'return_inspection',
+} as const;
+
+export type DashboardExceptionEntityType = typeof DashboardExceptionEntityType[keyof typeof DashboardExceptionEntityType];
+
+
+export const DashboardExceptionEntityType = {
+  shipment: 'shipment',
+  receipt: 'receipt',
+  return: 'return',
+} as const;
+
+export interface DashboardException {
+  id: string;
+  type: DashboardExceptionType;
+  entityType: DashboardExceptionEntityType;
+  entityId: number;
+  entityLabel: string;
+  description: string;
+  /** @nullable */
+  relatedDeliveryId: number | null;
+  /** @nullable */
+  relatedEntityId: number | null;
+  occurredAt: string;
+  /** @nullable */
+  dueDate: string | null;
+  /** @nullable */
+  amount: number | null;
+}
+
+export interface DashboardExceptions {
+  counts: DashboardExceptionsCounts;
+  items: DashboardException[];
+}
+
+export type AuditEventAction = typeof AuditEventAction[keyof typeof AuditEventAction];
+
+
+export const AuditEventAction = {
+  shipmentcreated: 'shipment.created',
+  shipmentupdated: 'shipment.updated',
+  shipmentstatus_changed: 'shipment.status_changed',
+  shipmentcancelled: 'shipment.cancelled',
+  returnrecorded: 'return.recorded',
+  returncondition_reviewed: 'return.condition_reviewed',
+  receiptissued: 'receipt.issued',
+  receiptpaid: 'receipt.paid',
+  receiptrefunded: 'receipt.refunded',
+} as const;
+
+export type AuditEventEntityType = typeof AuditEventEntityType[keyof typeof AuditEventEntityType];
+
+
+export const AuditEventEntityType = {
+  shipment: 'shipment',
+  receipt: 'receipt',
+  return: 'return',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AuditEventRelatedEntityType = typeof AuditEventRelatedEntityType[keyof typeof AuditEventRelatedEntityType] | null;
+
+
+export const AuditEventRelatedEntityType = {
+  shipment: 'shipment',
+  receipt: 'receipt',
+  return: 'return',
+} as const;
+
+export type AuditEventDetails = { [key: string]: unknown };
+
+export interface AuditEvent {
+  id: number;
+  /** @nullable */
+  actorUserId: string | null;
+  actorName: string;
+  action: AuditEventAction;
+  entityType: AuditEventEntityType;
+  entityId: number;
+  entityLabel: string;
+  /** @nullable */
+  relatedEntityType: AuditEventRelatedEntityType;
+  /** @nullable */
+  relatedEntityId: number | null;
+  /** @nullable */
+  relatedEntityLabel: string | null;
+  details: AuditEventDetails;
+  createdAt: string;
+}
+
+export interface AuditEventPage {
+  data: AuditEvent[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface DashboardTopClient {
   clientId: number;
   clientName: string;
@@ -499,6 +614,57 @@ export type GetDashboardOperationsParams = {
  */
 today: string;
 };
+
+export type GetDashboardExceptionsParams = {
+/**
+ * @pattern ^\d{4}-\d{2}-\d{2}$
+ */
+today: string;
+};
+
+export type ListAuditEventsParams = {
+/**
+ * @maxLength 120
+ */
+search?: string;
+action?: ListAuditEventsAction;
+entityType?: ListAuditEventsEntityType;
+from?: string;
+to?: string;
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+pageSize?: number;
+};
+
+export type ListAuditEventsAction = typeof ListAuditEventsAction[keyof typeof ListAuditEventsAction];
+
+
+export const ListAuditEventsAction = {
+  shipmentcreated: 'shipment.created',
+  shipmentupdated: 'shipment.updated',
+  shipmentstatus_changed: 'shipment.status_changed',
+  shipmentcancelled: 'shipment.cancelled',
+  returnrecorded: 'return.recorded',
+  returncondition_reviewed: 'return.condition_reviewed',
+  receiptissued: 'receipt.issued',
+  receiptpaid: 'receipt.paid',
+  receiptrefunded: 'receipt.refunded',
+} as const;
+
+export type ListAuditEventsEntityType = typeof ListAuditEventsEntityType[keyof typeof ListAuditEventsEntityType];
+
+
+export const ListAuditEventsEntityType = {
+  shipment: 'shipment',
+  receipt: 'receipt',
+  return: 'return',
+} as const;
 
 export type ExportDeliveriesExcelParams = {
 from?: string;
