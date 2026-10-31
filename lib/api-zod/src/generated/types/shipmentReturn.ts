@@ -5,6 +5,7 @@
  * Freight and delivery company management API
  * OpenAPI spec version: 0.1.0
  */
+import type { ShipmentReturnConditionStatus } from './shipmentReturnConditionStatus';
 
 export interface ShipmentReturn {
   id: number;
@@ -20,5 +21,12 @@ export interface ShipmentReturn {
   subtotal: number;
   /** @nullable */
   notes?: string | null;
+  conditionStatus: ShipmentReturnConditionStatus;
+  /** @nullable */
+  conditionReviewedAt: Date | null;
+  /** @nullable */
+  conditionReviewedBy: string | null;
+  /** @nullable */
+  conditionNotes: string | null;
   createdAt: Date;
 }

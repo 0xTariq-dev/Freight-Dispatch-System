@@ -54,4 +54,7 @@ export * from './receiptInput';
 export * from './receiptRefund';
 export * from './receiptReturn';
 export * from './receiptStatus';
+export * from './returnConditionReviewInput';
+export * from './returnConditionReviewInputConditionStatus';
 export * from './shipmentReturn';
+export * from './shipmentReturnConditionStatus';

@@ -171,6 +171,15 @@ export interface Delivery {
   receiptId?: number | null;
 }
 
+export type ShipmentReturnConditionStatus = typeof ShipmentReturnConditionStatus[keyof typeof ShipmentReturnConditionStatus];
+
+
+export const ShipmentReturnConditionStatus = {
+  pending_inspection: 'pending_inspection',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
 export interface ShipmentReturn {
   id: number;
   deliveryId: number;
@@ -185,16 +194,35 @@ export interface ShipmentReturn {
   subtotal: number;
   /** @nullable */
   notes?: string | null;
+  conditionStatus: ShipmentReturnConditionStatus;
+  /** @nullable */
+  conditionReviewedAt: string | null;
+  /** @nullable */
+  conditionReviewedBy: string | null;
+  /** @nullable */
+  conditionNotes: string | null;
   createdAt: string;
 }
 
 export interface CreateShipmentReturnInput {
   /** @minimum 0 */
   lineItemIndex: number;
-  /** @minimum 0.001 */
-  quantity: number;
   /** @maxLength 1000 */
   notes?: string;
+}
+
+export type ReturnConditionReviewInputConditionStatus = typeof ReturnConditionReviewInputConditionStatus[keyof typeof ReturnConditionReviewInputConditionStatus];
+
+
+export const ReturnConditionReviewInputConditionStatus = {
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface ReturnConditionReviewInput {
+  conditionStatus: ReturnConditionReviewInputConditionStatus;
+  /** @maxLength 1000 */
+  conditionNotes?: string;
 }
 
 export interface DeliveryInput {
@@ -255,6 +283,10 @@ export interface Receipt {
   subtotal: number;
   tax: number;
   totalAmount: number;
+  /** @minimum 0 */
+  refundedAmount: number;
+  /** @minimum 0 */
+  netAmount: number;
   status: ReceiptStatus;
   /** @nullable */
   paidAt: string | null;
@@ -393,6 +425,7 @@ export interface AuthUser {
   lastName: string | null;
   /** @nullable */
   profileImageUrl: string | null;
+  role: string;
 }
 
 export interface AuthUserEnvelope {

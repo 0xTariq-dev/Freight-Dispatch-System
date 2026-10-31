@@ -1,6 +1,6 @@
 import { Router, type IRouter, type NextFunction, type Request, type Response } from "express";
 import { eq, and, ilike, inArray, or, sum, sql } from "drizzle-orm";
-import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable, shipmentReturnsTable } from "@workspace/db";
+import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable, shipmentReturnsTable, usersTable } from "@workspace/db";
 import type { DeliveryLineItemRecord, ShipmentReturn } from "@workspace/db";
 import {
   ListDeliveriesQueryParams,
@@ -9,7 +9,9 @@ import {
   GetDeliveryParams,
   UpdateDeliveryParams,
   UpdateDeliveryBody,
-  DeleteDeliveryParams,
+  CancelDeliveryParams,
+  ReviewShipmentReturnConditionParams,
+  ReviewShipmentReturnConditionBody,
   UpdateDeliveryStatusParams,
   UpdateDeliveryStatusBody,
 } from "@workspace/api-zod";
@@ -51,6 +53,10 @@ function formatShipmentReturn(record: ShipmentReturn) {
     unitPrice: Number(record.unitPrice),
     subtotal: Number(record.subtotal),
     notes: record.notes,
+    conditionStatus: record.conditionStatus,
+    conditionReviewedAt: record.conditionReviewedAt?.toISOString() ?? null,
+    conditionReviewedBy: record.conditionReviewedBy,
+    conditionNotes: record.conditionNotes,
     createdAt: record.createdAt.toISOString(),
   };
 }
@@ -243,9 +249,9 @@ router.post("/deliveries/:id/returns", returnWriteRateLimit, async (req, res): P
         eq(shipmentReturnsTable.lineItemIndex, parsed.data.lineItemIndex),
       ));
       const alreadyReturned = Number(returnedTotal?.quantity ?? 0);
-      const requestedQuantity = parsed.data.quantity;
-      if (requestedQuantity > Number(line.quantity) - alreadyReturned + 0.000001) {
-        throw new ShipmentReturnError("Return quantity exceeds the remaining item quantity", 409);
+      const requestedQuantity = Math.round((Number(line.quantity) - alreadyReturned) * 1_000) / 1_000;
+      if (requestedQuantity <= 0.000001) {
+        throw new ShipmentReturnError("This shipment item has already been returned", 409);
       }
 
       const unitPrice = Number(line.unitPrice);
@@ -271,6 +277,69 @@ router.post("/deliveries/:id/returns", returnWriteRateLimit, async (req, res): P
       error: status === 500
         ? "Unable to record this return"
         : error instanceof Error ? error.message : "Invalid return request",
+    });
+  }
+});
+
+router.patch("/deliveries/:id/returns/:returnId/condition", returnWriteRateLimit, async (req, res): Promise<void> => {
+  const params = ReviewShipmentReturnConditionParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const parsed = ReviewShipmentReturnConditionBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const userId = req.user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const [user] = await db.select({ role: usersTable.role })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+  if (user?.role !== "admin") {
+    res.status(403).json({ error: "Admin approval is required" });
+    return;
+  }
+
+  try {
+    const reviewed = await db.transaction(async (tx) => {
+      const [record] = await tx.select().from(shipmentReturnsTable)
+        .where(and(
+          eq(shipmentReturnsTable.id, params.data.returnId),
+          eq(shipmentReturnsTable.deliveryId, params.data.id),
+        ))
+        .for("update");
+      if (!record) throw new ShipmentReturnError("Return not found", 404);
+      if (record.conditionStatus !== "pending_inspection") {
+        throw new ShipmentReturnError("This return has already been reviewed", 409);
+      }
+      const [updated] = await tx.update(shipmentReturnsTable)
+        .set({
+          conditionStatus: parsed.data.conditionStatus,
+          conditionReviewedAt: new Date(),
+          conditionReviewedBy: userId,
+          conditionNotes: parsed.data.conditionNotes?.trim() || null,
+        })
+        .where(eq(shipmentReturnsTable.id, record.id))
+        .returning();
+      if (!updated) throw new Error("Return review update returned no record");
+      return updated;
+    });
+    res.json(formatShipmentReturn(reviewed));
+  } catch (error) {
+    const status = error instanceof ShipmentReturnError ? error.status : 500;
+    req.log.error(
+      { err: error, deliveryId: params.data.id, returnId: params.data.returnId },
+      "Shipment return condition review failed",
+    );
+    res.status(status).json({
+      error: status === 500
+        ? "Unable to review return condition"
+        : error instanceof Error ? error.message : "Invalid return review",
     });
   }
 });
@@ -389,6 +458,21 @@ router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
       if (existingReturn && parsed.data.status !== "delivered") {
         throw new ShipmentReturnError("A shipment with recorded returns must remain delivered", 409);
       }
+      if (parsed.data.status === "cancelled") {
+        if (existing.status !== "pending" && existing.status !== "in_transit") {
+          throw new ShipmentReturnError("Only pending or in-transit shipments can be cancelled", 409);
+        }
+        const [existingReceipt] = await tx.select({ id: receiptsTable.id })
+          .from(receiptsTable)
+          .where(or(
+            eq(receiptsTable.deliveryId, params.data.id),
+            sql`${receiptsTable.deliveryIds} @> ARRAY[${params.data.id}]::integer[]`,
+          ))
+          .limit(1);
+        if (existingReceipt) {
+          throw new ShipmentReturnError("A shipment with a receipt cannot be cancelled", 409);
+        }
+      }
 
       const updateData: Record<string, unknown> = {
         status: parsed.data.status,
@@ -418,44 +502,56 @@ router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
 });
 
 router.delete("/deliveries/:id", async (req, res): Promise<void> => {
-  const params = DeleteDeliveryParams.safeParse(req.params);
+  const params = CancelDeliveryParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
     return;
   }
 
-  const result = await db.transaction(async (tx) => {
-    const [existing] = await tx.select({ id: deliveriesTable.id })
+  try {
+    const cancelled = await db.transaction(async (tx) => {
+      const [existing] = await tx.select()
       .from(deliveriesTable)
       .where(eq(deliveriesTable.id, params.data.id))
       .for("update");
-    if (!existing) return "missing";
-
-    const [recordedReturn] = await tx.select({ id: shipmentReturnsTable.id })
-      .from(shipmentReturnsTable)
-      .where(eq(shipmentReturnsTable.deliveryId, params.data.id))
-      .limit(1);
-    const [issuedReceipt] = await tx.select({ id: receiptsTable.id })
-      .from(receiptsTable)
-      .where(or(
-        eq(receiptsTable.deliveryId, params.data.id),
-        sql`${receiptsTable.deliveryIds} @> ARRAY[${params.data.id}]::integer[]`,
-      ))
-      .limit(1);
-    if (recordedReturn || issuedReceipt) return "has-financial-history";
-    await tx.delete(deliveriesTable).where(eq(deliveriesTable.id, params.data.id));
-    return "deleted";
-  });
-  if (result === "missing") {
-    res.status(404).json({ error: "Delivery not found" });
-    return;
+      if (!existing) throw new ShipmentReturnError("Delivery not found", 404);
+      if (existing.status !== "pending" && existing.status !== "in_transit") {
+        throw new ShipmentReturnError("Only pending or in-transit shipments can be cancelled", 409);
+      }
+      const [recordedReturn] = await tx.select({ id: shipmentReturnsTable.id })
+        .from(shipmentReturnsTable)
+        .where(eq(shipmentReturnsTable.deliveryId, params.data.id))
+        .limit(1);
+      if (recordedReturn) {
+        throw new ShipmentReturnError("A shipment with recorded returns cannot be cancelled", 409);
+      }
+      const [issuedReceipt] = await tx.select({ id: receiptsTable.id })
+        .from(receiptsTable)
+        .where(or(
+          eq(receiptsTable.deliveryId, params.data.id),
+          sql`${receiptsTable.deliveryIds} @> ARRAY[${params.data.id}]::integer[]`,
+        ))
+        .limit(1);
+      if (issuedReceipt) {
+        throw new ShipmentReturnError("A shipment with a receipt cannot be cancelled", 409);
+      }
+      const [updated] = await tx.update(deliveriesTable)
+        .set({ status: "cancelled", updatedAt: new Date() })
+        .where(eq(deliveriesTable.id, params.data.id))
+        .returning();
+      if (!updated) throw new Error("Shipment cancellation update returned no record");
+      return updated;
+    });
+    res.json(formatDelivery(cancelled));
+  } catch (error) {
+    const status = error instanceof ShipmentReturnError ? error.status : 500;
+    req.log.error({ err: error, deliveryId: params.data.id }, "Shipment cancellation failed");
+    res.status(status).json({
+      error: status === 500
+        ? "Unable to cancel shipment"
+        : error instanceof Error ? error.message : "Invalid cancellation",
+    });
   }
-  if (result === "has-financial-history") {
-    res.status(409).json({ error: "A shipment with a receipt or returns cannot be deleted" });
-    return;
-  }
-
-  res.sendStatus(204);
 });
 
 export default router;

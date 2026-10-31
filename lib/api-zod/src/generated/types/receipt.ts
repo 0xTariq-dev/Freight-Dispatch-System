@@ -23,6 +23,10 @@ export interface Receipt {
   subtotal: number;
   tax: number;
   totalAmount: number;
+  /** @minimum 0 */
+  refundedAmount: number;
+  /** @minimum 0 */
+  netAmount: number;
   status: ReceiptStatus;
   /** @nullable */
   paidAt: Date | null;

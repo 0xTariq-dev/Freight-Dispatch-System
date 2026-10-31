@@ -59,6 +59,7 @@ import type {
   ReceiptInput,
   ReceiptRefund,
   ReceiptReturn,
+  ReturnConditionReviewInput,
   ShipmentReturn
 } from './api.schemas';
 
@@ -1368,7 +1369,7 @@ export const useUpdateDelivery = <TError = ErrorType<unknown>,
       return useMutation(getUpdateDeliveryMutationOptions(options));
     }
 
-export const getDeleteDeliveryUrl = (id: number,) => {
+export const getCancelDeliveryUrl = (id: number,) => {
 
 
 
@@ -1377,11 +1378,11 @@ export const getDeleteDeliveryUrl = (id: number,) => {
 }
 
 /**
- * @summary Delete a delivery
+ * @summary Soft-cancel a delivery while preserving its history
  */
-export const deleteDelivery = async (id: number, options?: RequestInit): Promise<void> => {
+export const cancelDelivery = async (id: number, options?: RequestInit): Promise<Delivery> => {
 
-  return customFetch<void>(getDeleteDeliveryUrl(id),
+  return customFetch<Delivery>(getCancelDeliveryUrl(id),
   {
     ...options,
     method: 'DELETE'
@@ -1394,11 +1395,11 @@ export const deleteDelivery = async (id: number, options?: RequestInit): Promise
 
 
 
-export const getDeleteDeliveryMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDelivery>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof deleteDelivery>>, TError,{id: number}, TContext> => {
+export const getCancelDeliveryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelDelivery>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelDelivery>>, TError,{id: number}, TContext> => {
 
-const mutationKey = ['deleteDelivery'];
+const mutationKey = ['cancelDelivery'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -1408,10 +1409,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDelivery>>, {id: number}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelDelivery>>, {id: number}> = (props) => {
           const {id} = props ?? {};
 
-          return  deleteDelivery(id,requestOptions)
+          return  cancelDelivery(id,requestOptions)
         }
 
 
@@ -1421,22 +1422,22 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type DeleteDeliveryMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDelivery>>>
+    export type CancelDeliveryMutationResult = NonNullable<Awaited<ReturnType<typeof cancelDelivery>>>
 
-    export type DeleteDeliveryMutationError = ErrorType<unknown>
+    export type CancelDeliveryMutationError = ErrorType<void>
 
     /**
- * @summary Delete a delivery
+ * @summary Soft-cancel a delivery while preserving its history
  */
-export const useDeleteDelivery = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDelivery>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+export const useCancelDelivery = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelDelivery>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
-        Awaited<ReturnType<typeof deleteDelivery>>,
+        Awaited<ReturnType<typeof cancelDelivery>>,
         TError,
         {id: number},
         TContext
       > => {
-      return useMutation(getDeleteDeliveryMutationOptions(options));
+      return useMutation(getCancelDeliveryMutationOptions(options));
     }
 
 export const getUpdateDeliveryStatusUrl = (id: number,) => {
@@ -1658,6 +1659,80 @@ export const useCreateDeliveryReturn = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateDeliveryReturnMutationOptions(options));
+    }
+
+export const getReviewShipmentReturnConditionUrl = (id: number,
+    returnId: number,) => {
+
+
+
+
+  return `/api/deliveries/${id}/returns/${returnId}/condition`
+}
+
+/**
+ * @summary Approve or reject a returned item's condition
+ */
+export const reviewShipmentReturnCondition = async (id: number,
+    returnId: number,
+    returnConditionReviewInput: ReturnConditionReviewInput, options?: RequestInit): Promise<ShipmentReturn> => {
+
+  return customFetch<ShipmentReturn>(getReviewShipmentReturnConditionUrl(id,returnId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(returnConditionReviewInput)
+  }
+);}
+
+
+
+
+
+export const getReviewShipmentReturnConditionMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewShipmentReturnCondition>>, TError,{id: number;returnId: number;data: BodyType<ReturnConditionReviewInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewShipmentReturnCondition>>, TError,{id: number;returnId: number;data: BodyType<ReturnConditionReviewInput>}, TContext> => {
+
+const mutationKey = ['reviewShipmentReturnCondition'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewShipmentReturnCondition>>, {id: number;returnId: number;data: BodyType<ReturnConditionReviewInput>}> = (props) => {
+          const {id,returnId,data} = props ?? {};
+
+          return  reviewShipmentReturnCondition(id,returnId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewShipmentReturnConditionMutationResult = NonNullable<Awaited<ReturnType<typeof reviewShipmentReturnCondition>>>
+    export type ReviewShipmentReturnConditionMutationBody = BodyType<ReturnConditionReviewInput>
+    export type ReviewShipmentReturnConditionMutationError = ErrorType<void>
+
+    /**
+ * @summary Approve or reject a returned item's condition
+ */
+export const useReviewShipmentReturnCondition = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewShipmentReturnCondition>>, TError,{id: number;returnId: number;data: BodyType<ReturnConditionReviewInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewShipmentReturnCondition>>,
+        TError,
+        {id: number;returnId: number;data: BodyType<ReturnConditionReviewInput>},
+        TContext
+      > => {
+      return useMutation(getReviewShipmentReturnConditionMutationOptions(options));
     }
 
 export const getListReceiptsUrl = (params?: ListReceiptsParams,) => {

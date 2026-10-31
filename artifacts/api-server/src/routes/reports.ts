@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { gte, lte, and, eq } from "drizzle-orm";
-import { db, deliveriesTable, clientsTable } from "@workspace/db";
+import { gte, lte, and, eq, inArray, sum } from "drizzle-orm";
+import { db, deliveriesTable, clientsTable, shipmentReturnsTable, receiptRefundsTable } from "@workspace/db";
 import ExcelJS from "exceljs";
 
 const router: IRouter = Router();
@@ -37,6 +37,16 @@ router.get("/reports/deliveries-excel", async (req, res): Promise<void> => {
             .where(and(...conditions))
             .orderBy(deliveriesTable.createdAt)
         : await db.select().from(deliveriesTable).orderBy(deliveriesTable.createdAt);
+    const refundRows = deliveries.length
+      ? await db.select({
+          deliveryId: shipmentReturnsTable.deliveryId,
+          amount: sum(receiptRefundsTable.amount),
+        }).from(receiptRefundsTable)
+          .innerJoin(shipmentReturnsTable, eq(receiptRefundsTable.returnId, shipmentReturnsTable.id))
+          .where(inArray(shipmentReturnsTable.deliveryId, deliveries.map(({ id }) => id)))
+          .groupBy(shipmentReturnsTable.deliveryId)
+      : [];
+    const refundsByDelivery = new Map(refundRows.map((row) => [row.deliveryId, Number(row.amount ?? 0)]));
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "مدير الشحن";
@@ -51,6 +61,8 @@ router.get("/reports/deliveries-excel", async (req, res): Promise<void> => {
       { header: "عنوان التسليم", key: "destinationAddress", width: 35 },
       { header: "الحالة", key: "status", width: 14 },
       { header: "المبلغ الإجمالي (ج.م)", key: "totalAmount", width: 20 },
+      { header: "المبالغ المستردة (ج.م)", key: "refundedAmount", width: 22 },
+      { header: "الإيراد الصافي (ج.م)", key: "netRevenue", width: 20 },
       { header: "تاريخ الجدول", key: "scheduledDate", width: 16 },
       { header: "تاريخ التسليم", key: "deliveredAt", width: 22 },
       { header: "تاريخ الإنشاء", key: "createdAt", width: 22 },
@@ -70,6 +82,8 @@ router.get("/reports/deliveries-excel", async (req, res): Promise<void> => {
     };
 
     for (const d of deliveries) {
+      const refundAmount = refundsByDelivery.get(d.id) ?? 0;
+      const grossAmount = Number(d.totalAmount ?? 0);
       sheet.addRow({
         id: d.id,
         trackingNumber: d.trackingNumber,
@@ -77,7 +91,9 @@ router.get("/reports/deliveries-excel", async (req, res): Promise<void> => {
         originAddress: d.originAddress,
         destinationAddress: d.destinationAddress,
         status: statusMap[d.status] ?? d.status,
-        totalAmount: parseFloat(d.totalAmount ?? "0"),
+        totalAmount: grossAmount,
+        refundedAmount: refundAmount,
+        netRevenue: d.status === "delivered" ? Math.max(0, grossAmount - refundAmount) : 0,
         scheduledDate: d.scheduledDate,
         deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : "",
         createdAt: d.createdAt.toISOString(),

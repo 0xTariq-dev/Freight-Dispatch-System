@@ -9,8 +9,6 @@
 export interface CreateShipmentReturnInput {
   /** @minimum 0 */
   lineItemIndex: number;
-  /** @minimum 0.001 */
-  quantity: number;
   /** @maxLength 1000 */
   notes?: string;
 }

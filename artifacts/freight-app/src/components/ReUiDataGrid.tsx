@@ -1,6 +1,6 @@
 import React, { useState, type ReactNode } from 'react';
 import { useTable, type ColumnDef } from '@tanstack/react-table';
-import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { Ban, Eye, Pencil, Trash2 } from 'lucide-react';
 import {
   DataGrid,
   DataGridContainer,
@@ -83,6 +83,8 @@ type ReUiDataGridProps<TData extends object> = {
     href?: string;
     onView?: () => void;
     onEdit?: () => void;
+    onCancel?: () => void;
+    cancelLabel?: string;
     onDelete?: () => void;
   };
 };
@@ -179,6 +181,17 @@ export function ReUiDataGrid<TData extends object>({
                 <ContextMenuItem variant="destructive" onClick={rowActions.onDelete}>
                   <Trash2 aria-hidden="true" />
                   {translateText('حذف', locale)}
+                </ContextMenuItem>
+              </ContextMenuGroup>
+            </>
+          )}
+          {rowActions.onCancel && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuGroup>
+                <ContextMenuItem variant="destructive" onClick={rowActions.onCancel}>
+                  <Ban aria-hidden="true" />
+                  {rowActions.cancelLabel ?? (locale === 'ar' ? 'إلغاء الشحنة' : 'Cancel shipment')}
                 </ContextMenuItem>
               </ContextMenuGroup>
             </>

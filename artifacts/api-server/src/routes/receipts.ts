@@ -38,8 +38,10 @@ function receiptIssuanceLimit(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-function formatReceipt(r: typeof receiptsTable.$inferSelect) {
+function formatReceipt(r: typeof receiptsTable.$inferSelect, refundedAmount = 0) {
   const lineItems = (r.lineItems as DeliveryLineItemRecord[]) ?? [];
+  const totalCents = Math.max(0, Math.round(Number(r.totalAmount ?? "0") * 100));
+  const refundedCents = Math.min(totalCents, Math.max(0, Math.round(refundedAmount * 100)));
   return {
     id: r.id,
     receiptNumber: r.receiptNumber,
@@ -54,7 +56,9 @@ function formatReceipt(r: typeof receiptsTable.$inferSelect) {
     lineItems,
     subtotal: parseFloat(r.subtotal ?? "0"),
     tax: parseFloat(r.tax ?? "0"),
-    totalAmount: parseFloat(r.totalAmount ?? "0"),
+    totalAmount: totalCents / 100,
+    refundedAmount: refundedCents / 100,
+    netAmount: (totalCents - refundedCents) / 100,
     status: r.status,
     paidAt: r.paidAt?.toISOString() ?? null,
     notes: r.notes ?? null,
@@ -73,8 +77,23 @@ function formatShipmentReturn(record: ShipmentReturn) {
     unitPrice: Number(record.unitPrice),
     subtotal: Number(record.subtotal),
     notes: record.notes,
+    conditionStatus: record.conditionStatus,
+    conditionReviewedAt: record.conditionReviewedAt?.toISOString() ?? null,
+    conditionReviewedBy: record.conditionReviewedBy,
+    conditionNotes: record.conditionNotes,
     createdAt: record.createdAt.toISOString(),
   };
+}
+
+async function getRefundedAmountsByReceipt(receiptIds: number[]) {
+  if (!receiptIds.length) return new Map<number, number>();
+  const rows = await db.select({
+    receiptId: receiptRefundsTable.receiptId,
+    total: sum(receiptRefundsTable.amount),
+  }).from(receiptRefundsTable)
+    .where(inArray(receiptRefundsTable.receiptId, receiptIds))
+    .groupBy(receiptRefundsTable.receiptId);
+  return new Map(rows.map((row) => [row.receiptId, Number(row.total ?? 0)]));
 }
 
 class ReceiptActionError extends Error {
@@ -108,7 +127,8 @@ router.get("/receipts", async (req, res): Promise<void> => {
           .orderBy(receiptsTable.issuedAt)
       : await db.select().from(receiptsTable).orderBy(receiptsTable.issuedAt);
 
-  res.json(results.map(formatReceipt));
+  const refundedAmounts = await getRefundedAmountsByReceipt(results.map(({ id }) => id));
+  res.json(results.map((receipt) => formatReceipt(receipt, refundedAmounts.get(receipt.id) ?? 0)));
 });
 
 router.post("/receipts", receiptIssuanceLimit, async (req, res): Promise<void> => {
@@ -245,7 +265,8 @@ router.get("/receipts/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  res.json(formatReceipt(receipt));
+  const refundedAmounts = await getRefundedAmountsByReceipt([receipt.id]);
+  res.json(formatReceipt(receipt, refundedAmounts.get(receipt.id) ?? 0));
 });
 
 router.get("/receipts/:id/returns", async (req, res): Promise<void> => {
@@ -357,6 +378,9 @@ router.post("/receipts/:id/refunds", receiptIssuanceLimit, async (req, res): Pro
       const deliveryIds = receipt.deliveryIds?.length ? receipt.deliveryIds : [receipt.deliveryId];
       if (!returned || !deliveryIds.includes(returned.deliveryId)) {
         throw new ReceiptActionError("This return does not belong to the receipt", 409);
+      }
+      if (returned.conditionStatus !== "approved") {
+        throw new ReceiptActionError("Return condition must be approved before refunding", 409);
       }
 
       const [existingRefund] = await tx.select({ id: receiptRefundsTable.id })

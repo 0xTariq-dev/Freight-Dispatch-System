@@ -220,7 +220,7 @@ table { width: 100%; border-collapse: collapse; }
 .client-popover-fields, .client-dialog-details { display: grid; min-width: 0; gap: calc(var(--spacing) * 1.5); }
 .client-popover-fields .info-line, .client-dialog-details .info-line { min-width: 0; gap: calc(var(--spacing) * 2); }
 .client-popover-fields .info-line strong, .client-dialog-details .info-line strong { min-width: 0; overflow-wrap: anywhere; text-align: end; }
-.client-metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--spacing) * 4); margin-bottom: calc(var(--spacing) * 4); }
+.client-metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: calc(var(--spacing) * 4); margin-bottom: calc(var(--spacing) * 4); }
 .client-activity-card { margin-bottom: calc(var(--spacing) * 4); }
 .activity-heatmap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: calc(var(--spacing) * 2); }
 .activity-heatmap-month { display: grid; min-width: 0; justify-items: center; gap: calc(var(--spacing) * 1.5); color: var(--color-muted-foreground); font-size: .62rem; }
@@ -337,6 +337,14 @@ table { width: 100%; border-collapse: collapse; }
 .receipt-status-refund_full { color: var(--color-destructive); border-color: var(--color-destructive); background: color-mix(in srgb, var(--color-destructive) 10%, var(--color-background)); }
 .receipt-returns-frame, .shipment-returns-frame { min-width: 0; }
 .receipt-refund-recorded { color: var(--color-primary); font-weight: 650; white-space: nowrap; }
+.receipt-view-switch { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.receipt-list-status, .return-condition-cell { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.return-condition-pill { white-space: nowrap; }
+.return-condition-approved { color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 34%, var(--border)); }
+.return-condition-rejected { color: var(--destructive); border-color: color-mix(in srgb, var(--destructive) 34%, var(--border)); }
+.return-condition-pending_inspection { color: var(--color-warning); border-color: color-mix(in srgb, var(--color-warning) 34%, var(--border)); }
+.receipt-shipment-links { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.receipt-net-total { margin-top: 4px; padding-top: 9px; border-top: 1px solid var(--border); color: var(--primary); font-weight: 700; }
 .receipt-client { display: flex; justify-content: space-between; gap: calc(var(--spacing) * 5); padding: calc(var(--spacing) * 5) 0; }
 .receipt-client > div { display: grid; gap: calc(var(--spacing) * 1); }
 .receipt-client small, .receipt-client span { color: var(--color-muted-foreground); font-size: .68rem; }

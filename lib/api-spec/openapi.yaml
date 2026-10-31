@@ -345,17 +345,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/Delivery"
     delete:
-      operationId: deleteDelivery
+      operationId: cancelDelivery
       tags: [deliveries]
-      summary: Delete a delivery
+      summary: Soft-cancel a delivery while preserving its history
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: integer }
       responses:
-        "204":
-          description: Deleted
+        "200":
+          description: Shipment marked cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+        "409":
+          description: Shipment cannot be cancelled in its current state
 
   /deliveries/{id}/status:
     patch:
@@ -424,6 +430,38 @@ paths:
                 $ref: "#/components/schemas/ShipmentReturn"
         "409":
           description: Shipment is not delivered or remaining quantity is insufficient
+
+  /deliveries/{id}/returns/{returnId}/condition:
+    patch:
+      operationId: reviewShipmentReturnCondition
+      tags: [deliveries]
+      summary: Approve or reject a returned item's condition
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: returnId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReturnConditionReviewInput"
+      responses:
+        "200":
+          description: Return condition reviewed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentReturn"
+        "403":
+          description: Admin approval is required
+        "409":
+          description: Return is already reviewed
 
   # ── Receipts ──────────────────────────────────────────────────────────────────
   /receipts:
@@ -1018,7 +1056,7 @@ components:
 
     ShipmentReturn:
       type: object
-      required: [id, deliveryId, lineItemIndex, itemId, itemName, quantity, unitPrice, subtotal, createdAt]
+      required: [id, deliveryId, lineItemIndex, itemId, itemName, quantity, unitPrice, subtotal, conditionStatus, conditionReviewedAt, conditionReviewedBy, conditionNotes, createdAt]
       properties:
         id:             { type: integer }
         deliveryId:     { type: integer }
@@ -1029,15 +1067,29 @@ components:
         unitPrice:      { type: number, minimum: 0 }
         subtotal:       { type: number, minimum: 0 }
         notes:          { type: ["string", "null"] }
+        conditionStatus:
+          type: string
+          enum: [pending_inspection, approved, rejected]
+        conditionReviewedAt:  { type: ["string", "null"], format: date-time }
+        conditionReviewedBy:  { type: ["string", "null"] }
+        conditionNotes:       { type: ["string", "null"] }
         createdAt:      { type: string, format: date-time }
 
     CreateShipmentReturnInput:
       type: object
-      required: [lineItemIndex, quantity]
+      required: [lineItemIndex]
       properties:
         lineItemIndex: { type: integer, minimum: 0 }
-        quantity:      { type: number, minimum: 0.001, multipleOf: 0.001 }
         notes:         { type: string, maxLength: 1000 }
+
+    ReturnConditionReviewInput:
+      type: object
+      required: [conditionStatus]
+      properties:
+        conditionStatus:
+          type: string
+          enum: [approved, rejected]
+        conditionNotes: { type: string, maxLength: 1000 }
 
     DeliveryInput:
       type: object
@@ -1078,7 +1130,7 @@ components:
     # ── Receipt ─────────────────────────────────────────────────────────────────
     Receipt:
       type: object
-      required: [id, receiptNumber, deliveryId, deliveryIds, clientId, clientName, lineItems, subtotal, tax, totalAmount, status, paidAt, issuedAt]
+      required: [id, receiptNumber, deliveryId, deliveryIds, clientId, clientName, lineItems, subtotal, tax, totalAmount, refundedAmount, netAmount, status, paidAt, issuedAt]
       properties:
         id:            { type: integer }
         receiptNumber: { type: string }
@@ -1099,6 +1151,8 @@ components:
         subtotal:      { type: number }
         tax:           { type: number }
         totalAmount:   { type: number }
+        refundedAmount: { type: number, minimum: 0 }
+        netAmount:      { type: number, minimum: 0 }
         status:
           type: string
           enum: [issued, paid, refund_partial, refund_full]
@@ -1245,7 +1299,7 @@ components:
           minLength: 1
     AuthUser:
       type: object
-      required: [id, email, firstName, lastName, profileImageUrl]
+      required: [id, email, firstName, lastName, profileImageUrl, role]
       properties:
         id:
           type: string
@@ -1258,6 +1312,8 @@ components:
           type: [string, 'null']
         profileImageUrl:
           type: [string, 'null']
+        role:
+          type: string
     AuthUserEnvelope:
       type: object
       required: [user]

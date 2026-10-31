@@ -84,10 +84,14 @@ async function upsertUser(claims: Record<string, unknown>) {
   return user;
 }
 
-router.get("/auth/user", (req: Request, res: Response) => {
+router.get("/auth/user", async (req: Request, res: Response) => {
+  const currentUser = req.isAuthenticated() ? req.user : null;
+  const [storedUser] = currentUser
+    ? await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, currentUser.id))
+    : [];
   res.json(
     GetCurrentAuthUserResponse.parse({
-      user: req.isAuthenticated() ? req.user : null,
+      user: currentUser ? { ...currentUser, role: storedUser?.role ?? "user" } : null,
     }),
   );
 });
@@ -182,6 +186,7 @@ router.get("/callback", async (req: Request, res: Response) => {
       firstName: dbUser.firstName,
       lastName: dbUser.lastName,
       profileImageUrl: dbUser.profileImageUrl,
+      role: dbUser.role,
     },
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
@@ -259,6 +264,7 @@ router.post(
           firstName: dbUser.firstName,
           lastName: dbUser.lastName,
           profileImageUrl: dbUser.profileImageUrl,
+          role: dbUser.role,
         },
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,
@@ -314,6 +320,7 @@ router.post("/auth/local/login", async (req: Request, res: Response) => {
       firstName: user.firstName ?? user.username,
       lastName: user.lastName,
       profileImageUrl: user.profileImageUrl,
+      role: user.role,
     },
     access_token: user.id,
   };

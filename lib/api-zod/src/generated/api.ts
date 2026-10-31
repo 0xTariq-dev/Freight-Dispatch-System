@@ -487,13 +487,36 @@ export const UpdateDeliveryResponse = zod.object({
 
 
 /**
- * @summary Delete a delivery
+ * @summary Soft-cancel a delivery while preserving its history
  */
-export const DeleteDeliveryParams = zod.object({
+export const CancelDeliveryParams = zod.object({
   "id": zod.coerce.number()
 })
 
-export const DeleteDeliveryResponse = zod.void()
+export const CancelDeliveryResponse = zod.object({
+  "id": zod.number(),
+  "trackingNumber": zod.string(),
+  "clientId": zod.number(),
+  "clientName": zod.string(),
+  "originAddress": zod.string(),
+  "destinationAddress": zod.string(),
+  "status": zod.enum(['pending', 'in_transit', 'delivered', 'cancelled']),
+  "totalAmount": zod.number(),
+  "notes": zod.string().nullish(),
+  "scheduledDate": zod.coerce.date(),
+  "deliveredAt": zod.coerce.date().nullish(),
+  "lineItems": zod.array(zod.object({
+  "itemId": zod.number(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "total": zod.number(),
+  "sourceDeliveryId": zod.number().optional(),
+  "sourceLineItemIndex": zod.number().optional()
+})),
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
+})
 
 
 /**
@@ -562,6 +585,10 @@ export const ListDeliveryReturnsResponseItem = zod.object({
   "unitPrice": zod.number().min(listDeliveryReturnsResponseUnitPriceMin),
   "subtotal": zod.number().min(listDeliveryReturnsResponseSubtotalMin),
   "notes": zod.string().nullish(),
+  "conditionStatus": zod.enum(['pending_inspection', 'approved', 'rejected']),
+  "conditionReviewedAt": zod.coerce.date().nullable(),
+  "conditionReviewedBy": zod.string().nullable(),
+  "conditionNotes": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })
 export const ListDeliveryReturnsResponse = zod.array(ListDeliveryReturnsResponseItem)
@@ -579,16 +606,12 @@ export const CreateDeliveryReturnParams = zod.object({
 
 export const createDeliveryReturnBodyLineItemIndexMin = 0;
 
-export const createDeliveryReturnBodyQuantityMin = 0.001;
-export const createDeliveryReturnBodyQuantityMultipleOf = 0.001;
-
 export const createDeliveryReturnBodyNotesMax = 1000;
 
 
 
 export const CreateDeliveryReturnBody = zod.object({
   "lineItemIndex": zod.number().min(createDeliveryReturnBodyLineItemIndexMin),
-  "quantity": zod.number().min(createDeliveryReturnBodyQuantityMin).multipleOf(createDeliveryReturnBodyQuantityMultipleOf),
   "notes": zod.string().max(createDeliveryReturnBodyNotesMax).optional()
 })
 
@@ -611,6 +634,58 @@ export const CreateDeliveryReturnResponse = zod.object({
   "unitPrice": zod.number().min(createDeliveryReturnResponseUnitPriceMin),
   "subtotal": zod.number().min(createDeliveryReturnResponseSubtotalMin),
   "notes": zod.string().nullish(),
+  "conditionStatus": zod.enum(['pending_inspection', 'approved', 'rejected']),
+  "conditionReviewedAt": zod.coerce.date().nullable(),
+  "conditionReviewedBy": zod.string().nullable(),
+  "conditionNotes": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Approve or reject a returned item's condition
+ */
+
+
+
+
+export const ReviewShipmentReturnConditionParams = zod.object({
+  "id": zod.coerce.number().min(1),
+  "returnId": zod.coerce.number().min(1)
+})
+
+export const reviewShipmentReturnConditionBodyConditionNotesMax = 1000;
+
+
+
+export const ReviewShipmentReturnConditionBody = zod.object({
+  "conditionStatus": zod.enum(['approved', 'rejected']),
+  "conditionNotes": zod.string().max(reviewShipmentReturnConditionBodyConditionNotesMax).optional()
+})
+
+export const reviewShipmentReturnConditionResponseQuantityMin = 0.001;
+export const reviewShipmentReturnConditionResponseQuantityMultipleOf = 0.001;
+
+export const reviewShipmentReturnConditionResponseUnitPriceMin = 0;
+
+export const reviewShipmentReturnConditionResponseSubtotalMin = 0;
+
+
+
+export const ReviewShipmentReturnConditionResponse = zod.object({
+  "id": zod.number(),
+  "deliveryId": zod.number(),
+  "lineItemIndex": zod.number(),
+  "itemId": zod.number(),
+  "itemName": zod.string(),
+  "quantity": zod.number().min(reviewShipmentReturnConditionResponseQuantityMin).multipleOf(reviewShipmentReturnConditionResponseQuantityMultipleOf),
+  "unitPrice": zod.number().min(reviewShipmentReturnConditionResponseUnitPriceMin),
+  "subtotal": zod.number().min(reviewShipmentReturnConditionResponseSubtotalMin),
+  "notes": zod.string().nullish(),
+  "conditionStatus": zod.enum(['pending_inspection', 'approved', 'rejected']),
+  "conditionReviewedAt": zod.coerce.date().nullable(),
+  "conditionReviewedBy": zod.string().nullable(),
+  "conditionNotes": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 })
 
@@ -622,6 +697,12 @@ export const ListReceiptsQueryParams = zod.object({
   "clientId": zod.coerce.number().optional(),
   "deliveryId": zod.coerce.number().optional()
 })
+
+export const listReceiptsResponseRefundedAmountMin = 0;
+
+export const listReceiptsResponseNetAmountMin = 0;
+
+
 
 export const ListReceiptsResponseItem = zod.object({
   "id": zod.number(),
@@ -646,6 +727,8 @@ export const ListReceiptsResponseItem = zod.object({
   "subtotal": zod.number(),
   "tax": zod.number(),
   "totalAmount": zod.number(),
+  "refundedAmount": zod.number().min(listReceiptsResponseRefundedAmountMin),
+  "netAmount": zod.number().min(listReceiptsResponseNetAmountMin),
   "status": zod.enum(['issued', 'paid', 'refund_partial', 'refund_full']),
   "paidAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullish(),
@@ -671,6 +754,12 @@ export const CreateReceiptBody = zod.object({
   "taxRate": zod.number().min(createReceiptBodyTaxRateMin).max(createReceiptBodyTaxRateMax).optional()
 })
 
+export const createReceiptResponseRefundedAmountMin = 0;
+
+export const createReceiptResponseNetAmountMin = 0;
+
+
+
 export const CreateReceiptResponse = zod.object({
   "id": zod.number(),
   "receiptNumber": zod.string(),
@@ -694,6 +783,8 @@ export const CreateReceiptResponse = zod.object({
   "subtotal": zod.number(),
   "tax": zod.number(),
   "totalAmount": zod.number(),
+  "refundedAmount": zod.number().min(createReceiptResponseRefundedAmountMin),
+  "netAmount": zod.number().min(createReceiptResponseNetAmountMin),
   "status": zod.enum(['issued', 'paid', 'refund_partial', 'refund_full']),
   "paidAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullish(),
@@ -707,6 +798,12 @@ export const CreateReceiptResponse = zod.object({
 export const GetReceiptParams = zod.object({
   "id": zod.coerce.number()
 })
+
+export const getReceiptResponseRefundedAmountMin = 0;
+
+export const getReceiptResponseNetAmountMin = 0;
+
+
 
 export const GetReceiptResponse = zod.object({
   "id": zod.number(),
@@ -731,6 +828,8 @@ export const GetReceiptResponse = zod.object({
   "subtotal": zod.number(),
   "tax": zod.number(),
   "totalAmount": zod.number(),
+  "refundedAmount": zod.number().min(getReceiptResponseRefundedAmountMin),
+  "netAmount": zod.number().min(getReceiptResponseNetAmountMin),
   "status": zod.enum(['issued', 'paid', 'refund_partial', 'refund_full']),
   "paidAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullish(),
@@ -747,6 +846,12 @@ export const GetReceiptResponse = zod.object({
 export const MarkReceiptPaidParams = zod.object({
   "id": zod.coerce.number().min(1)
 })
+
+export const markReceiptPaidResponseRefundedAmountMin = 0;
+
+export const markReceiptPaidResponseNetAmountMin = 0;
+
+
 
 export const MarkReceiptPaidResponse = zod.object({
   "id": zod.number(),
@@ -771,6 +876,8 @@ export const MarkReceiptPaidResponse = zod.object({
   "subtotal": zod.number(),
   "tax": zod.number(),
   "totalAmount": zod.number(),
+  "refundedAmount": zod.number().min(markReceiptPaidResponseRefundedAmountMin),
+  "netAmount": zod.number().min(markReceiptPaidResponseNetAmountMin),
   "status": zod.enum(['issued', 'paid', 'refund_partial', 'refund_full']),
   "paidAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullish(),
@@ -809,6 +916,10 @@ export const ListReceiptReturnsResponseItem = zod.object({
   "unitPrice": zod.number().min(listReceiptReturnsResponseOneUnitPriceMin),
   "subtotal": zod.number().min(listReceiptReturnsResponseOneSubtotalMin),
   "notes": zod.string().nullish(),
+  "conditionStatus": zod.enum(['pending_inspection', 'approved', 'rejected']),
+  "conditionReviewedAt": zod.coerce.date().nullable(),
+  "conditionReviewedBy": zod.string().nullable(),
+  "conditionNotes": zod.string().nullable(),
   "createdAt": zod.coerce.date()
 }).and(zod.object({
   "trackingNumber": zod.string(),
@@ -879,6 +990,12 @@ export const CreateBulkReceiptsBody = zod.object({
   "taxRate": zod.number().min(createBulkReceiptsBodyTaxRateMin).max(createBulkReceiptsBodyTaxRateMax).optional()
 })
 
+export const createBulkReceiptsResponseReceiptsItemRefundedAmountMin = 0;
+
+export const createBulkReceiptsResponseReceiptsItemNetAmountMin = 0;
+
+
+
 export const CreateBulkReceiptsResponse = zod.object({
   "receipts": zod.array(zod.object({
   "id": zod.number(),
@@ -903,6 +1020,8 @@ export const CreateBulkReceiptsResponse = zod.object({
   "subtotal": zod.number(),
   "tax": zod.number(),
   "totalAmount": zod.number(),
+  "refundedAmount": zod.number().min(createBulkReceiptsResponseReceiptsItemRefundedAmountMin),
+  "netAmount": zod.number().min(createBulkReceiptsResponseReceiptsItemNetAmountMin),
   "status": zod.enum(['issued', 'paid', 'refund_partial', 'refund_full']),
   "paidAt": zod.coerce.date().nullable(),
   "notes": zod.string().nullish(),
@@ -1108,7 +1227,8 @@ export const LocalLoginResponse = zod.object({
   "email": zod.email().nullable(),
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
-  "profileImageUrl": zod.string().nullable()
+  "profileImageUrl": zod.string().nullable(),
+  "role": zod.string()
 }),zod.null()])
 })
 
@@ -1126,7 +1246,8 @@ export const GetCurrentAuthUserResponse = zod.object({
   "email": zod.email().nullable(),
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
-  "profileImageUrl": zod.string().nullable()
+  "profileImageUrl": zod.string().nullable(),
+  "role": zod.string()
 }),zod.null()])
 })
 

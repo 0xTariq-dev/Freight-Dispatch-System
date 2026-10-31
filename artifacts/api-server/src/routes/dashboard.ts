@@ -38,15 +38,36 @@ router.get("/dashboard/stats", async (_req, res): Promise<void> => {
     .from(deliveriesTable)
     .groupBy(deliveriesTable.status);
 
-  const revenueResult = await db
-    .select({ total: sql<string>`COALESCE(SUM(total_amount::numeric), 0)` })
-    .from(deliveriesTable)
-    .where(eq(deliveriesTable.status, "delivered"));
-
-  const monthlyRevenueResult = await db
-    .select({ total: sql<string>`COALESCE(SUM(total_amount::numeric), 0)` })
-    .from(deliveriesTable)
-    .where(sql`status = 'delivered' AND delivered_at >= date_trunc('month', NOW())`);
+  const { rows: revenueRows } = await pool.query<{
+    total_revenue: string;
+    monthly_revenue: string;
+  }>(`
+    SELECT
+      COALESCE((
+        SELECT SUM(d.total_amount::numeric)
+        FROM deliveries d
+        WHERE d.status = 'delivered'
+      ), 0) - COALESCE((
+        SELECT SUM(rf.amount::numeric)
+        FROM receipt_refunds rf
+        JOIN shipment_returns sr ON sr.id = rf.return_id
+        JOIN deliveries d ON d.id = sr.delivery_id
+        WHERE d.status = 'delivered'
+      ), 0) AS total_revenue,
+      COALESCE((
+        SELECT SUM(d.total_amount::numeric)
+        FROM deliveries d
+        WHERE d.status = 'delivered'
+          AND d.delivered_at >= date_trunc('month', NOW())
+      ), 0) - COALESCE((
+        SELECT SUM(rf.amount::numeric)
+        FROM receipt_refunds rf
+        JOIN shipment_returns sr ON sr.id = rf.return_id
+        JOIN deliveries d ON d.id = sr.delivery_id
+        WHERE d.status = 'delivered'
+          AND d.delivered_at >= date_trunc('month', NOW())
+      ), 0) AS monthly_revenue
+  `);
 
   const statusMap: Record<string, number> = {};
   for (const row of deliveryCounts) {
@@ -62,8 +83,8 @@ router.get("/dashboard/stats", async (_req, res): Promise<void> => {
     completedDeliveries: (statusMap["delivered"] ?? 0),
     pendingDeliveries: (statusMap["pending"] ?? 0),
     cancelledDeliveries: (statusMap["cancelled"] ?? 0),
-    totalRevenue: parseFloat(revenueResult[0]?.total ?? "0"),
-    monthlyRevenue: parseFloat(monthlyRevenueResult[0]?.total ?? "0"),
+    totalRevenue: Number(revenueRows[0]?.total_revenue ?? 0),
+    monthlyRevenue: Number(revenueRows[0]?.monthly_revenue ?? 0),
   });
 });
 
@@ -118,14 +139,26 @@ router.get("/dashboard/revenue-by-month", async (_req, res): Promise<void> => {
         WHERE status = 'delivered'
           AND delivered_at >= date_trunc('month', NOW()) - INTERVAL '11 months'
         GROUP BY date_trunc('month', delivered_at)
+      ),
+      refunds AS (
+        SELECT
+          date_trunc('month', d.delivered_at) AS month_start,
+          SUM(rf.amount::numeric) AS refunded
+        FROM receipt_refunds rf
+        JOIN shipment_returns sr ON sr.id = rf.return_id
+        JOIN deliveries d ON d.id = sr.delivery_id
+        WHERE d.status = 'delivered'
+          AND d.delivered_at >= date_trunc('month', NOW()) - INTERVAL '11 months'
+        GROUP BY date_trunc('month', d.delivered_at)
       )
       SELECT
         EXTRACT(MONTH FROM months.month_start)::int AS month,
         EXTRACT(YEAR FROM months.month_start)::int AS year,
-        COALESCE(monthly.revenue, 0)::text AS revenue,
+        GREATEST(COALESCE(monthly.revenue, 0) - COALESCE(refunds.refunded, 0), 0)::text AS revenue,
         COALESCE(monthly.delivery_count, 0)::int AS delivery_count
       FROM months
       LEFT JOIN monthly USING (month_start)
+      LEFT JOIN refunds USING (month_start)
       ORDER BY months.month_start
     `);
 
@@ -257,29 +290,40 @@ router.get("/dashboard/operations", async (req, res): Promise<void> => {
 
 router.get("/dashboard/top-clients", async (_req, res): Promise<void> => {
   try {
-    const results = await db
-      .select({
-        clientId: deliveriesTable.clientId,
-        clientName: deliveriesTable.clientName,
-        shipmentCount: count(),
-        deliveredRevenue: sql<string>`COALESCE(SUM(CASE WHEN status = 'delivered' THEN total_amount::numeric ELSE 0 END), 0)`,
-        activeDeliveries: sql<number>`COUNT(*) FILTER (WHERE status IN ('pending', 'in_transit'))`,
-      })
-      .from(deliveriesTable)
-      .groupBy(deliveriesTable.clientId, deliveriesTable.clientName)
-      .orderBy(
-        desc(sql`COALESCE(SUM(CASE WHEN status = 'delivered' THEN total_amount::numeric ELSE 0 END), 0)`),
-        desc(count()),
+    const { rows } = await pool.query<{
+      client_id: number;
+      client_name: string;
+      shipment_count: number;
+      delivered_revenue: string;
+      active_deliveries: number;
+    }>(`
+      WITH refunds_by_delivery AS (
+        SELECT sr.delivery_id, SUM(rf.amount::numeric) AS refunded
+        FROM receipt_refunds rf
+        JOIN shipment_returns sr ON sr.id = rf.return_id
+        GROUP BY sr.delivery_id
       )
-      .limit(5);
+      SELECT
+        d.client_id,
+        d.client_name,
+        COUNT(*)::int AS shipment_count,
+        COALESCE(SUM(CASE WHEN d.status = 'delivered' THEN d.total_amount::numeric ELSE 0 END), 0)
+          - COALESCE(SUM(CASE WHEN d.status = 'delivered' THEN r.refunded ELSE 0 END), 0) AS delivered_revenue,
+        COUNT(*) FILTER (WHERE d.status IN ('pending', 'in_transit'))::int AS active_deliveries
+      FROM deliveries d
+      LEFT JOIN refunds_by_delivery r ON r.delivery_id = d.id
+      GROUP BY d.client_id, d.client_name
+      ORDER BY delivered_revenue DESC, COUNT(*) DESC
+      LIMIT 5
+    `);
 
-    res.json(
-      results.map((row) => ({
-        ...row,
-        deliveredRevenue: Number(row.deliveredRevenue),
-        activeDeliveries: Number(row.activeDeliveries),
-      })),
-    );
+    res.json(rows.map((row) => ({
+      clientId: Number(row.client_id),
+      clientName: row.client_name,
+      shipmentCount: Number(row.shipment_count),
+      deliveredRevenue: Number(row.delivered_revenue),
+      activeDeliveries: Number(row.active_deliveries),
+    })));
   } catch (err) {
     logger.error({ err }, "Dashboard top-client query failed");
     res.status(500).json({ error: "Unable to load dashboard clients" });
