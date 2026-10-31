@@ -548,6 +548,7 @@ function DashboardPage() {
   const [, setLocation] = useLocation();
   const ViewAllArrow = direction === 'rtl' ? ArrowLeft : ArrowRight;
   const stats=useGetDashboardStats(), recent=useGetRecentDeliveries();
+  const formatShipmentCount=(value:number)=>new Intl.NumberFormat(locale==='ar'?'ar-EG':'en-US').format(value);
   const [selectedDeliveryId, setSelectedDeliveryId] = useState<number | null>(null);
   const stat=stats.data;
   const recentRows=useMemo(()=>recent.data||[],[recent.data]);
@@ -564,7 +565,7 @@ function DashboardPage() {
     {stats.isError&&<div role="alert" className="notice notice-error"><CircleAlert size={17}/>تعذر تحميل مؤشرات الأعمال.<Button type="button" variant="outline" size="sm" onClick={()=>stats.refetch()}>إعادة المحاولة</Button></div>}
     <div className="stats-grid">
       <StatCard title="إجمالي العملاء" value={stat?.totalClients} icon={Users} detail="قاعدة العملاء" accent="teal"/>
-      <StatCard title="إجمالي الشحنات" value={stat?.totalDeliveries} icon={Truck} detail={`${stat?.activeDeliveries??'—'} شحنة نشطة`} accent="gold"/>
+      <StatCard title="إجمالي الشحنات" value={stat ? formatShipmentCount(stat.totalDeliveries) : undefined} icon={Truck} detail={`${stat ? formatShipmentCount(stat.activeDeliveries) : '—'} شحنة نشطة`} accent="gold"/>
       <StatCard title="إيراد هذا الشهر" value={stat?money(stat.monthlyRevenue,true):undefined} icon={TrendingUp} detail="من الشحنات المسلّمة" accent="coral"/>
       <StatCard title="إيرادات كلية" value={stat?money(stat.totalRevenue,true):undefined} icon={ArrowDownLeft} detail="إجمالي الإيرادات المسجلة" accent="blue"/>
     </div>

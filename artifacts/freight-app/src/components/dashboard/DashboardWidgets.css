@@ -959,3 +959,8 @@
     transition-duration: .01ms !important;
   }
 }
+
+.dw-kanban,
+.dw-kanban :where(*) {
+  font-family: var(--font-sans);
+}

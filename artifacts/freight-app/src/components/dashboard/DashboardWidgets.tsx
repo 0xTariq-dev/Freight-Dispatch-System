@@ -199,6 +199,7 @@ function ShipmentCard({ delivery, onOpenDelivery }: { delivery: Delivery; onOpen
 
 function PipelineWidget({ today, onOpenDelivery }: { today: string; onOpenDelivery: (id: number) => void }) {
   const { locale, direction } = useLanguage();
+  const numberFormat = useMemo(() => new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US'), [locale]);
   const pipeline = useGetDashboardPipeline();
   const statusTotals = useGetDeliveryStatusBreakdown();
   const updateStatus = useUpdateDeliveryStatus();
@@ -291,14 +292,15 @@ function PipelineWidget({ today, onOpenDelivery }: { today: string; onOpenDelive
                     {statuses.map((status) => {
                       const Icon = columns[status].icon;
                       const items = board[status] ?? [];
+                      const count = statusTotals.data?.[status] ?? items.length;
                       return (
                         <KanbanColumn key={status} value={status} className={`dw-column dw-column-${status}`}>
                           <div className="dw-column-heading">
                             <span className={`dw-status-mark dw-mark-${status}`}><Icon size={15} aria-hidden="true" /></span>
                             <h3>{columns[status].title}</h3>
-                            <Badge variant="outline" size="sm">{statusTotals.data?.[status] ?? items.length}</Badge>
+                            <Badge variant="outline" size="sm">{numberFormat.format(count)}</Badge>
                           </div>
-                            <KanbanColumnContent value={status} className="dw-column-content" aria-label={`${columns[status].title}: ${statusTotals.data?.[status] ?? items.length}`} tabIndex={0}>
+                            <KanbanColumnContent value={status} className="dw-column-content" aria-label={`${columns[status].title}: ${numberFormat.format(count)}`} tabIndex={0}>
                             {items.map((delivery) => <ShipmentCard key={delivery.id} delivery={delivery} onOpenDelivery={onOpenDelivery} />)}
                             {items.length === 0 && <span className="dw-column-empty">{text('لا توجد شحنات', 'No shipments', locale)}</span>}
                           </KanbanColumnContent>
