@@ -16,7 +16,7 @@ import {
   getGetDeliveryQueryKey, getListClientsQueryKey,
   getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptsQueryKey,
   useCreateClient, useCreateDelivery, useCreateItem, useCreateItemCategory, useCreateReceipt, useDeleteClient,
-  useDeleteDelivery, useDeleteItem, useExportClientsExcel, useExportDeliveriesExcel,
+  useDeleteDelivery, useDeleteItem,
   useGetClient, useGetDashboardStats, useGetDelivery, useGetItem, useGetRecentDeliveries,
   useGetReceipt, useListClients, useListDeliveries, useListItems, useListItemCategories,
   useListReceipts, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
@@ -69,7 +69,11 @@ import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { LanguageProvider, LocalizedTree, formatDate, formatMoney, translateText, useLanguage } from '@/i18n';
 import NotFound from '@/pages/not-found';
+const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const DashboardWidgets = lazy(() => import('@/components/dashboard/DashboardWidgets'));
+function SuspendedReportsPage() {
+  return <Suspense fallback={<LoadingBlock />}><ReportsPage /></Suspense>;
+}
 
 const queryClient = new QueryClient();
 type DataGridFeatures = import('@workspace/askolo-design-system/components/reui/data-grid/data-grid').DataGridFeatures;
@@ -147,7 +151,7 @@ function AuthenticatedRoutes() {
       <Route path="/deliveries/:id" component={DeliveryDetailPage}/>
       <Route path="/receipts" component={ReceiptsPage}/>
       <Route path="/receipts/:id" component={ReceiptDetailPage}/>
-      <Route path="/reports" component={ReportsPage}/>
+      <Route path="/reports" component={SuspendedReportsPage}/>
       <Route component={NotFound}/>
     </Switch>
   </Shell>;
@@ -850,17 +854,5 @@ function ReceiptDetailPage() {
       {selectedLine&&<LineItemDetailDialog source="receipt" reference={r.receiptNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
   </div></LocalizedTree>;
 }
-
-function ReportsPage() {
-  const { locale } = useLanguage();
-  const statusNames = getStatusNames(locale);
-  const allStatusesLabel = translateText('كل الحالات', locale);
-  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[status,setStatus]=useState(''),[notice,setNotice]=useState<Notice>(null);
-  const deliveries=useExportDeliveriesExcel({from:from||undefined,to:to||undefined,status:status||undefined},{query:{enabled:false,queryKey:['/api/reports/deliveries-excel',{from,to,status}]}});
-  const clients=useExportClientsExcel({query:{enabled:false,queryKey:['/api/reports/clients-excel']}});
-  async function download(query:typeof deliveries,name:string){try{const result=await query.refetch();if(!result.data)throw new Error();const blob=result.data instanceof Blob?result.data:new Blob([result.data as unknown as BlobPart],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);setNotice({message:'بدأ تنزيل الملف',info:true});}catch{setNotice({message:'تعذر تصدير التقرير. حاول مرة أخرى.',error:true,action:{label:'إعادة المحاولة',onClick:()=>{void download(query,name)}}});}}
-  return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/><Frame spacing="sm" className="report-filters"><FramePanel className="report-filters-panel"><FrameHeader><span className="eyebrow">تصفية الشحنات</span><FrameTitle>حدد نطاق التقرير</FrameTitle></FrameHeader><div className="filter-fields"><Field label="من تاريخ"><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field><Field label="إلى تاريخ"><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field><SelectField label="حالة الشحنة" value={status ? statusNames[status as DeliveryStatus] ?? status : allStatusesLabel} onValueChange={value=>{if(value===allStatusesLabel){setStatus('');return;}const next=getStatusFromLabel(value,statusNames);if(next)setStatus(next)}} placeholder={allStatusesLabel} options={[{value:allStatusesLabel,label:allStatusesLabel},...Object.values(statusNames).map(label=>({value:label,label}))]}/></div></FramePanel></Frame><div className="report-list"><ReportRow icon={Truck} title="تقرير الشحنات" detail="ملف Excel يتضمن الشحنات ضمن عوامل التصفية المحددة." button="تصدير الشحنات" busy={deliveries.isFetching} onClick={()=>download(deliveries,'freight-deliveries.xlsx')}/><ReportRow icon={Users} title="تقرير العملاء" detail="قائمة العملاء وبيانات التواصل والعناوين." button="تصدير العملاء" busy={clients.isFetching} onClick={()=>download(clients,'freight-clients.xlsx')}/></div></div></LocalizedTree>;
-}
-function ReportRow({icon:Icon,title,detail,button,busy,onClick}:{icon:typeof Truck;title:string;detail:string;button:string;busy:boolean;onClick:()=>void}){return <LocalizedTree><Frame spacing="sm" className="report-row"><FramePanel className="report-row-panel"><div className="report-row-content"><div className="report-icon"><Icon aria-hidden="true" size={20}/></div><div className="report-copy"><h2>{title}</h2><p>{detail}</p></div><Button type="button" variant="outline" onClick={onClick} disabled={busy}><Download aria-hidden="true"/>{busy?'جارٍ تجهيز الملف…':button}</Button></div></FramePanel></Frame></LocalizedTree>}
 
 export default App;
