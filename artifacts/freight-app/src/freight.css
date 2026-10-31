@@ -217,6 +217,7 @@ table { width: 100%; border-collapse: collapse; }
 .toolbar-actions > button { flex: 0 0 auto; white-space: nowrap; }
 .filter-select { display: flex; align-items: center; gap: calc(var(--spacing) * 2); min-height: 38px; padding: 0 calc(var(--spacing) * 2.5); color: var(--color-muted-foreground); background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: .72rem; }
 .filter-trigger { min-width: 132px; justify-content: space-between; color: var(--color-foreground); border: 0 !important; background: transparent !important; }
+.status-pill-label { color: var(--color-foreground) !important; }
 .inventory-filters { display: flex; min-width: 0; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: calc(var(--spacing) * 2); }
 .inventory-filters .filter-select { min-width: 185px; flex: 1 1 auto; justify-content: space-between; }
 .inventory-filters .filter-trigger { min-width: 100px; }

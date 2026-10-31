@@ -79,10 +79,10 @@ type NoticeAction = { label: string; onClick: () => void };
 type Notice = { message: string; error?: boolean; info?: boolean; action?: NoticeAction } | null;
 const getStatusNames = getDeliveryStatusNames;
 const statusBadgeStyles = {
-  pending: { variant: 'warning', className: 'text-warning-foreground' },
-  in_transit: { variant: 'info', className: 'text-info-foreground' },
-  delivered: { variant: 'success', className: 'text-success-foreground' },
-  cancelled: { variant: 'destructive', className: 'text-destructive-foreground' },
+  pending: { variant: 'warning', className: 'status-pill-label' },
+  in_transit: { variant: 'info', className: 'status-pill-label' },
+  delivered: { variant: 'success', className: 'status-pill-label' },
+  cancelled: { variant: 'destructive', className: 'status-pill-label' },
 } as const;
 const money = (n?: number, includeCurrency = false) => formatMoney(n, undefined, includeCurrency);
 const date = (value?: string) => formatDate(value);
