@@ -78,6 +78,10 @@ type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'receipts' | '
 type NoticeAction = { label: string; onClick: () => void };
 type Notice = { message: string; error?: boolean; info?: boolean; action?: NoticeAction } | null;
 const getStatusNames = getDeliveryStatusNames;
+function getStatusFromLabel(label: string | null, names: Record<DeliveryStatus, string>): DeliveryStatus | null {
+  if (!label) return null;
+  return (Object.entries(names).find(([, name]) => name === label)?.[0] as DeliveryStatus | undefined) ?? null;
+}
 const statusBadgeStyles = {
   pending: { variant: 'warning', className: 'status-pill-label' },
   in_transit: { variant: 'info', className: 'status-pill-label' },
@@ -384,7 +388,7 @@ type LineItemRow={itemId:number;itemName:string;quantity:number;unitPrice:number
 function LineItemsGrid({title,lines,wrapFrame=true,onLineSelect}:{title:string;lines:LineItemRow[];wrapFrame?:boolean;onLineSelect?:(line:LineItemRow)=>void}) {
   const { locale } = useLanguage();
   const columns=useMemo<ColumnDef<DataGridFeatures,LineItemRow>[]>(()=>[
-    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title={translateText('الصنف', locale)}/>,cell:({row})=>onLineSelect?<button type="button" className="detail-link line-item-view-button" aria-label={locale==='ar'?`عرض تفاصيل ${row.original.itemName} في الإيصال`:`View ${row.original.itemName} details in this receipt`} onClick={()=>onLineSelect(row.original)}>{row.original.itemName}</button>:<Link href={`/items/${row.original.itemId}`} className="detail-link">{row.original.itemName}</Link>},
+    {accessorKey:'itemName',header:({column})=><DataGridColumnHeader column={column} title={translateText('الصنف', locale)}/>,cell:({row})=>onLineSelect?<button type="button" className="detail-link line-item-view-button" aria-label={locale==='ar'?`عرض تفاصيل ${row.original.itemName}`:`View ${row.original.itemName} details`} onClick={()=>onLineSelect(row.original)}>{row.original.itemName}</button>:<Link href={`/items/${row.original.itemId}`} className="detail-link">{row.original.itemName}</Link>},
     {accessorKey:'quantity',header:({column})=><DataGridColumnHeader column={column} title={translateText('الكمية', locale)}/>},
     {accessorKey:'unitPrice',header:({column})=><DataGridColumnHeader column={column} title={translateText('سعر الوحدة', locale)}/>,cell:({row})=>money(row.original.unitPrice)},
     {accessorKey:'total',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,cell:({row})=><span className="numeric">{money(row.original.total)}</span>},
@@ -402,6 +406,7 @@ function Modal({ title, onClose, children }: { title:string; onClose:()=>void; c
 function ShipmentDetailsDialog({ deliveryId, onClose }: { deliveryId: number; onClose: () => void }) {
   const { locale, direction } = useLanguage();
   const query = useGetDelivery(deliveryId);
+  const [selectedLine, setSelectedLine] = useState<LineItemRow | null>(null);
   const delivery = query.data;
   usePageBreadcrumbs(delivery ? [{ label: delivery.trackingNumber }] : null);
   return (
@@ -439,7 +444,7 @@ function ShipmentDetailsDialog({ deliveryId, onClose }: { deliveryId: number; on
                 <InfoLine label={translateText('تاريخ التسليم الفعلي', locale)} value={date(delivery.deliveredAt || undefined)}/>
                 {delivery.notes && <InfoLine label={translateText('ملاحظات', locale)} value={delivery.notes}/>}
               </div>
-              <LineItemsGrid title={translateText('الأصناف المشحونة', locale)} lines={delivery.lineItems}/>
+              <LineItemsGrid title={translateText('الأصناف المشحونة', locale)} lines={delivery.lineItems} onLineSelect={setSelectedLine}/>
               <div className="total-line"><span>{translateText('إجمالي الشحنة', locale)}</span><strong>{money(delivery.totalAmount)}</strong></div>
               <div className="modal-actions">
                 <Button type="button" variant="outline" onClick={onClose}>{translateText('إغلاق', locale)}</Button>
@@ -450,6 +455,7 @@ function ShipmentDetailsDialog({ deliveryId, onClose }: { deliveryId: number; on
             </div>
           )}
       </DialogContent>
+      {delivery && selectedLine && <LineItemDetailDialog source="shipment" reference={delivery.trackingNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
     </Dialog>
   );
 }
@@ -690,6 +696,7 @@ const emptyDelivery:DeliveryForm={clientId:'',originAddress:'',destinationAddres
 function DeliveriesPage() {
   const { locale } = useLanguage();
   const statusNames = getStatusNames(locale);
+  const allStatusesLabel = translateText('كل الحالات', locale);
   const [search,setSearch]=useState(''),[filter,setFilter]=useState<DeliveryStatus | ''>(''),[open,setOpen]=useState(false),[form,setForm]=useState<DeliveryForm>(emptyDelivery),[notice,setNotice]=useState<Notice>(null),[selectedDeliveryId,setSelectedDeliveryId]=useState<number|null>(null);
   const query=useListDeliveries(),clients=useListClients(),items=useListItems(),qc=useQueryClient(),create=useCreateDelivery(),updateStatus=useUpdateDeliveryStatus(),remove=useDeleteDelivery();
   const list=query.data||[], filtered=useMemo(()=>list.filter(d=>(!filter||d.status===filter)&&`${d.trackingNumber} ${d.clientName} ${d.originAddress} ${d.destinationAddress}`.toLowerCase().includes(search.toLowerCase())),[list,filter,search]);
@@ -705,11 +712,11 @@ function DeliveriesPage() {
     {accessorKey:'originAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('من', locale)}/>,cell:({row})=><span className="address-cell">{row.original.originAddress}</span>},
     {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('إلى', locale)}/>,cell:({row})=><span className="address-cell">{row.original.destinationAddress}</span>},
     {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title={translateText('موعد التسليم', locale)}/>,cell:({row})=>date(row.original.scheduledDate)},
-    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة', locale)}/>,cell:({row})=><div className="status-select"><AlignedSelect value={row.original.status} disabled={row.original.status==='delivered'||row.original.status==='cancelled'} onValueChange={value=>{if(value)status(row.original,value as DeliveryStatus)}} ariaLabel={`${translateText('حالة الشحنة', locale)} ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div>},
+    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة', locale)}/>,cell:({row})=><div className="status-select"><AlignedSelect value={statusNames[row.original.status]} disabled={row.original.status==='delivered'||row.original.status==='cancelled'} onValueChange={value=>{const next=getStatusFromLabel(value,statusNames);if(next)status(row.original,next)}} ariaLabel={`${translateText('حالة الشحنة', locale)} ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.values(statusNames).map(label=>({value:label,label}))}/></div>},
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
   ],[locale,status]);
   return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/>
-    <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="رقم التتبع أو العميل أو العنوان"/><div className="filter-select"><span>الحالة</span><AlignedSelect value={filter ? statusNames[filter] : 'all'} onValueChange={value=>setFilter(value==='all'?'':Object.entries(statusNames).find(([,label])=>label===value)?.[0] as DeliveryStatus||'')} ariaLabel="تصفية الشحنات حسب الحالة" className="filter-trigger" size="sm" options={[{value:'all',label:translateText('كل الحالات',locale)},...Object.entries(statusNames).map(([,label])=>({value:label,label}))]}/></div><div className="toolbar-actions"><Button type="button" onClick={()=>setOpen(true)}><Plus size={17}/> إنشاء شحنة</Button></div></div>
+    <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="رقم التتبع أو العميل أو العنوان"/><div className="filter-select"><span>الحالة</span><AlignedSelect value={filter ? statusNames[filter] : allStatusesLabel} onValueChange={value=>{if(value===allStatusesLabel){setFilter('');return;}const next=getStatusFromLabel(value,statusNames);if(next)setFilter(next)}} ariaLabel="تصفية الشحنات حسب الحالة" className="filter-trigger" size="sm" options={[{value:allStatusesLabel,label:allStatusesLabel},...Object.values(statusNames).map(label=>({value:label,label}))]}/></div><div className="toolbar-actions"><Button type="button" onClick={()=>setOpen(true)}><Plus size={17}/> إنشاء شحنة</Button></div></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}>
       <ReUiDataGrid title="سجل الشحنات" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد شحنات مطابقة." getRowActions={(delivery)=>({onView:()=>setSelectedDeliveryId(delivery.id),onDelete:()=>del(delivery)})}/>
     </QueryState>
@@ -730,7 +737,7 @@ function DeliveryDetailPage() {
   const { locale } = useLanguage();
   const statusNames = getStatusNames(locale);
   const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id),qc=useQueryClient();
-  const update=useUpdateDelivery(),statusMut=useUpdateDeliveryStatus(),receiptCreate=useCreateReceipt(),[notice,setNotice]=useState<Notice>(null),[edit,setEdit]=useState(false),[form,setForm]=useState({originAddress:'',destinationAddress:'',scheduledDate:'',notes:''});
+  const update=useUpdateDelivery(),statusMut=useUpdateDeliveryStatus(),receiptCreate=useCreateReceipt(),[notice,setNotice]=useState<Notice>(null),[edit,setEdit]=useState(false),[selectedLine,setSelectedLine]=useState<LineItemRow|null>(null),[form,setForm]=useState({originAddress:'',destinationAddress:'',scheduledDate:'',notes:''});
   const d=query.data;
   usePageBreadcrumbs(d ? [{ label: d.trackingNumber }] : null);
   const canEditDetails = d?.status === 'pending';
@@ -745,14 +752,15 @@ function DeliveryDetailPage() {
     <NoticeToast notice={notice} close={()=>setNotice(null)}/>
     <div className="detail-grid">
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>مسار الشحنة</FrameTitle><FrameDescription>حالة الرحلة وعناوين الاستلام والتسليم.</FrameDescription></FrameHeader>
-        <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><div className="filter-select"><span>تحديث الحالة</span><AlignedSelect value={d.status} disabled={isTerminalStatus} onValueChange={value=>{if(value)statusMut.mutate({id:d.id,data:{status:value as DeliveryStatus}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.entries(statusNames).map(([value,label])=>({value,label}))}/></div></div>
+        <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div><div className="filter-select"><span>تحديث الحالة</span><AlignedSelect value={statusNames[d.status]} disabled={isTerminalStatus} onValueChange={value=>{const next=getStatusFromLabel(value,statusNames);if(next)statusMut.mutate({id:d.id,data:{status:next}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()})},onError:()=>setNotice({message:'تعذر تحديث الحالة',error:true})})}} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.values(statusNames).map(label=>({value:label,label}))}/></div></div>
         <div className="route-detail"><div className="route-point"><span className="route-circle origin" aria-hidden="true"/><div><small>نقطة الانطلاق</small><strong>{d.originAddress}</strong></div></div><div className="route-connector" aria-hidden="true"><i/></div><div className="route-point"><span className="route-circle destination" aria-hidden="true"/><div><small>الوجهة</small><strong>{d.destinationAddress}</strong></div></div></div>
       </FramePanel></Frame>
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات أساسية</FrameTitle><FrameDescription>ملخص الشحنة والتواريخ.</FrameDescription></FrameHeader><InfoLine label="العميل" value={d.clientName}/><InfoLine label="رقم التتبع" value={d.trackingNumber} mono/><InfoLine label="تاريخ التسليم المتوقع" value={date(d.scheduledDate)}/><InfoLine label="تاريخ التسليم الفعلي" value={date(d.deliveredAt||undefined)}/><InfoLine label="ملاحظات" value={d.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
     </div>
-    <LineItemsGrid title="الأصناف المشحونة" lines={d.lineItems}/>
+     <LineItemsGrid title="الأصناف المشحونة" lines={d.lineItems} onLineSelect={setSelectedLine}/>
     <div className="total-line"><span>إجمالي الشحنة</span><strong>{money(d.totalAmount)}</strong></div>
-     {edit&&canEditDetails&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق" value={form.originAddress} inlineEdit><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة" value={form.destinationAddress} inlineEdit><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم" value={form.scheduledDate} inlineEdit><Input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit wide><Textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEdit(false)}>إلغاء</Button><Button type="submit" disabled={update.isPending}>حفظ التغييرات</Button></div></form></Modal>}
+      {edit&&canEditDetails&&<Modal title="تعديل تفاصيل الشحنة" onClose={()=>setEdit(false)}><form className="form-grid" onSubmit={save}><Field label="عنوان الانطلاق" value={form.originAddress} inlineEdit><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة" value={form.destinationAddress} inlineEdit><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field><Field label="موعد التسليم" value={form.scheduledDate} inlineEdit><Input type="date" required value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit wide><Textarea value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEdit(false)}>إلغاء</Button><Button type="submit" disabled={update.isPending}>حفظ التغييرات</Button></div></form></Modal>}
+      {selectedLine&&<LineItemDetailDialog source="shipment" reference={d.trackingNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
   </div></LocalizedTree>;
 }
 function InfoLine({label,value,mono=false}:{label:string;value:string;mono?:boolean}){return <div className="info-line"><span>{label}</span><strong className={mono?'mono':''}><bdi dir={mono?'ltr':'auto'}>{value}</bdi></strong></div>}
@@ -775,19 +783,34 @@ function ReceiptsPage() {
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><ReUiDataGrid title="سجل الإيصالات" description="انقر بزر الفأرة الأيمن على أي صف لعرض المستند." data={filtered} columns={columns} emptyMessage="لا توجد إيصالات مطابقة." getRowActions={(receipt)=>({href:`/receipts/${receipt.id}`})}/></QueryState>
   </div></LocalizedTree>;
 }
-function ReceiptItemDetailDialog({receiptNumber,line,onClose}:{receiptNumber:string;line:LineItemRow;onClose:()=>void}) {
+function LineItemDetailDialog({source,reference,line,onClose}:{source:'receipt'|'shipment';reference:string;line:LineItemRow;onClose:()=>void}) {
   const { locale, direction } = useLanguage();
   const itemQuery=useGetItem(line.itemId);
   const item=itemQuery.data;
-  return <Modal title={locale==='ar'?'تفاصيل الصنف في الإيصال':'Receipt item details'} onClose={onClose}>
+  const copy = source === 'receipt'
+    ? {
+        title: locale === 'ar' ? 'تفاصيل الصنف في الإيصال' : 'Receipt item details',
+        section: locale === 'ar' ? 'بيانات الصنف في هذا الإيصال' : 'Receipt line details',
+        reference: translateText('رقم الإيصال', locale),
+        unitPrice: locale === 'ar' ? 'سعر الوحدة في الإيصال' : 'Receipt unit price',
+        total: locale === 'ar' ? 'إجمالي الصنف في الإيصال' : 'Receipt line total',
+      }
+    : {
+        title: locale === 'ar' ? 'تفاصيل الصنف في الشحنة' : 'Shipment item details',
+        section: locale === 'ar' ? 'بيانات الصنف في هذه الشحنة' : 'Shipment line details',
+        reference: translateText('رقم التتبع', locale),
+        unitPrice: locale === 'ar' ? 'سعر الوحدة في الشحنة' : 'Shipment unit price',
+        total: locale === 'ar' ? 'إجمالي الصنف في الشحنة' : 'Shipment line total',
+      };
+  return <Modal title={copy.title} onClose={onClose}>
     <div className="receipt-item-detail-sections" dir={direction}>
-      <section className="receipt-item-detail-section" aria-labelledby="receipt-line-detail-heading">
-        <h3 id="receipt-line-detail-heading">{locale==='ar'?'بيانات الصنف في هذا الإيصال':'Receipt line details'}</h3>
-        <InfoLine label={translateText('رقم الإيصال',locale)} value={receiptNumber} mono/>
+      <section className="receipt-item-detail-section" aria-labelledby="line-context-detail-heading">
+        <h3 id="line-context-detail-heading">{copy.section}</h3>
+        <InfoLine label={copy.reference} value={reference} mono/>
         <InfoLine label={translateText('الصنف',locale)} value={line.itemName}/>
         <InfoLine label={translateText('الكمية',locale)} value={line.quantity.toLocaleString(locale==='ar'?'ar-EG':'en-US')}/>
-        <InfoLine label={locale==='ar'?'سعر الوحدة في الإيصال':'Receipt unit price'} value={money(line.unitPrice)}/>
-        <div className="total-line"><span>{locale==='ar'?'إجمالي الصنف في الإيصال':'Receipt line total'}</span><strong>{money(line.total)}</strong></div>
+        <InfoLine label={copy.unitPrice} value={money(line.unitPrice)}/>
+        <div className="total-line"><span>{copy.total}</span><strong>{money(line.total)}</strong></div>
       </section>
       <section className="receipt-item-detail-section" aria-labelledby="inventory-item-detail-heading">
         <h3 id="inventory-item-detail-heading">{locale==='ar'?'بيانات الصنف في المخزون':'Inventory item details'}</h3>
@@ -824,18 +847,19 @@ function ReceiptDetailPage() {
       <div className="receipt-totals"><InfoLine label="المجموع الفرعي" value={money(r.subtotal)}/><InfoLine label="الضريبة" value={money(r.tax)}/><div className="receipt-grand"><span>الإجمالي المستحق</span><strong>{money(r.totalAmount)}</strong></div></div>
       {r.notes&&<p className="receipt-note">{r.notes}</p>}
      </FramePanel></Frame>
-     {selectedLine&&<ReceiptItemDetailDialog receiptNumber={r.receiptNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
+      {selectedLine&&<LineItemDetailDialog source="receipt" reference={r.receiptNumber} line={selectedLine} onClose={()=>setSelectedLine(null)}/>}
   </div></LocalizedTree>;
 }
 
 function ReportsPage() {
   const { locale } = useLanguage();
   const statusNames = getStatusNames(locale);
+  const allStatusesLabel = translateText('كل الحالات', locale);
   const [from,setFrom]=useState(''),[to,setTo]=useState(''),[status,setStatus]=useState(''),[notice,setNotice]=useState<Notice>(null);
   const deliveries=useExportDeliveriesExcel({from:from||undefined,to:to||undefined,status:status||undefined},{query:{enabled:false,queryKey:['/api/reports/deliveries-excel',{from,to,status}]}});
   const clients=useExportClientsExcel({query:{enabled:false,queryKey:['/api/reports/clients-excel']}});
   async function download(query:typeof deliveries,name:string){try{const result=await query.refetch();if(!result.data)throw new Error();const blob=result.data instanceof Blob?result.data:new Blob([result.data as unknown as BlobPart],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);setNotice({message:'بدأ تنزيل الملف',info:true});}catch{setNotice({message:'تعذر تصدير التقرير. حاول مرة أخرى.',error:true,action:{label:'إعادة المحاولة',onClick:()=>{void download(query,name)}}});}}
-  return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/><Frame spacing="sm" className="report-filters"><FramePanel className="report-filters-panel"><FrameHeader><span className="eyebrow">تصفية الشحنات</span><FrameTitle>حدد نطاق التقرير</FrameTitle></FrameHeader><div className="filter-fields"><Field label="من تاريخ"><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field><Field label="إلى تاريخ"><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field><SelectField label="حالة الشحنة" value={status||'all'} onValueChange={value=>setStatus(value==='all'?'':value||'')} placeholder="كل الحالات" options={[{value:'all',label:translateText('كل الحالات',locale)},...Object.entries(statusNames).map(([value,label])=>({value,label}))]}/></div></FramePanel></Frame><div className="report-list"><ReportRow icon={Truck} title="تقرير الشحنات" detail="ملف Excel يتضمن الشحنات ضمن عوامل التصفية المحددة." button="تصدير الشحنات" busy={deliveries.isFetching} onClick={()=>download(deliveries,'freight-deliveries.xlsx')}/><ReportRow icon={Users} title="تقرير العملاء" detail="قائمة العملاء وبيانات التواصل والعناوين." button="تصدير العملاء" busy={clients.isFetching} onClick={()=>download(clients,'freight-clients.xlsx')}/></div></div></LocalizedTree>;
+  return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/><Frame spacing="sm" className="report-filters"><FramePanel className="report-filters-panel"><FrameHeader><span className="eyebrow">تصفية الشحنات</span><FrameTitle>حدد نطاق التقرير</FrameTitle></FrameHeader><div className="filter-fields"><Field label="من تاريخ"><Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Field><Field label="إلى تاريخ"><Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></Field><SelectField label="حالة الشحنة" value={status ? statusNames[status as DeliveryStatus] ?? status : allStatusesLabel} onValueChange={value=>{if(value===allStatusesLabel){setStatus('');return;}const next=getStatusFromLabel(value,statusNames);if(next)setStatus(next)}} placeholder={allStatusesLabel} options={[{value:allStatusesLabel,label:allStatusesLabel},...Object.values(statusNames).map(label=>({value:label,label}))]}/></div></FramePanel></Frame><div className="report-list"><ReportRow icon={Truck} title="تقرير الشحنات" detail="ملف Excel يتضمن الشحنات ضمن عوامل التصفية المحددة." button="تصدير الشحنات" busy={deliveries.isFetching} onClick={()=>download(deliveries,'freight-deliveries.xlsx')}/><ReportRow icon={Users} title="تقرير العملاء" detail="قائمة العملاء وبيانات التواصل والعناوين." button="تصدير العملاء" busy={clients.isFetching} onClick={()=>download(clients,'freight-clients.xlsx')}/></div></div></LocalizedTree>;
 }
 function ReportRow({icon:Icon,title,detail,button,busy,onClick}:{icon:typeof Truck;title:string;detail:string;button:string;busy:boolean;onClick:()=>void}){return <LocalizedTree><Frame spacing="sm" className="report-row"><FramePanel className="report-row-panel"><div className="report-row-content"><div className="report-icon"><Icon aria-hidden="true" size={20}/></div><div className="report-copy"><h2>{title}</h2><p>{detail}</p></div><Button type="button" variant="outline" onClick={onClick} disabled={busy}><Download aria-hidden="true"/>{busy?'جارٍ تجهيز الملف…':button}</Button></div></FramePanel></Frame></LocalizedTree>}
 
