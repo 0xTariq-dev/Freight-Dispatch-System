@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import type { ColumnDef } from '@tanstack/react-table';
 import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
 import { useAuth } from '@workspace/replit-auth-web';
+import { CompanyLogo } from '@/components/CompanyLogo';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, House,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
@@ -107,7 +108,7 @@ function App() {
 function AuthenticatedRoutes() {
   const { direction } = useLanguage();
   const auth = useAuth();
-  if (auth.isLoading) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><Truck size={22}/></div><span>جارٍ تهيئة مساحة العمل</span></div></LocalizedTree>;
+  if (auth.isLoading) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>جارٍ تهيئة مساحة العمل</span></div></LocalizedTree>;
   if (!auth.isAuthenticated) return <LoginPage />;
   return <Shell user={auth.user} logout={auth.logout}>
     <Switch>
@@ -150,7 +151,7 @@ function LoginPage() {
   }
   return <LocalizedTree><main className="login-page" dir={direction}>
     <section className="login-art" aria-label="مساحة عمليات Global Express">
-      <div className="login-brand"><div className="login-brand-name"><div className="brand-symbol"><Truck size={22}/></div><span>Global Express</span></div><div className="login-actions"><LanguageSwitcher/><ThemeToggleButton/></div></div>
+      <div className="login-brand"><div className="login-brand-name"><div className="brand-symbol"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>Global Express</span></div><div className="login-actions"><LanguageSwitcher/><ThemeToggleButton/></div></div>
       <div className="login-art-copy"><span className="eyebrow">كل يوم، على المسار</span><h1>عملياتك.<br/><em>تحت السيطرة.</em></h1><p>من أول طلب شحن وحتى إثبات التسليم، مساحة واحدة واضحة لفريقك.</p></div>
       <div className="route-lines" aria-hidden="true"><span/><span/><span/><i/><i/></div>
       <div className="art-foot"><span>إدارة الشحن بوضوح</span><span>01 — 06</span></div>
@@ -681,7 +682,7 @@ function ReceiptDetailPage() {
     <PageHeading eyebrow={`إيصال رقم ${r.receiptNumber}`} title="تفاصيل الإيصال" description={`صدر في ${date(r.issuedAt)}`} action={<Button type="button" variant="outline" onClick={()=>window.print()}><FileText aria-hidden="true"/> طباعة</Button>}/>
     <Frame spacing="sm" className="receipt-paper"><FramePanel>
       <FrameHeader><FrameTitle>إيصال استلام</FrameTitle><FrameDescription>مستند مالي صادر بتاريخ {date(r.issuedAt)}.</FrameDescription></FrameHeader>
-      <div className="receipt-head"><div className="brand-symbol"><Truck aria-hidden="true" size={20}/></div><div><span className="eyebrow">مستند مالي</span><strong className="receipt-no">{r.receiptNumber}</strong></div></div>
+      <div className="receipt-head"><div className="brand-symbol"><CompanyLogo resolution={120} className="company-logo-image" alt="Global Express"/></div><div><span className="eyebrow">مستند مالي</span><strong className="receipt-no">{r.receiptNumber}</strong></div></div>
       <div className="receipt-client"><div><small>العميل</small><strong>{r.clientName}</strong><span>{r.clientEmail||'—'}</span></div><div><small>رقم التتبع</small><strong className="mono">{r.trackingNumber||'—'}</strong><span>{date(r.issuedAt)}</span></div></div>
       <LineItemsGrid title="تفاصيل الأصناف" lines={r.lineItems} wrapFrame={false}/>
       <div className="receipt-totals"><InfoLine label="المجموع الفرعي" value={money(r.subtotal)}/><InfoLine label="الضريبة" value={money(r.tax)}/><div className="receipt-grand"><span>الإجمالي المستحق</span><strong>{money(r.totalAmount)}</strong></div></div>

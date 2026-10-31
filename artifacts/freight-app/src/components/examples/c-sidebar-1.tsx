@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FocusEvent, type TouchEvent } from 'r
 import { Link } from 'wouter';
 import type { AuthUser } from '@workspace/api-client-react';
 import type { LucideIcon } from 'lucide-react';
-import { LogOut, Truck, UserRound } from 'lucide-react';
+import { LogOut, UserRound } from 'lucide-react';
+import { CompanyLogo } from '@/components/CompanyLogo';
 import {
   Avatar,
   AvatarFallback,
@@ -169,7 +170,7 @@ export function C1Sidebar({
           >
             <span className="sidebar-toggle-brand">
               <span className={`brand-symbol ${pinned ? 'brand-symbol-pinned' : ''}`}>
-                <Truck className="brand-toggle-icon" size={20} aria-hidden="true" />
+                <CompanyLogo resolution={96} className="brand-toggle-icon company-logo-image" />
               </span>
             </span>
             <span className="sidebar-toggle-panel">
