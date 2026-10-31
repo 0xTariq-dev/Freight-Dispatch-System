@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { faker } from "@faker-js/faker";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   clientsTable,
   db,
@@ -15,8 +16,41 @@ const MONTHS = [5, 6, 7, 8, 9] as const;
 const CLIENT_COUNT = 20;
 const ITEM_COUNT = 18;
 const DELIVERIES_PER_MONTH = 25;
-const SEED_MARKER = "global-express-synthetic-2026";
-const applyChanges = process.argv.includes("--apply");
+const args = process.argv.slice(2).filter((argument) => argument !== "--");
+const applyChanges = args.includes("--apply");
+
+function readBatchId(): string {
+  const equalsArgument = args.find((argument) => argument.startsWith("--batch-id="));
+  const flagIndex = args.indexOf("--batch-id");
+  const providedBatchId = equalsArgument
+    ? equalsArgument.slice("--batch-id=".length)
+    : flagIndex >= 0
+      ? args[flagIndex + 1]
+      : undefined;
+
+  if (providedBatchId !== undefined) {
+    if (!/^[a-zA-Z0-9_-]{1,32}$/.test(providedBatchId)) {
+      throw new Error(
+        "Invalid --batch-id. Use 1–32 letters, numbers, hyphens, or underscores.",
+      );
+    }
+    return providedBatchId;
+  }
+
+  const timestamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+  return `${timestamp}-${randomUUID().replace(/-/g, "").slice(0, 8)}`;
+}
+
+const batchId = readBatchId();
+const seedMarker = `global-express-synthetic-${batchId}`;
+
+function batchSeed(value: string): number {
+  let seed = 2166136261;
+  for (const character of value) {
+    seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
+  }
+  return seed >>> 0;
+}
 
 type DeliveryStatus = "pending" | "in_transit" | "delivered" | "cancelled";
 
@@ -49,22 +83,33 @@ async function main() {
 
   if (!applyChanges) {
     console.log(
-      "Dry run only. Add --apply to insert synthetic records. No existing records are deleted or overwritten.",
+      `Dry run for batch "${batchId}": ${CLIENT_COUNT} clients, ${ITEM_COUNT} items, and ${DELIVERIES_PER_MONTH * MONTHS.length} shipments for June–October ${YEAR}, plus receipts for delivered shipments.`,
+    );
+    console.log(
+      `To create this batch, run with --apply --batch-id ${batchId}. Reusing the same batch ID is duplicate-safe.`,
     );
     return;
   }
 
-  faker.seed(20261031);
+  faker.seed(batchSeed(batchId));
 
   const totals = await db.transaction(async (tx) => {
+    // Serialize retries that use the same batch ID, including client/item rows
+    // whose tables do not have unique constraints on their synthetic keys.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${batchId})::bigint)`);
+
     let clientsCreated = 0;
+    let clientsAlreadyPresent = 0;
     let itemsCreated = 0;
+    let itemsAlreadyPresent = 0;
     let deliveriesCreated = 0;
+    let deliveriesAlreadyPresent = 0;
     let receiptsCreated = 0;
+    let receiptsAlreadyPresent = 0;
 
     const clients = [];
     for (let index = 1; index <= CLIENT_COUNT; index += 1) {
-      const email = `client.${String(index).padStart(3, "0")}@synthetic.example.test`;
+      const email = `client.${batchId}.${String(index).padStart(3, "0")}@synthetic.example.test`;
       const [existing] = await tx
         .select()
         .from(clientsTable)
@@ -72,6 +117,7 @@ async function main() {
 
       if (existing) {
         clients.push(existing);
+        clientsAlreadyPresent += 1;
         continue;
       }
 
@@ -83,7 +129,7 @@ async function main() {
           phone: `+20 100 555 ${String(index).padStart(4, "0")}`,
           address: faker.location.streetAddress({ useFullAddress: true }),
           company: `${faker.company.name()} (Demo)`,
-          notes: `[${SEED_MARKER}] Synthetic demo client.`,
+          notes: `[${seedMarker}] Synthetic demo client.`,
         })
         .returning();
       clients.push(client);
@@ -94,7 +140,7 @@ async function main() {
     const units = ["box", "pallet", "piece", "carton", "crate"];
     const items = [];
     for (let index = 1; index <= ITEM_COUNT; index += 1) {
-      const code = `SYN-ITEM-${String(index).padStart(3, "0")}`;
+      const code = `SYN-${batchId}-ITEM-${String(index).padStart(3, "0")}`;
       const [existing] = await tx
         .select()
         .from(itemsTable)
@@ -102,6 +148,7 @@ async function main() {
 
       if (existing) {
         items.push(existing);
+        itemsAlreadyPresent += 1;
         continue;
       }
 
@@ -109,7 +156,7 @@ async function main() {
         .insert(itemsTable)
         .values({
           name: code,
-          description: `${faker.commerce.productName()} — synthetic demo item (${SEED_MARKER})`,
+          description: `${faker.commerce.productName()} — synthetic demo item (${seedMarker})`,
           category: faker.helpers.arrayElement(categories),
           unitPrice: String(faker.number.int({ min: 250, max: 45000 })),
           unit: faker.helpers.arrayElement(units),
@@ -141,7 +188,7 @@ async function main() {
 
       for (let index = 1; index <= DELIVERIES_PER_MONTH; index += 1) {
         const sequence = String(index).padStart(3, "0");
-        const trackingNumber = `SYN-FRT-${key}-${sequence}`;
+        const trackingNumber = `SYN-FRT-${batchId}-${key}-${sequence}`;
         let [delivery] = await tx
           .select()
           .from(deliveriesTable)
@@ -185,7 +232,7 @@ async function main() {
               destinationAddress: faker.location.streetAddress({ useFullAddress: true }),
               status,
               totalAmount: String(totalAmount),
-              notes: `[${SEED_MARKER}] Synthetic demo shipment.`,
+              notes: `[${seedMarker}] Synthetic demo shipment.`,
               scheduledDate,
               deliveredAt,
               lineItems,
@@ -194,16 +241,21 @@ async function main() {
             })
             .returning();
           deliveriesCreated += 1;
+        } else {
+          deliveriesAlreadyPresent += 1;
         }
 
         if (delivery.status !== "delivered") continue;
 
-        const receiptNumber = `SYN-RCP-${key}-${sequence}`;
+        const receiptNumber = `SYN-RCP-${batchId}-${key}-${sequence}`;
         const [existingReceipt] = await tx
           .select({ id: receiptsTable.id })
           .from(receiptsTable)
           .where(eq(receiptsTable.receiptNumber, receiptNumber));
-        if (existingReceipt) continue;
+        if (existingReceipt) {
+          receiptsAlreadyPresent += 1;
+          continue;
+        }
 
         const [client] = await tx
           .select()
@@ -227,18 +279,64 @@ async function main() {
           subtotal: String(subtotal),
           tax: String(tax),
           totalAmount: String(cents(subtotal + tax)),
-          notes: `[${SEED_MARKER}] Synthetic demo receipt.`,
+          notes: `[${seedMarker}] Synthetic demo receipt.`,
           issuedAt: delivery.deliveredAt ?? delivery.createdAt,
         });
         receiptsCreated += 1;
       }
     }
 
-    return { clientsCreated, itemsCreated, deliveriesCreated, receiptsCreated };
+    return {
+      clientsCreated,
+      clientsAlreadyPresent,
+      itemsCreated,
+      itemsAlreadyPresent,
+      deliveriesCreated,
+      deliveriesAlreadyPresent,
+      receiptsCreated,
+      receiptsAlreadyPresent,
+    };
   });
 
-  console.log("Synthetic demo data seeded for June–October 2026.");
-  console.table(totals);
+  const createdCount =
+    totals.clientsCreated +
+    totals.itemsCreated +
+    totals.deliveriesCreated +
+    totals.receiptsCreated;
+  const alreadyPresentCount =
+    totals.clientsAlreadyPresent +
+    totals.itemsAlreadyPresent +
+    totals.deliveriesAlreadyPresent +
+    totals.receiptsAlreadyPresent;
+  console.log(
+    `Synthetic batch "${batchId}" for June–October ${YEAR}: ${createdCount} new records added; ${alreadyPresentCount} from this batch already present. Other records were not modified or deleted.`,
+  );
+  console.table([
+    {
+      entity: "Clients",
+      created: totals.clientsCreated,
+      alreadyPresent: totals.clientsAlreadyPresent,
+      total: totals.clientsCreated + totals.clientsAlreadyPresent,
+    },
+    {
+      entity: "Catalog items",
+      created: totals.itemsCreated,
+      alreadyPresent: totals.itemsAlreadyPresent,
+      total: totals.itemsCreated + totals.itemsAlreadyPresent,
+    },
+    {
+      entity: "Shipments",
+      created: totals.deliveriesCreated,
+      alreadyPresent: totals.deliveriesAlreadyPresent,
+      total: totals.deliveriesCreated + totals.deliveriesAlreadyPresent,
+    },
+    {
+      entity: "Receipts",
+      created: totals.receiptsCreated,
+      alreadyPresent: totals.receiptsAlreadyPresent,
+      total: totals.receiptsCreated + totals.receiptsAlreadyPresent,
+    },
+  ]);
 }
 
 main()
