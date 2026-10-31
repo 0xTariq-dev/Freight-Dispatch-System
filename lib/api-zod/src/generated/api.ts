@@ -124,6 +124,31 @@ export const DeleteClientResponse = zod.void()
 
 
 /**
+ * @summary List persistent item categories
+ */
+export const ListItemCategoriesResponseItem = zod.object({
+  "name": zod.string()
+})
+export const ListItemCategoriesResponse = zod.array(ListItemCategoriesResponseItem)
+
+
+/**
+ * @summary Create an item category
+ */
+export const createItemCategoryBodyNameMax = 80;
+
+
+
+export const CreateItemCategoryBody = zod.object({
+  "name": zod.string().min(1).max(createItemCategoryBodyNameMax)
+})
+
+export const CreateItemCategoryResponse = zod.object({
+  "name": zod.string()
+})
+
+
+/**
  * @summary List all items
  */
 export const ListItemsQueryParams = zod.object({
@@ -131,11 +156,15 @@ export const ListItemsQueryParams = zod.object({
   "category": zod.coerce.string().optional()
 })
 
+export const listItemsResponseCategoryMax = 80;
+
+
+
 export const ListItemsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "description": zod.string().nullable(),
-  "category": zod.string(),
+  "category": zod.string().min(1).max(listItemsResponseCategoryMax),
   "unitPrice": zod.number(),
   "unit": zod.string(),
   "weight": zod.number().nullish(),
@@ -149,6 +178,8 @@ export const ListItemsResponse = zod.array(ListItemsResponseItem)
  * @summary Create an item
  */
 
+export const createItemBodyCategoryMax = 80;
+
 export const createItemBodyUnitPriceMin = 0;
 
 
@@ -156,18 +187,22 @@ export const createItemBodyUnitPriceMin = 0;
 export const CreateItemBody = zod.object({
   "name": zod.string().min(1),
   "description": zod.string().optional(),
-  "category": zod.string(),
+  "category": zod.string().min(1).max(createItemBodyCategoryMax),
   "unitPrice": zod.number().min(createItemBodyUnitPriceMin),
   "unit": zod.string(),
   "weight": zod.number().optional(),
   "dimensions": zod.string().optional()
 })
 
+export const createItemResponseCategoryMax = 80;
+
+
+
 export const CreateItemResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "description": zod.string().nullable(),
-  "category": zod.string(),
+  "category": zod.string().min(1).max(createItemResponseCategoryMax),
   "unitPrice": zod.number(),
   "unit": zod.string(),
   "weight": zod.number().nullish(),
@@ -183,11 +218,15 @@ export const GetItemParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const getItemResponseCategoryMax = 80;
+
+
+
 export const GetItemResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "description": zod.string().nullable(),
-  "category": zod.string(),
+  "category": zod.string().min(1).max(getItemResponseCategoryMax),
   "unitPrice": zod.number(),
   "unit": zod.string(),
   "weight": zod.number().nullish(),
@@ -204,6 +243,8 @@ export const UpdateItemParams = zod.object({
 })
 
 
+export const updateItemBodyCategoryMax = 80;
+
 export const updateItemBodyUnitPriceMin = 0;
 
 
@@ -211,18 +252,22 @@ export const updateItemBodyUnitPriceMin = 0;
 export const UpdateItemBody = zod.object({
   "name": zod.string().min(1).optional(),
   "description": zod.string().optional(),
-  "category": zod.string().optional(),
+  "category": zod.string().min(1).max(updateItemBodyCategoryMax).optional(),
   "unitPrice": zod.number().min(updateItemBodyUnitPriceMin).optional(),
   "unit": zod.string().optional(),
   "weight": zod.number().optional(),
   "dimensions": zod.string().optional()
 })
 
+export const updateItemResponseCategoryMax = 80;
+
+
+
 export const UpdateItemResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "description": zod.string().nullable(),
-  "category": zod.string(),
+  "category": zod.string().min(1).max(updateItemResponseCategoryMax),
   "unitPrice": zod.number(),
   "unit": zod.string(),
   "weight": zod.number().nullish(),

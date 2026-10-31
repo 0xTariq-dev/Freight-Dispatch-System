@@ -30,6 +30,8 @@ export * from './getDashboardOperationsParams';
 export * from './handleBrowserLoginCallbackParams';
 export * from './healthStatus';
 export * from './item';
+export * from './itemCategory';
+export * from './itemCategoryInput';
 export * from './itemInput';
 export * from './itemUpdate';
 export * from './listClientsParams';

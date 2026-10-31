@@ -10,6 +10,10 @@ export interface ItemUpdate {
   /** @minLength 1 */
   name?: string;
   description?: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
   category?: string;
   /** @minimum 0 */
   unitPrice?: number;

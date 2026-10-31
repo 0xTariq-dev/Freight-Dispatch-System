@@ -38,6 +38,8 @@ import type {
   HandleBrowserLoginCallbackParams,
   HealthStatus,
   Item,
+  ItemCategory,
+  ItemCategoryInput,
   ItemInput,
   ItemUpdate,
   ListClientsParams,
@@ -530,6 +532,154 @@ export const useDeleteClient = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getDeleteClientMutationOptions(options));
+    }
+
+export const getListItemCategoriesUrl = () => {
+
+
+
+
+  return `/api/item-categories`
+}
+
+/**
+ * @summary List persistent item categories
+ */
+export const listItemCategories = async ( options?: RequestInit): Promise<ItemCategory[]> => {
+
+  return customFetch<ItemCategory[]>(getListItemCategoriesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListItemCategoriesQueryKey = () => {
+    return [
+    `/api/item-categories`
+    ] as const;
+    }
+
+
+export const getListItemCategoriesQueryOptions = <TData = Awaited<ReturnType<typeof listItemCategories>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listItemCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListItemCategoriesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listItemCategories>>> = ({ signal }) => listItemCategories({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listItemCategories>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListItemCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeof listItemCategories>>>
+export type ListItemCategoriesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List persistent item categories
+ */
+
+export function useListItemCategories<TData = Awaited<ReturnType<typeof listItemCategories>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listItemCategories>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListItemCategoriesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateItemCategoryUrl = () => {
+
+
+
+
+  return `/api/item-categories`
+}
+
+/**
+ * @summary Create an item category
+ */
+export const createItemCategory = async (itemCategoryInput: ItemCategoryInput, options?: RequestInit): Promise<ItemCategory> => {
+
+  return customFetch<ItemCategory>(getCreateItemCategoryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(itemCategoryInput)
+  }
+);}
+
+
+
+
+
+export const getCreateItemCategoryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createItemCategory>>, TError,{data: BodyType<ItemCategoryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createItemCategory>>, TError,{data: BodyType<ItemCategoryInput>}, TContext> => {
+
+const mutationKey = ['createItemCategory'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createItemCategory>>, {data: BodyType<ItemCategoryInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createItemCategory(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateItemCategoryMutationResult = NonNullable<Awaited<ReturnType<typeof createItemCategory>>>
+    export type CreateItemCategoryMutationBody = BodyType<ItemCategoryInput>
+    export type CreateItemCategoryMutationError = ErrorType<void>
+
+    /**
+ * @summary Create an item category
+ */
+export const useCreateItemCategory = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createItemCategory>>, TError,{data: BodyType<ItemCategoryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createItemCategory>>,
+        TError,
+        {data: BodyType<ItemCategoryInput>},
+        TContext
+      > => {
+      return useMutation(getCreateItemCategoryMutationOptions(options));
     }
 
 export const getListItemsUrl = (params?: ListItemsParams,) => {

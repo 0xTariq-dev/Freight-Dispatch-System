@@ -11,6 +11,10 @@ export interface Item {
   name: string;
   /** @nullable */
   description: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
   category: string;
   unitPrice: number;
   unit: string;

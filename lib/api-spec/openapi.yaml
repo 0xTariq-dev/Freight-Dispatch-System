@@ -127,6 +127,43 @@ paths:
         "204":
           description: Deleted
 
+  # ── Item categories ──────────────────────────────────────────────────────────
+  /item-categories:
+    get:
+      operationId: listItemCategories
+      tags: [items]
+      summary: List persistent item categories
+      responses:
+        "200":
+          description: Item categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ItemCategory"
+    post:
+      operationId: createItemCategory
+      tags: [items]
+      summary: Create an item category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemCategoryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemCategory"
+        "400":
+          description: Invalid category
+        "409":
+          description: Category already exists
+
   # ── Items ─────────────────────────────────────────────────────────────────────
   /items:
     get:
@@ -749,6 +786,19 @@ components:
         company: { type: string }
         notes:   { type: string }
 
+    # ── Item category ───────────────────────────────────────────────────────────
+    ItemCategory:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+
+    ItemCategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+
     # ── Item ────────────────────────────────────────────────────────────────────
     Item:
       type: object
@@ -757,7 +807,7 @@ components:
         id:          { type: integer }
         name:        { type: string }
         description: { type: ["string", "null"] }
-        category:    { type: string }
+        category:    { type: string, minLength: 1, maxLength: 80 }
         unitPrice:   { type: number }
         unit:        { type: string }
         weight:      { type: ["number", "null"] }
@@ -770,7 +820,7 @@ components:
       properties:
         name:        { type: string, minLength: 1 }
         description: { type: string }
-        category:    { type: string }
+        category:    { type: string, minLength: 1, maxLength: 80 }
         unitPrice:   { type: number, minimum: 0 }
         unit:        { type: string }
         weight:      { type: number }
@@ -781,7 +831,7 @@ components:
       properties:
         name:        { type: string, minLength: 1 }
         description: { type: string }
-        category:    { type: string }
+        category:    { type: string, minLength: 1, maxLength: 80 }
         unitPrice:   { type: number, minimum: 0 }
         unit:        { type: string }
         weight:      { type: number }

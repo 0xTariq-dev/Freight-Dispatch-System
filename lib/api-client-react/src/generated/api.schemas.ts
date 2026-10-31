@@ -42,11 +42,27 @@ export interface ClientUpdate {
   notes?: string;
 }
 
+export interface ItemCategory {
+  name: string;
+}
+
+export interface ItemCategoryInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+}
+
 export interface Item {
   id: number;
   name: string;
   /** @nullable */
   description: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
   category: string;
   unitPrice: number;
   unit: string;
@@ -61,6 +77,10 @@ export interface ItemInput {
   /** @minLength 1 */
   name: string;
   description?: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
   category: string;
   /** @minimum 0 */
   unitPrice: number;
@@ -73,6 +93,10 @@ export interface ItemUpdate {
   /** @minLength 1 */
   name?: string;
   description?: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
   category?: string;
   /** @minimum 0 */
   unitPrice?: number;

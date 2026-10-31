@@ -6,22 +6,22 @@ import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } f
 import { useAuth } from '@workspace/replit-auth-web';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import {
-  ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays,
+  ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
-  LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Truck, Users, X,
+  LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Tag, Truck, Users, X,
 } from 'lucide-react';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import {
   getGetDeliveryQueryKey, getListClientsQueryKey,
-  getListDeliveriesQueryKey, getListItemsQueryKey, getListReceiptsQueryKey,
-  useCreateClient, useCreateDelivery, useCreateItem, useCreateReceipt, useDeleteClient,
+  getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptsQueryKey,
+  useCreateClient, useCreateDelivery, useCreateItem, useCreateItemCategory, useCreateReceipt, useDeleteClient,
   useDeleteDelivery, useDeleteItem, useExportClientsExcel, useExportDeliveriesExcel,
   useGetClient, useGetDashboardStats, useGetDelivery, useGetItem, useGetRecentDeliveries,
-  useGetReceipt, useListClients, useListDeliveries, useListItems,
+  useGetReceipt, useListClients, useListDeliveries, useListItems, useListItemCategories,
   useListReceipts, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
 } from '@workspace/api-client-react';
-import type { AuthUser, Delivery, DeliveryStatus, Item, Receipt } from '@workspace/api-client-react';
+import type { AuthUser, Delivery, DeliveryStatus, Item, ItemCategory, Receipt } from '@workspace/api-client-react';
 import { Alert, AlertDescription, AlertTitle } from '@workspace/askolo-design-system/components/reui/alert';
 import {
   AlertDialog,
@@ -52,6 +52,12 @@ import {
 import { Input } from '@workspace/askolo-design-system/components/reui/ui/input';
 import { Label } from '@workspace/askolo-design-system/components/reui/ui/label';
 import { Textarea } from '@workspace/askolo-design-system/components/reui/ui/textarea';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@workspace/askolo-design-system/components/reui/ui/dropdown-menu';
 import { C1Sidebar } from '@/components/examples/c-sidebar-1';
 import { C5Breadcrumb, type BreadcrumbSegment } from '@/components/examples/c-breadcrumb-5';
 import { getDeliveryStatusNames } from '@/lib/delivery-status';
@@ -567,17 +573,50 @@ function ClientDetailRecord({clientId}:{clientId:number}) {
 }
 
 type ItemForm={name:string;description:string;category:string;unitPrice:string;unit:string;weight:string;dimensions:string};
-const emptyItem:ItemForm={name:'',description:'',category:'عام',unitPrice:'',unit:'قطعة',weight:'',dimensions:''};
-const emptyItemForLocale=(locale:'ar'|'en'):ItemForm=>locale==='en'?{...emptyItem,category:'General',unit:'piece'}:emptyItem;
+const emptyItem:ItemForm={name:'',description:'',category:'',unitPrice:'',unit:'قطعة',weight:'',dimensions:''};
+const emptyItemForLocale=(locale:'ar'|'en'):ItemForm=>({...emptyItem,unit:locale==='en'?'piece':'قطعة'});
 function ItemsPage() {
-  const { locale } = useLanguage();
-  const query=useListItems(),qc=useQueryClient(),create=useCreateItem(),update=useUpdateItem(),remove=useDeleteItem();
-  const [search,setSearch]=useState(''),[editing,setEditing]=useState<number|null>(null),[form,setForm]=useState<ItemForm>(()=>emptyItemForLocale(locale)),[notice,setNotice]=useState<Notice>(null);
+  const { locale, direction } = useLanguage();
+  const query=useListItems(),categoriesQuery=useListItemCategories(),qc=useQueryClient(),create=useCreateItem(),createCategory=useCreateItemCategory(),update=useUpdateItem(),remove=useDeleteItem();
+  const [search,setSearch]=useState(''),[categoryFilter,setCategoryFilter]=useState(''),[unitFilter,setUnitFilter]=useState(''),[editing,setEditing]=useState<number|null>(null),[form,setForm]=useState<ItemForm>(()=>emptyItemForLocale(locale)),[notice,setNotice]=useState<Notice>(null);
+  const [categoryDialog,setCategoryDialog]=useState(false),[categoryName,setCategoryName]=useState('');
   const itemDetail=useGetItem(editing&&editing>0?editing:0);
-  const data=query.data||[], filtered=useMemo(()=>data.filter(i=>`${i.name} ${i.category} ${i.description||''}`.toLowerCase().includes(search.toLowerCase())),[data,search]);
-  const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListItemsQueryKey()}),[qc]);
+  const data=query.data||[];
+  const categories=useMemo(()=>{
+    const names=new Map<string,string>();
+    for(const category of categoriesQuery.data||[])names.set(category.name.toLocaleLowerCase(),category.name);
+    for(const item of data)if(!names.has(item.category.toLocaleLowerCase()))names.set(item.category.toLocaleLowerCase(),item.category);
+    return [...names.values()].sort((a,b)=>a.localeCompare(b,locale));
+  },[categoriesQuery.data,data,locale]);
+  const units=useMemo(()=>[...new Set(data.map(item=>item.unit))].sort((a,b)=>a.localeCompare(b,locale)),[data,locale]);
+  const filtered=useMemo(()=>{
+    const term=search.trim().toLocaleLowerCase(locale);
+    return data.filter(item=>
+      (!term||`${item.name} ${item.category} ${item.description||''}`.toLocaleLowerCase(locale).includes(term))&&
+      (!categoryFilter||item.category.toLocaleLowerCase()===categoryFilter.toLocaleLowerCase())&&
+      (!unitFilter||item.unit===unitFilter),
+    );
+  },[data,search,categoryFilter,unitFilter,locale]);
+  const refresh=useCallback(()=>{
+    void qc.invalidateQueries({queryKey:getListItemsQueryKey()});
+    void qc.invalidateQueries({queryKey:getListItemCategoriesQueryKey()});
+  },[qc]);
   const openForm=useCallback((item?:Item)=>{setEditing(item?.id??0);setForm(item?{name:item.name,description:item.description||'',category:item.category,unitPrice:String(item.unitPrice),unit:item.unit,weight:item.weight?String(item.weight):'',dimensions:item.dimensions||''}:emptyItemForLocale(locale));},[locale]);
   function submit(e:FormEvent){e.preventDefault();const data={name:form.name,description:form.description,category:form.category,unitPrice:Number(form.unitPrice),unit:form.unit,...(form.weight?{weight:Number(form.weight)}:{}),...(form.dimensions?{dimensions:form.dimensions}:{})};const done=()=>{setEditing(null);setNotice({message:editing?'تم تحديث الصنف':'تمت إضافة الصنف'});refresh();};if(editing)update.mutate({id:editing,data},{onSuccess:done,onError:()=>setNotice({message:'تعذر حفظ الصنف',error:true})});else create.mutate({data},{onSuccess:done,onError:()=>setNotice({message:'تعذر إضافة الصنف',error:true})});}
+  function submitCategory(e:FormEvent){
+    e.preventDefault();
+    const name=categoryName.trim();
+    if(!name)return;
+    createCategory.mutate({data:{name}},{onSuccess:category=>{
+      qc.setQueryData<ItemCategory[]>(getListItemCategoriesQueryKey(),current=>
+        [...(current||[]).filter(entry=>entry.name.toLocaleLowerCase()!==category.name.toLocaleLowerCase()),category]
+          .sort((a,b)=>a.name.localeCompare(b.name,locale)),
+      );
+      setCategoryDialog(false);
+      setCategoryName('');
+      setNotice({message:locale==='ar'?'تمت إضافة الفئة':'Category added'});
+    },onError:()=>setNotice({message:locale==='ar'?'تعذر إضافة الفئة. قد تكون موجودة بالفعل.':'Could not add category. It may already exist.',error:true})});
+  }
   const [deleteTarget,setDeleteTarget]=useState<Item|null>(null);
   const del=useCallback((item:Item)=>setDeleteTarget(item),[]);
   const confirmDelete=useCallback(()=>{if(!deleteTarget)return;const {id}=deleteTarget;setDeleteTarget(null);remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف الصنف'});refresh()},onError:()=>setNotice({message:'تعذر حذف الصنف',error:true})});},[deleteTarget,remove,refresh]);
@@ -590,16 +629,35 @@ function ItemsPage() {
     {accessorKey:'weight',header:({column})=><DataGridColumnHeader column={column} title={translateText('الوزن', locale)}/>,cell:({row})=>row.original.weight?`${row.original.weight} ${translateText('كجم',locale)}`:'—'},
   ],[locale]);
   return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/>
-    <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث عن صنف أو فئة"/><div className="toolbar-actions"><Button type="button" onClick={()=>openForm()}><Plus size={17}/> إضافة صنف</Button></div></div>
+    <div className="toolbar inventory-toolbar">
+      <SearchBox value={search} onChange={setSearch} placeholder="ابحث عن صنف أو فئة"/>
+      <div className="inventory-filters">
+        <div className="filter-select"><span>{locale==='ar'?'الفئة':'Category'}</span><AlignedSelect value={categoryFilter||null} onValueChange={value=>setCategoryFilter(value||'')} placeholder={locale==='ar'?'كل الفئات':'All categories'} ariaLabel={locale==='ar'?'تصفية حسب الفئة':'Filter by category'} className="filter-trigger" size="sm" options={categories.map(name=>({value:name,label:name}))}/></div>
+        <div className="filter-select"><span>{locale==='ar'?'الوحدة':'Unit'}</span><AlignedSelect value={unitFilter||null} onValueChange={value=>setUnitFilter(value||'')} placeholder={locale==='ar'?'كل الوحدات':'All units'} ariaLabel={locale==='ar'?'تصفية حسب وحدة القياس':'Filter by unit'} className="filter-trigger" size="sm" options={units.map(unit=>({value:unit,label:unit}))}/></div>
+      </div>
+      <div className="toolbar-actions">
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button"><Plus size={17}/>{locale==='ar'?'إضافة صنف':'Add item'}<ChevronDown size={15}/></Button>}/>
+          <DropdownMenuContent align={direction==='rtl'?'end':'start'} dir={direction}>
+            <DropdownMenuItem onClick={()=>openForm()}><Package size={16}/>{locale==='ar'?'إضافة صنف':'Add item'}</DropdownMenuItem>
+            <DropdownMenuItem onClick={()=>{setCategoryName('');setCategoryDialog(true);}}><Tag size={16}/>{locale==='ar'?'إضافة فئة':'Add category'}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&data.length===0}>
       <ReUiDataGrid title="أصناف المخزون" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد أصناف مطابقة." getRowActions={(item)=>({href:`/items/${item.id}`,onEdit:()=>openForm(item),onDelete:()=>del(item)})}/>
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات الصنف':'إضافة صنف للمخزون'} onClose={()=>setEditing(null)}>{editing>0&&itemDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات الصنف…</p>}<form className="form-grid" onSubmit={submit} key={editing}>
-      <Field label="اسم الصنف" value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الفئة" value={form.category} inlineEdit={editing>0}><Input required value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></Field>
-      <Field label="سعر الوحدة" value={form.unitPrice} inlineEdit={editing>0}><Input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label="وحدة القياس" value={form.unit} inlineEdit={editing>0}><Input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
+      <Field label={locale==='ar'?'اسم الصنف':'Item name'} value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label={locale==='ar'?'الفئة':'Category'} value={form.category} inlineEdit={editing>0}><AlignedSelect value={form.category||null} onValueChange={value=>setForm({...form,category:value||''})} placeholder={locale==='ar'?'اختر فئة':'Select a category'} ariaLabel={locale==='ar'?'فئة الصنف':'Item category'} required options={categories.map(name=>({value:name,label:name}))}/></Field>
+      <Field label={locale==='ar'?'سعر الوحدة':'Unit price'} value={form.unitPrice} inlineEdit={editing>0}><Input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label={locale==='ar'?'وحدة القياس':'Unit'} value={form.unit} inlineEdit={editing>0}><Input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
       <Field label="الوزن (كجم)" value={form.weight} inlineEdit={editing>0}><Input type="number" min="0" step="0.1" value={form.weight} onChange={e=>setForm({...form,weight:e.target.value})}/></Field><Field label="الأبعاد" value={form.dimensions} inlineEdit={editing>0}><Input value={form.dimensions} onChange={e=>setForm({...form,dimensions:e.target.value})}/></Field>
       <Field label="الوصف" value={form.description} inlineEdit={editing>0} wide><Textarea rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></Field>
       <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEditing(null)}>إلغاء</Button><Button type="submit" disabled={create.isPending||update.isPending}>حفظ الصنف</Button></div>
+    </form></Modal>}
+    {categoryDialog&&<Modal title={locale==='ar'?'إضافة فئة للمخزون':'Add inventory category'} onClose={()=>setCategoryDialog(false)}><form className="form-grid category-form" onSubmit={submitCategory}>
+      <Field label={locale==='ar'?'اسم الفئة':'Category name'} wide><Input required maxLength={80} autoFocus value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder={locale==='ar'?'مثال: مواد تغليف':'e.g. Packaging materials'}/></Field>
+      <div className="modal-actions field-wide"><Button type="button" variant="outline" onClick={()=>setCategoryDialog(false)}>{locale==='ar'?'إلغاء':'Cancel'}</Button><Button type="submit" disabled={createCategory.isPending||!categoryName.trim()}>{locale==='ar'?'حفظ الفئة':'Save category'}</Button></div>
     </form></Modal>}
     <ConfirmDeleteDialog open={Boolean(deleteTarget)} title="حذف الصنف؟" description={deleteTarget?`سيتم حذف الصنف «${deleteTarget.name}». لا يمكن التراجع عن هذا الإجراء.`:''} onCancel={()=>setDeleteTarget(null)} onConfirm={confirmDelete}/>
   </div></LocalizedTree>;
