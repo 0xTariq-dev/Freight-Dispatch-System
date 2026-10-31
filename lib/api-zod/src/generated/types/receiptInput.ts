@@ -7,7 +7,13 @@
  */
 
 export interface ReceiptInput {
+  /** @minimum 1 */
   deliveryId: number;
+  /** @maxLength 1000 */
   notes?: string;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
   taxRate?: number;
 }

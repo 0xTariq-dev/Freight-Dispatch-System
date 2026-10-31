@@ -277,11 +277,11 @@ async function main() {
     const units = ["box", "pallet", "piece", "carton", "crate"];
     const items = [];
     for (let index = 1; index <= ITEM_COUNT; index += 1) {
-      const code = `SYN-${batchId}-ITEM-${String(index).padStart(3, "0")}`;
+      const code = `SYN-${batchId}-ITEM-${String(index).padStart(3, "0")}`.toUpperCase();
       const [existing] = await tx
         .select()
         .from(itemsTable)
-        .where(eq(itemsTable.name, code));
+        .where(eq(itemsTable.code, code));
 
       if (existing) {
         items.push(existing);
@@ -289,11 +289,13 @@ async function main() {
         continue;
       }
 
+      const name = faker.commerce.productName();
       const [item] = await tx
         .insert(itemsTable)
         .values({
-          name: code,
-          description: `${faker.commerce.productName()} — synthetic demo item (${seedMarker})`,
+          code,
+          name,
+          description: `${name} — synthetic demo item (${seedMarker})`,
           category: faker.helpers.arrayElement(categories),
           unitPrice: String(
             faker.number.int({

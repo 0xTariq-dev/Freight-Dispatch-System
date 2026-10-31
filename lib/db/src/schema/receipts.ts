@@ -6,6 +6,7 @@ export const receiptsTable = pgTable("receipts", {
   id: serial("id").primaryKey(),
   receiptNumber: text("receipt_number").notNull().unique(),
   deliveryId: integer("delivery_id").notNull(),
+  deliveryIds: integer("delivery_ids").array().notNull().default([]),
   trackingNumber: text("tracking_number").notNull(),
   clientId: integer("client_id").notNull(),
   clientName: text("client_name").notNull(),

@@ -11,6 +11,7 @@ export interface Receipt {
   id: number;
   receiptNumber: string;
   deliveryId: number;
+  deliveryIds: number[];
   trackingNumber?: string;
   clientId: number;
   clientName: string;

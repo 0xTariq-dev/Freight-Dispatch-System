@@ -9,6 +9,12 @@
 export interface ItemUpdate {
   /** @minLength 1 */
   name?: string;
+  /**
+     * @maxLength 64
+     * @nullable
+     * @pattern ^[A-Za-z0-9._-]+$
+     */
+  code?: string | null;
   description?: string;
   /**
      * @minLength 1

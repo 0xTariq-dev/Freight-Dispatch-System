@@ -156,6 +156,10 @@ export const ListItemsQueryParams = zod.object({
   "category": zod.coerce.string().optional()
 })
 
+export const listItemsResponseCodeMax = 64;
+
+
+export const listItemsResponseCodeRegExp = new RegExp('^[A-Za-z0-9._-]+$');
 export const listItemsResponseCategoryMax = 80;
 
 
@@ -163,6 +167,7 @@ export const listItemsResponseCategoryMax = 80;
 export const ListItemsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
+  "code": zod.string().max(listItemsResponseCodeMax).regex(listItemsResponseCodeRegExp).nullable(),
   "description": zod.string().nullable(),
   "category": zod.string().min(1).max(listItemsResponseCategoryMax),
   "unitPrice": zod.number(),
@@ -178,6 +183,10 @@ export const ListItemsResponse = zod.array(ListItemsResponseItem)
  * @summary Create an item
  */
 
+export const createItemBodyCodeMax = 64;
+
+
+export const createItemBodyCodeRegExp = new RegExp('^[A-Za-z0-9._-]+$');
 export const createItemBodyCategoryMax = 80;
 
 export const createItemBodyUnitPriceMin = 0;
@@ -186,6 +195,7 @@ export const createItemBodyUnitPriceMin = 0;
 
 export const CreateItemBody = zod.object({
   "name": zod.string().min(1),
+  "code": zod.string().max(createItemBodyCodeMax).regex(createItemBodyCodeRegExp).nullish(),
   "description": zod.string().optional(),
   "category": zod.string().min(1).max(createItemBodyCategoryMax),
   "unitPrice": zod.number().min(createItemBodyUnitPriceMin),
@@ -194,6 +204,10 @@ export const CreateItemBody = zod.object({
   "dimensions": zod.string().optional()
 })
 
+export const createItemResponseCodeMax = 64;
+
+
+export const createItemResponseCodeRegExp = new RegExp('^[A-Za-z0-9._-]+$');
 export const createItemResponseCategoryMax = 80;
 
 
@@ -201,6 +215,7 @@ export const createItemResponseCategoryMax = 80;
 export const CreateItemResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
+  "code": zod.string().max(createItemResponseCodeMax).regex(createItemResponseCodeRegExp).nullable(),
   "description": zod.string().nullable(),
   "category": zod.string().min(1).max(createItemResponseCategoryMax),
   "unitPrice": zod.number(),
@@ -218,6 +233,10 @@ export const GetItemParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const getItemResponseCodeMax = 64;
+
+
+export const getItemResponseCodeRegExp = new RegExp('^[A-Za-z0-9._-]+$');
 export const getItemResponseCategoryMax = 80;
 
 
@@ -225,6 +244,7 @@ export const getItemResponseCategoryMax = 80;
 export const GetItemResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
+  "code": zod.string().max(getItemResponseCodeMax).regex(getItemResponseCodeRegExp).nullable(),
   "description": zod.string().nullable(),
   "category": zod.string().min(1).max(getItemResponseCategoryMax),
   "unitPrice": zod.number(),
@@ -243,6 +263,10 @@ export const UpdateItemParams = zod.object({
 })
 
 
+export const updateItemBodyCodeMax = 64;
+
+
+export const updateItemBodyCodeRegExp = new RegExp('^[A-Za-z0-9._-]+$');
 export const updateItemBodyCategoryMax = 80;
 
 export const updateItemBodyUnitPriceMin = 0;
@@ -251,6 +275,7 @@ export const updateItemBodyUnitPriceMin = 0;
 
 export const UpdateItemBody = zod.object({
   "name": zod.string().min(1).optional(),
+  "code": zod.string().max(updateItemBodyCodeMax).regex(updateItemBodyCodeRegExp).nullish(),
   "description": zod.string().optional(),
   "category": zod.string().min(1).max(updateItemBodyCategoryMax).optional(),
   "unitPrice": zod.number().min(updateItemBodyUnitPriceMin).optional(),
@@ -259,6 +284,10 @@ export const UpdateItemBody = zod.object({
   "dimensions": zod.string().optional()
 })
 
+export const updateItemResponseCodeMax = 64;
+
+
+export const updateItemResponseCodeRegExp = new RegExp('^[A-Za-z0-9._-]+$');
 export const updateItemResponseCategoryMax = 80;
 
 
@@ -266,6 +295,7 @@ export const updateItemResponseCategoryMax = 80;
 export const UpdateItemResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
+  "code": zod.string().max(updateItemResponseCodeMax).regex(updateItemResponseCodeRegExp).nullable(),
   "description": zod.string().nullable(),
   "category": zod.string().min(1).max(updateItemResponseCategoryMax),
   "unitPrice": zod.number(),
@@ -314,7 +344,8 @@ export const ListDeliveriesResponseItem = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 })
 export const ListDeliveriesResponse = zod.array(ListDeliveriesResponseItem)
 
@@ -326,7 +357,7 @@ export const createDeliveryBodyLineItemsItemQuantityMin = 0;
 
 export const createDeliveryBodyLineItemsItemUnitPriceMin = 0;
 
-
+export const createDeliveryBodyIssueReceiptDefault = false;
 
 export const CreateDeliveryBody = zod.object({
   "clientId": zod.number(),
@@ -338,7 +369,8 @@ export const CreateDeliveryBody = zod.object({
   "itemId": zod.number(),
   "quantity": zod.number().min(createDeliveryBodyLineItemsItemQuantityMin),
   "unitPrice": zod.number().min(createDeliveryBodyLineItemsItemUnitPriceMin)
-}))
+})),
+  "issueReceipt": zod.boolean().default(createDeliveryBodyIssueReceiptDefault)
 })
 
 export const CreateDeliveryResponse = zod.object({
@@ -360,7 +392,8 @@ export const CreateDeliveryResponse = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 })
 
 
@@ -390,7 +423,8 @@ export const GetDeliveryResponse = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 })
 
 
@@ -439,7 +473,8 @@ export const UpdateDeliveryResponse = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 })
 
 
@@ -483,7 +518,8 @@ export const UpdateDeliveryStatusResponse = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 })
 
 
@@ -499,6 +535,7 @@ export const ListReceiptsResponseItem = zod.object({
   "id": zod.number(),
   "receiptNumber": zod.string(),
   "deliveryId": zod.number(),
+  "deliveryIds": zod.array(zod.number()),
   "trackingNumber": zod.string().optional(),
   "clientId": zod.number(),
   "clientName": zod.string(),
@@ -524,16 +561,25 @@ export const ListReceiptsResponse = zod.array(ListReceiptsResponseItem)
 /**
  * @summary Create a receipt for a delivery
  */
+
+export const createReceiptBodyNotesMax = 1000;
+
+export const createReceiptBodyTaxRateMin = 0;
+export const createReceiptBodyTaxRateMax = 1;
+
+
+
 export const CreateReceiptBody = zod.object({
-  "deliveryId": zod.number(),
-  "notes": zod.string().optional(),
-  "taxRate": zod.number().optional()
+  "deliveryId": zod.number().min(1),
+  "notes": zod.string().max(createReceiptBodyNotesMax).optional(),
+  "taxRate": zod.number().min(createReceiptBodyTaxRateMin).max(createReceiptBodyTaxRateMax).optional()
 })
 
 export const CreateReceiptResponse = zod.object({
   "id": zod.number(),
   "receiptNumber": zod.string(),
   "deliveryId": zod.number(),
+  "deliveryIds": zod.array(zod.number()),
   "trackingNumber": zod.string().optional(),
   "clientId": zod.number(),
   "clientName": zod.string(),
@@ -566,6 +612,7 @@ export const GetReceiptResponse = zod.object({
   "id": zod.number(),
   "receiptNumber": zod.string(),
   "deliveryId": zod.number(),
+  "deliveryIds": zod.array(zod.number()),
   "trackingNumber": zod.string().optional(),
   "clientId": zod.number(),
   "clientName": zod.string(),
@@ -584,6 +631,55 @@ export const GetReceiptResponse = zod.object({
   "totalAmount": zod.number(),
   "notes": zod.string().nullish(),
   "issuedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Issue receipts for multiple shipments
+ */
+
+export const createBulkReceiptsBodyDeliveryIdsMax = 50;
+
+export const createBulkReceiptsBodyNotesMax = 1000;
+
+export const createBulkReceiptsBodyTaxRateMin = 0;
+export const createBulkReceiptsBodyTaxRateMax = 1;
+
+
+
+export const CreateBulkReceiptsBody = zod.object({
+  "deliveryIds": zod.array(zod.number().min(1)).min(1).max(createBulkReceiptsBodyDeliveryIdsMax),
+  "mode": zod.enum(['individual', 'combined']),
+  "notes": zod.string().max(createBulkReceiptsBodyNotesMax).optional(),
+  "taxRate": zod.number().min(createBulkReceiptsBodyTaxRateMin).max(createBulkReceiptsBodyTaxRateMax).optional()
+})
+
+export const CreateBulkReceiptsResponse = zod.object({
+  "receipts": zod.array(zod.object({
+  "id": zod.number(),
+  "receiptNumber": zod.string(),
+  "deliveryId": zod.number(),
+  "deliveryIds": zod.array(zod.number()),
+  "trackingNumber": zod.string().optional(),
+  "clientId": zod.number(),
+  "clientName": zod.string(),
+  "clientEmail": zod.string().optional(),
+  "clientPhone": zod.string().optional(),
+  "clientAddress": zod.string().optional(),
+  "lineItems": zod.array(zod.object({
+  "itemId": zod.number(),
+  "itemName": zod.string(),
+  "quantity": zod.number(),
+  "unitPrice": zod.number(),
+  "total": zod.number()
+})),
+  "subtotal": zod.number(),
+  "tax": zod.number(),
+  "totalAmount": zod.number(),
+  "notes": zod.string().nullish(),
+  "issuedAt": zod.coerce.date()
+})),
+  "skippedDeliveryIds": zod.array(zod.number())
 })
 
 
@@ -624,7 +720,8 @@ export const GetRecentDeliveriesResponseItem = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 })
 export const GetRecentDeliveriesResponse = zod.array(GetRecentDeliveriesResponseItem)
 
@@ -675,7 +772,8 @@ export const GetDashboardPipelineResponseItem = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 })
 export const GetDashboardPipelineResponse = zod.array(GetDashboardPipelineResponseItem)
 
@@ -720,7 +818,8 @@ export const GetDashboardOperationsResponse = zod.object({
   "unitPrice": zod.number(),
   "total": zod.number()
 })),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "receiptId": zod.number().nullish()
 }))
 })
 

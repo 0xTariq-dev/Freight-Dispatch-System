@@ -137,15 +137,22 @@ router.post("/items", async (req, res): Promise<void> => {
     return;
   }
 
+  const code = normalizeItemCode(parsed.data.code);
   const [item] = await db
     .insert(itemsTable)
     .values({
       ...parsed.data,
+      code,
       category,
       unitPrice: String(parsed.data.unitPrice),
       weight: parsed.data.weight == null ? undefined : String(parsed.data.weight),
     })
+    .onConflictDoNothing({ target: itemsTable.code })
     .returning();
+  if (!item) {
+    res.status(409).json({ error: "An item with this code already exists" });
+    return;
+  }
   res.status(201).json(formatItem(item));
 });
 
@@ -188,6 +195,18 @@ router.patch("/items/:id", async (req, res): Promise<void> => {
   }
 
   const updateData: Record<string, unknown> = { ...parsed.data, updatedAt: new Date() };
+  if (parsed.data.code !== undefined) {
+    const code = normalizeItemCode(parsed.data.code);
+    if (code) {
+      const [duplicate] = await db.select({ id: itemsTable.id }).from(itemsTable)
+        .where(eq(itemsTable.code, code)).limit(1);
+      if (duplicate && duplicate.id !== params.data.id) {
+        res.status(409).json({ error: "An item with this code already exists" });
+        return;
+      }
+    }
+    updateData.code = code;
+  }
   if (parsed.data.category !== undefined) {
     const category = await resolveItemCategory(parsed.data.category);
     if (!category) {
@@ -211,7 +230,7 @@ router.patch("/items/:id", async (req, res): Promise<void> => {
     .returning();
 
   if (!item) {
-    res.status(404).json({ error: "Item not found" });
+    res.status(409).json({ error: "An item with this code already exists" });
     return;
   }
 
@@ -278,6 +297,7 @@ export function formatItem(i: typeof itemsTable.$inferSelect) {
   return {
     id: i.id,
     name: i.name,
+    code: i.code ?? null,
     description: i.description ?? null,
     category: i.category,
     unitPrice: parseFloat(i.unitPrice ?? "0"),
@@ -286,6 +306,11 @@ export function formatItem(i: typeof itemsTable.$inferSelect) {
     dimensions: i.dimensions ?? null,
     createdAt: i.createdAt.toISOString(),
   };
+}
+
+function normalizeItemCode(code: string | null | undefined): string | null {
+  const normalized = code?.trim().toUpperCase() ?? "";
+  return normalized || null;
 }
 
 export default router;

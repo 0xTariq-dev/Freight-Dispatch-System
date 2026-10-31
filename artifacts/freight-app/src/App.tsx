@@ -8,20 +8,20 @@ import { CompanyLogo } from '@/components/CompanyLogo';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
-  LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Tag, Truck, Users, X,
+  Eye, LayoutDashboard, Menu, Package, Plus, ReceiptText, Search, Tag, Truck, Users, X,
 } from 'lucide-react';
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import {
   getGetDeliveryQueryKey, getListClientsQueryKey,
   getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptsQueryKey,
-  useCreateClient, useCreateDelivery, useCreateItem, useCreateItemCategory, useCreateReceipt, useDeleteClient,
+  useCreateBulkReceipts, useCreateClient, useCreateDelivery, useCreateItem, useCreateItemCategory, useCreateReceipt, useDeleteClient,
   useDeleteDelivery, useDeleteItem,
   useGetClient, useGetDashboardStats, useGetDelivery, useGetItem, useGetRecentDeliveries,
   useGetReceipt, useListClients, useListDeliveries, useListItems, useListItemCategories,
   useListReceipts, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
 } from '@workspace/api-client-react';
-import type { AuthUser, Delivery, DeliveryStatus, Item, ItemCategory, Receipt } from '@workspace/api-client-react';
+import type { AuthUser, BulkReceiptInputMode, Delivery, DeliveryStatus, Item, ItemCategory, Receipt } from '@workspace/api-client-react';
 import { Alert, AlertDescription, AlertTitle } from '@workspace/askolo-design-system/components/reui/alert';
 import {
   AlertDialog,
@@ -58,6 +58,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@workspace/askolo-design-system/components/reui/ui/dropdown-menu';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/reui/ui/popover';
 import { C1Sidebar } from '@/components/examples/c-sidebar-1';
 import { C5Breadcrumb, type BreadcrumbSegment } from '@/components/examples/c-breadcrumb-5';
 import { getDeliveryStatusNames } from '@/lib/delivery-status';
@@ -528,7 +533,7 @@ const emptyClient:ClientForm={name:'',email:'',phone:'',address:'',company:'',no
 function ClientsPage() {
   const { locale } = useLanguage();
   const query=useListClients(), qc=useQueryClient(), create=useCreateClient(), update=useUpdateClient(), remove=useDeleteClient();
-  const [search,setSearch]=useState(''), [editing,setEditing]=useState<number|null>(null), [form,setForm]=useState<ClientForm>(emptyClient), [notice,setNotice]=useState<Notice>(null);
+  const [search,setSearch]=useState(''), [editing,setEditing]=useState<number|null>(null), [viewing,setViewing]=useState<ClientRecord|null>(null), [form,setForm]=useState<ClientForm>(emptyClient), [notice,setNotice]=useState<Notice>(null);
   const clientDetail=useGetClient(editing&&editing>0?editing:0);
   const clients=query.data||[];
   const filtered=useMemo(()=>clients.filter(c=>`${c.name} ${c.company||''} ${c.phone} ${c.email}`.toLowerCase().includes(search.toLowerCase())),[clients,search]);
@@ -539,16 +544,16 @@ function ClientsPage() {
   const del=useCallback((id:number,name:string)=>setDeleteTarget({id,name}),[]);
   const confirmDelete=useCallback(()=>{if(!deleteTarget)return;const {id}=deleteTarget;setDeleteTarget(null);remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف العميل'});refresh()},onError:()=>setNotice({message:'تعذر حذف العميل',error:true})});},[deleteTarget,remove,refresh]);
   const columns=useMemo<ColumnDef<DataGridFeatures,ClientRecord>[]>(()=>[
-    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title={translateText('العميل', locale)}/>,cell:({row})=><Link href={`/clients/${row.original.id}`} className="entity-name detail-link"><span className="initial-avatar">{row.original.name.slice(0,1)}</span><strong>{row.original.name}</strong></Link>},
+    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title={translateText('العميل', locale)}/>,cell:({row})=><button type="button" className="entity-name detail-link client-name-button" onClick={()=>setViewing(row.original)}><span className="initial-avatar">{row.original.name.slice(0,1)}</span><strong>{row.original.name}</strong></button>},
     {accessorKey:'company',header:({column})=><DataGridColumnHeader column={column} title={translateText('الشركة', locale)}/>,cell:({row})=>row.original.company||'—'},
     {accessorKey:'phone',header:({column})=><DataGridColumnHeader column={column} title={translateText('الهاتف', locale)}/>,cell:({row})=><span dir="ltr" className="numeric">{row.original.phone}</span>},
-    {accessorKey:'email',header:({column})=><DataGridColumnHeader column={column} title={translateText('البريد الإلكتروني', locale)}/>,cell:({row})=><span className="email-cell">{row.original.email}</span>},
-    {accessorKey:'address',header:({column})=><DataGridColumnHeader column={column} title={translateText('العنوان', locale)}/>,cell:({row})=><span className="address-cell">{row.original.address}</span>},
-  ],[del,locale,openForm]);
+    {accessorKey:'email',header:({column})=><DataGridColumnHeader column={column} title={translateText('البريد الإلكتروني', locale)}/>,cell:({row})=><span className="email-cell" title={row.original.email} aria-label={row.original.email} tabIndex={0}>{row.original.email}</span>},
+    {accessorKey:'address',header:({column})=><DataGridColumnHeader column={column} title={translateText('العنوان', locale)}/>,cell:({row})=><span className="address-cell" title={row.original.address}>{row.original.address}</span>},
+  ],[locale]);
   return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث باسم العميل أو الشركة أو الهاتف"/><div className="toolbar-actions"><Button type="button" onClick={()=>openForm()}><Plus size={17}/> إضافة عميل</Button></div></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&clients.length===0}>
-      <ReUiDataGrid title="دليل العملاء" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد نتائج مطابقة." getRowActions={(client)=>({href:`/clients/${client.id}`,onEdit:()=>openForm(client),onDelete:()=>del(client.id,client.name)})}/>
+       <ReUiDataGrid title="دليل العملاء" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد نتائج مطابقة." getRowActions={(client)=>({onView:()=>setViewing(client),onEdit:()=>openForm(client),onDelete:()=>del(client.id,client.name)})}/>
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات العميل':'إضافة عميل جديد'} onClose={()=>setEditing(null)}>{editing>0&&clientDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات العميل…</p>}<form className="form-grid" onSubmit={submit} key={editing}>
       <Field label="اسم العميل" value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label="الشركة" value={form.company} inlineEdit={editing>0}><Input value={form.company} onChange={e=>setForm({...form,company:e.target.value})}/></Field>
@@ -556,6 +561,7 @@ function ClientsPage() {
       <Field label="العنوان" value={form.address} inlineEdit={editing>0} wide><Input required value={form.address} onChange={e=>setForm({...form,address:e.target.value})}/></Field><Field label="ملاحظات" value={form.notes} inlineEdit={editing>0} wide><Textarea rows={3} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field>
       <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEditing(null)}>إلغاء</Button><Button type="submit" disabled={create.isPending||update.isPending}>{create.isPending||update.isPending?'جارٍ الحفظ…':'حفظ بيانات العميل'}</Button></div>
     </form></Modal>}
+    {viewing&&<ClientDetailsDialog client={viewing} onClose={()=>setViewing(null)}/>}
     <ConfirmDeleteDialog open={Boolean(deleteTarget)} title="حذف العميل؟" description={deleteTarget?`سيتم حذف العميل «${deleteTarget.name}». لا يمكن التراجع عن هذا الإجراء.`:''} onCancel={()=>setDeleteTarget(null)} onConfirm={confirmDelete}/>
   </div></LocalizedTree>;
 }
@@ -566,29 +572,92 @@ function ClientDetailPage() {
   return <ClientDetailRecord clientId={id}/>;
 }
 function ClientDetailRecord({clientId}:{clientId:number}) {
-  useLanguage();
+  const { locale } = useLanguage();
   const query=useGetClient(clientId);
+  const deliveriesQuery=useListDeliveries({clientId});
+  const [selectedDeliveryId,setSelectedDeliveryId]=useState<number|null>(null);
   usePageBreadcrumbs(query.data ? [{ label: query.data.name }] : null);
-  if(query.isLoading)return <LoadingBlock/>;
+  const clientDeliveries=deliveriesQuery.data||[];
+  const shipmentColumns=useMemo<ColumnDef<DataGridFeatures,Delivery>[]>(()=>[
+    {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title={translateText('رقم التتبع',locale)}/>,cell:({row})=><button type="button" className="tracking-link tracking-button" onClick={()=>setSelectedDeliveryId(row.original.id)}>{row.original.trackingNumber}</button>},
+    {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة',locale)}/>,cell:({row})=><StatusPill status={row.original.status}/>},
+    {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title={translateText('موعد التسليم',locale)}/>,cell:({row})=>date(row.original.scheduledDate)},
+    {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('القيمة',locale)}/>,cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
+  ],[locale]);
+  const activity=useMemo(()=>{
+    const now=new Date();
+    return Array.from({length:12},(_,index)=>{
+      const monthDate=new Date(now.getFullYear(),now.getMonth()-(11-index),1);
+      const count=clientDeliveries.filter((delivery)=>{const created=new Date(delivery.createdAt);return created.getFullYear()===monthDate.getFullYear()&&created.getMonth()===monthDate.getMonth()}).length;
+      return {key:`${monthDate.getFullYear()}-${monthDate.getMonth()}`,label:monthDate.toLocaleDateString(locale==='ar'?'ar-EG':'en-US',{month:'short'}),count};
+    });
+  },[clientDeliveries,locale]);
+  if(query.isLoading||deliveriesQuery.isLoading)return <LoadingBlock/>;
   if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const client=query.data;
   return <LocalizedTree><div className="page-enter">
     <div className="back-line"><Link href="/clients" className="subtle-link"><ArrowLeft size={15}/> العودة إلى العملاء</Link></div>
     <PageHeading eyebrow="ملف العميل" title={client.name} description={client.company||'تفاصيل التواصل والعنوان المسجل.'}/>
-    <div className="client-detail-grid">
+     {deliveriesQuery.isError?<div role="alert" className="notice notice-error"><CircleAlert aria-hidden="true"/><span>{locale==='ar'?'تعذر تحميل مقاييس العميل.':'Could not load client shipment metrics.'}</span><Button type="button" variant="outline" size="sm" onClick={()=>deliveriesQuery.refetch()}>{locale==='ar'?'إعادة المحاولة':'Retry'}</Button></div>:<div className="client-metric-grid">
+       <StatCard title={locale==='ar'?'إجمالي الشحنات':'Total shipments'} value={clientDeliveries.length} icon={Truck} detail={locale==='ar'?'كل الشحنات المسجلة للعميل':'All shipments recorded for this client'} accent="teal"/>
+       <StatCard title={locale==='ar'?'القيمة الإجمالية':'Total shipment value'} value={money(clientDeliveries.reduce((sum,delivery)=>sum+delivery.totalAmount,0),true)} icon={TrendingUp} detail={locale==='ar'?'إجمالي قيمة الشحنات':'Combined value of shipments'} accent="blue"/>
+     </div>}
+     <div className="client-detail-grid">
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>معلومات التواصل</FrameTitle><FrameDescription>بيانات العميل المسجلة في النظام.</FrameDescription></FrameHeader><InfoLine label="الشركة" value={client.company||'—'}/><InfoLine label="رقم الهاتف" value={client.phone}/><InfoLine label="البريد الإلكتروني" value={client.email||'—'}/></FramePanel></Frame>
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>العنوان والملاحظات</FrameTitle><FrameDescription>معلومات مرتبطة بالتعاملات.</FrameDescription></FrameHeader><InfoLine label="العنوان" value={client.address}/><InfoLine label="ملاحظات" value={client.notes||'لا توجد ملاحظات'}/></FramePanel></Frame>
     </div>
+     {!deliveriesQuery.isError&&<Frame spacing="sm" className="client-activity-card"><FramePanel><FrameHeader><FrameTitle>{locale==='ar'?'نشاط العميل':'Client activity'}</FrameTitle><FrameDescription>{locale==='ar'?'عدد الشحنات خلال آخر 12 شهراً':'Monthly shipment activity over the last 12 months'}</FrameDescription></FrameHeader><div className="activity-heatmap" role="list" aria-label={locale==='ar'?'نشاط العميل خلال 12 شهراً':'Client activity for the last 12 months'}>{activity.map((month)=>{const intensity=month.count===0?0:Math.min(4,Math.ceil(month.count/2));return <div className="activity-heatmap-month" role="listitem" key={month.key}><span>{month.label}</span><i className={`heat-level-${intensity}`} title={`${month.count} ${locale==='ar'?'شحنة':'shipments'}`} aria-label={`${month.label}: ${month.count} ${locale==='ar'?'شحنة':'shipments'}`}/><small>{month.count}</small></div>})}</div></FramePanel></Frame>}
+     <QueryState loading={deliveriesQuery.isLoading} error={deliveriesQuery.isError} retry={()=>deliveriesQuery.refetch()} empty={!deliveriesQuery.isLoading&&clientDeliveries.length===0}>
+       <ReUiDataGrid title={locale==='ar'?'شحنات العميل':'Client shipments'} data={clientDeliveries} columns={shipmentColumns} emptyMessage={locale==='ar'?'لا توجد شحنات لهذا العميل.':'This client has no shipments.'} getRowActions={(delivery)=>({onView:()=>setSelectedDeliveryId(delivery.id)})}/>
+     </QueryState>
+     {selectedDeliveryId!==null&&<ShipmentDetailsDialog deliveryId={selectedDeliveryId} onClose={()=>setSelectedDeliveryId(null)}/>}
   </div></LocalizedTree>;
 }
 
-type ItemForm={name:string;description:string;category:string;unitPrice:string;unit:string;weight:string;dimensions:string};
-const emptyItem:ItemForm={name:'',description:'',category:'',unitPrice:'',unit:'قطعة',weight:'',dimensions:''};
+function ClientDetailsDialog({client,onClose}:{client:ClientRecord;onClose:()=>void}) {
+  const {locale}=useLanguage();
+  return <Modal title={locale==='ar'?'تفاصيل العميل':'Client details'} onClose={onClose}>
+    <div className="client-dialog-profile">
+      <span className="initial-avatar">{client.name.slice(0,1)}</span>
+      <div><strong>{client.name}</strong><span>{client.company||'—'}</span></div>
+    </div>
+    <div className="client-dialog-details">
+      <InfoLine label={locale==='ar'?'البريد الإلكتروني':'Email'} value={client.email||'—'}/>
+      <InfoLine label={locale==='ar'?'رقم الهاتف':'Phone'} value={client.phone||'—'}/>
+      <InfoLine label={locale==='ar'?'العنوان':'Address'} value={client.address||'—'}/>
+      {client.notes&&<InfoLine label={locale==='ar'?'ملاحظات':'Notes'} value={client.notes}/>}
+    </div>
+    <div className="modal-actions">
+      <Button type="button" variant="outline" onClick={onClose}>{locale==='ar'?'إغلاق':'Close'}</Button>
+      <Button nativeButton={false} render={<Link href={`/clients/${client.id}`} onClick={onClose}/>}>{locale==='ar'?'الملف الكامل':'Full client page'}</Button>
+    </div>
+  </Modal>;
+}
+
+function ClientPopover({clientId,name,company,email,phone,address}:{clientId?:number;name:string;company?:string|null;email?:string|null;phone?:string|null;address?:string|null}) {
+  const {locale,direction}=useLanguage();
+  const contactLabel=locale==='ar'?'بيانات العميل':'Client contact';
+  return <Popover>
+    <PopoverTrigger render={<button type="button" className="client-popover-trigger" aria-label={`${contactLabel}: ${name}`} title={contactLabel}>{name}</button>}/>
+    <PopoverContent align="start" dir={direction} className="client-popover-content">
+      <div className="client-popover-heading"><span className="initial-avatar">{name.slice(0,1)}</span><div><strong>{name}</strong><small>{company||contactLabel}</small></div></div>
+      <div className="client-popover-fields">
+        <InfoLine label={locale==='ar'?'البريد الإلكتروني':'Email'} value={email||'—'}/>
+        <InfoLine label={locale==='ar'?'رقم الهاتف':'Phone'} value={phone||'—'}/>
+        {address&&<InfoLine label={locale==='ar'?'العنوان':'Address'} value={address}/>}
+      </div>
+      {clientId&&<Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/clients/${clientId}`}/>}>{locale==='ar'?'الملف الكامل':'Full client page'}</Button>}
+    </PopoverContent>
+  </Popover>;
+}
+
+type ItemForm={name:string;code:string;description:string;category:string;unitPrice:string;unit:string;weight:string;dimensions:string};
+const emptyItem:ItemForm={name:'',code:'',description:'',category:'',unitPrice:'',unit:'قطعة',weight:'',dimensions:''};
 const emptyItemForLocale=(locale:'ar'|'en'):ItemForm=>({...emptyItem,unit:locale==='en'?'piece':'قطعة'});
 function ItemsPage() {
   const { locale, direction } = useLanguage();
   const query=useListItems(),categoriesQuery=useListItemCategories(),qc=useQueryClient(),create=useCreateItem(),createCategory=useCreateItemCategory(),update=useUpdateItem(),remove=useDeleteItem();
-  const [search,setSearch]=useState(''),[categoryFilter,setCategoryFilter]=useState(''),[unitFilter,setUnitFilter]=useState(''),[editing,setEditing]=useState<number|null>(null),[form,setForm]=useState<ItemForm>(()=>emptyItemForLocale(locale)),[notice,setNotice]=useState<Notice>(null);
+  const [search,setSearch]=useState(''),[categoryFilter,setCategoryFilter]=useState(''),[unitFilter,setUnitFilter]=useState(''),[editing,setEditing]=useState<number|null>(null),[viewing,setViewing]=useState<Item|null>(null),[form,setForm]=useState<ItemForm>(()=>emptyItemForLocale(locale)),[notice,setNotice]=useState<Notice>(null);
   const [categoryDialog,setCategoryDialog]=useState(false),[categoryName,setCategoryName]=useState('');
   const itemDetail=useGetItem(editing&&editing>0?editing:0);
   const data=query.data||[];
@@ -602,7 +671,7 @@ function ItemsPage() {
   const filtered=useMemo(()=>{
     const term=search.trim().toLocaleLowerCase(locale);
     return data.filter(item=>
-      (!term||`${item.name} ${item.category} ${item.description||''}`.toLocaleLowerCase(locale).includes(term))&&
+      (!term||`${item.name} ${item.code||''} ${item.category} ${item.description||''}`.toLocaleLowerCase(locale).includes(term))&&
       (!categoryFilter||item.category.toLocaleLowerCase()===categoryFilter.toLocaleLowerCase())&&
       (!unitFilter||item.unit===unitFilter),
     );
@@ -611,8 +680,8 @@ function ItemsPage() {
     void qc.invalidateQueries({queryKey:getListItemsQueryKey()});
     void qc.invalidateQueries({queryKey:getListItemCategoriesQueryKey()});
   },[qc]);
-  const openForm=useCallback((item?:Item)=>{setEditing(item?.id??0);setForm(item?{name:item.name,description:item.description||'',category:item.category,unitPrice:String(item.unitPrice),unit:item.unit,weight:item.weight?String(item.weight):'',dimensions:item.dimensions||''}:emptyItemForLocale(locale));},[locale]);
-  function submit(e:FormEvent){e.preventDefault();const data={name:form.name,description:form.description,category:form.category,unitPrice:Number(form.unitPrice),unit:form.unit,...(form.weight?{weight:Number(form.weight)}:{}),...(form.dimensions?{dimensions:form.dimensions}:{})};const done=()=>{setEditing(null);setNotice({message:editing?'تم تحديث الصنف':'تمت إضافة الصنف'});refresh();};if(editing)update.mutate({id:editing,data},{onSuccess:done,onError:()=>setNotice({message:'تعذر حفظ الصنف',error:true})});else create.mutate({data},{onSuccess:done,onError:()=>setNotice({message:'تعذر إضافة الصنف',error:true})});}
+  const openForm=useCallback((item?:Item)=>{setEditing(item?.id??0);setForm(item?{name:item.name,code:item.code||'',description:item.description||'',category:item.category,unitPrice:String(item.unitPrice),unit:item.unit,weight:item.weight?String(item.weight):'',dimensions:item.dimensions||''}:emptyItemForLocale(locale));},[locale]);
+  function submit(e:FormEvent){e.preventDefault();const data={name:form.name,code:form.code.trim()||null,description:form.description,category:form.category,unitPrice:Number(form.unitPrice),unit:form.unit,...(form.weight?{weight:Number(form.weight)}:{}),...(form.dimensions?{dimensions:form.dimensions}:{})};const done=()=>{setEditing(null);setNotice({message:editing?'تم تحديث الصنف':'تمت إضافة الصنف'});refresh();};if(editing)update.mutate({id:editing,data},{onSuccess:done,onError:()=>setNotice({message:'تعذر حفظ الصنف أو أن الرمز مستخدم بالفعل',error:true})});else create.mutate({data},{onSuccess:done,onError:()=>setNotice({message:'تعذر إضافة الصنف أو أن الرمز مستخدم بالفعل',error:true})});}
   function submitCategory(e:FormEvent){
     e.preventDefault();
     const name=categoryName.trim();
@@ -631,9 +700,10 @@ function ItemsPage() {
   const del=useCallback((item:Item)=>setDeleteTarget(item),[]);
   const confirmDelete=useCallback(()=>{if(!deleteTarget)return;const {id}=deleteTarget;setDeleteTarget(null);remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف الصنف'});refresh()},onError:()=>setNotice({message:'تعذر حذف الصنف',error:true})});},[deleteTarget,remove,refresh]);
   const columns=useMemo<ColumnDef<DataGridFeatures,Item>[]>(()=>[
-    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title={translateText('الصنف', locale)}/>,cell:({row})=><Link href={`/items/${row.original.id}`} className="entity-name detail-link"><span className="item-icon"><Package aria-hidden="true" size={17}/></span><strong>{row.original.name}</strong></Link>},
-    {accessorKey:'category',header:({column})=><DataGridColumnHeader column={column} title={translateText('الفئة', locale)}/>,cell:({row})=><Badge variant="outline">{row.original.category}</Badge>},
-    {accessorKey:'description',header:({column})=><DataGridColumnHeader column={column} title={translateText('الوصف', locale)}/>,cell:({row})=><span className="address-cell">{row.original.description||'—'}</span>},
+    {accessorKey:'name',header:({column})=><DataGridColumnHeader column={column} title={translateText('الصنف', locale)}/>,cell:({row})=><button type="button" className="entity-name detail-link item-name-button" onClick={()=>setViewing(row.original)}><span className="item-icon"><Package aria-hidden="true" size={17}/></span><strong>{row.original.name}</strong></button>},
+    {accessorKey:'code',header:({column})=><DataGridColumnHeader column={column} title={locale==='ar'?'الرمز':'Code'}/>,cell:({row})=><span className="item-code-cell mono" dir="ltr" title={row.original.code||undefined}>{row.original.code||'—'}</span>},
+    {accessorKey:'category',header:({column})=><DataGridColumnHeader column={column} title={translateText('الفئة', locale)}/>,cell:({row})=><Badge variant="outline" title={row.original.category}>{row.original.category}</Badge>},
+    {accessorKey:'description',header:({column})=><DataGridColumnHeader column={column} title={translateText('الوصف', locale)}/>,cell:({row})=><span className="item-description-cell" title={row.original.description||undefined}>{row.original.description||'—'}</span>},
     {accessorKey:'unitPrice',header:({column})=><DataGridColumnHeader column={column} title={translateText('سعر الوحدة', locale)}/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.unitPrice)}</span>},
     {accessorKey:'unit',header:({column})=><DataGridColumnHeader column={column} title={translateText('الوحدة', locale)}/>},
     {accessorKey:'weight',header:({column})=><DataGridColumnHeader column={column} title={translateText('الوزن', locale)}/>,cell:({row})=>row.original.weight?`${row.original.weight} ${translateText('كجم',locale)}`:'—'},
@@ -647,7 +717,7 @@ function ItemsPage() {
       </div>
       <div className="toolbar-actions">
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button"><Plus size={17}/>{locale==='ar'?'إضافة صنف':'Add item'}<ChevronDown size={15}/></Button>}/>
+          <DropdownMenuTrigger render={<Button type="button"><Plus size={17}/>{locale==='ar'?'إجراءات':'Actions'}<ChevronDown size={15}/></Button>}/>
           <DropdownMenuContent align={direction==='rtl'?'end':'start'} dir={direction}>
             <DropdownMenuItem onClick={()=>openForm()}><Package size={16}/>{locale==='ar'?'إضافة صنف':'Add item'}</DropdownMenuItem>
             <DropdownMenuItem onClick={()=>{setCategoryName('');setCategoryDialog(true);}}><Tag size={16}/>{locale==='ar'?'إضافة فئة':'Add category'}</DropdownMenuItem>
@@ -656,15 +726,17 @@ function ItemsPage() {
       </div>
     </div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&data.length===0}>
-      <ReUiDataGrid title="أصناف المخزون" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد أصناف مطابقة." getRowActions={(item)=>({href:`/items/${item.id}`,onEdit:()=>openForm(item),onDelete:()=>del(item)})}/>
+       <ReUiDataGrid title="أصناف المخزون" description="انقر بزر الفأرة الأيمن على أي صف لعرض إجراءاته." data={filtered} columns={columns} emptyMessage="لا توجد أصناف مطابقة." getRowActions={(item)=>({onView:()=>setViewing(item),onEdit:()=>openForm(item),onDelete:()=>del(item)})}/>
     </QueryState>
     {editing!==null&&<Modal title={editing?'تعديل بيانات الصنف':'إضافة صنف للمخزون'} onClose={()=>setEditing(null)}>{editing>0&&itemDetail.isLoading&&<p className="muted">جارٍ تحميل أحدث بيانات الصنف…</p>}<form className="form-grid" onSubmit={submit} key={editing}>
-      <Field label={locale==='ar'?'اسم الصنف':'Item name'} value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label={locale==='ar'?'الفئة':'Category'} value={form.category} inlineEdit={editing>0}><AlignedSelect value={form.category||null} onValueChange={value=>setForm({...form,category:value||''})} placeholder={locale==='ar'?'اختر فئة':'Select a category'} ariaLabel={locale==='ar'?'فئة الصنف':'Item category'} required options={categories.map(name=>({value:name,label:name}))}/></Field>
+       <Field label={locale==='ar'?'اسم الصنف':'Item name'} value={form.name} inlineEdit={editing>0}><Input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field><Field label={locale==='ar'?'الرمز':'Code'} value={form.code} inlineEdit={editing>0}><Input dir="ltr" maxLength={64} pattern="[A-Za-z0-9._-]*" value={form.code} onChange={e=>setForm({...form,code:e.target.value.toUpperCase()})}/></Field>
+       <Field label={locale==='ar'?'الفئة':'Category'} value={form.category} inlineEdit={editing>0}><AlignedSelect value={form.category||null} onValueChange={value=>setForm({...form,category:value||''})} placeholder={locale==='ar'?'اختر فئة':'Select a category'} ariaLabel={locale==='ar'?'فئة الصنف':'Item category'} required options={categories.map(name=>({value:name,label:name}))}/></Field>
       <Field label={locale==='ar'?'سعر الوحدة':'Unit price'} value={form.unitPrice} inlineEdit={editing>0}><Input required type="number" min="0" step="0.01" value={form.unitPrice} onChange={e=>setForm({...form,unitPrice:e.target.value})}/></Field><Field label={locale==='ar'?'وحدة القياس':'Unit'} value={form.unit} inlineEdit={editing>0}><Input required value={form.unit} onChange={e=>setForm({...form,unit:e.target.value})}/></Field>
       <Field label="الوزن (كجم)" value={form.weight} inlineEdit={editing>0}><Input type="number" min="0" step="0.1" value={form.weight} onChange={e=>setForm({...form,weight:e.target.value})}/></Field><Field label="الأبعاد" value={form.dimensions} inlineEdit={editing>0}><Input value={form.dimensions} onChange={e=>setForm({...form,dimensions:e.target.value})}/></Field>
       <Field label="الوصف" value={form.description} inlineEdit={editing>0} wide><Textarea rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></Field>
       <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setEditing(null)}>إلغاء</Button><Button type="submit" disabled={create.isPending||update.isPending}>حفظ الصنف</Button></div>
     </form></Modal>}
+    {viewing&&<ItemDetailsDialog item={viewing} onClose={()=>setViewing(null)}/>}
     {categoryDialog&&<Modal title={locale==='ar'?'إضافة فئة للمخزون':'Add inventory category'} onClose={()=>setCategoryDialog(false)}><form className="form-grid category-form" onSubmit={submitCategory}>
       <Field label={locale==='ar'?'اسم الفئة':'Category name'} wide><Input required maxLength={80} autoFocus value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder={locale==='ar'?'مثال: مواد تغليف':'e.g. Packaging materials'}/></Field>
       <div className="modal-actions field-wide"><Button type="button" variant="outline" onClick={()=>setCategoryDialog(false)}>{locale==='ar'?'إلغاء':'Cancel'}</Button><Button type="submit" disabled={createCategory.isPending||!categoryName.trim()}>{locale==='ar'?'حفظ الفئة':'Save category'}</Button></div>
@@ -681,22 +753,46 @@ function ItemDetailPage() {
 function ItemDetailRecord({itemId}:{itemId:number}) {
   const { locale } = useLanguage();
   const query=useGetItem(itemId);
+  const deliveryQuery=useListDeliveries();
   usePageBreadcrumbs(query.data ? [{ label: query.data.name }] : null);
-  if(query.isLoading)return <LoadingBlock/>;
+  if(query.isLoading||deliveryQuery.isLoading)return <LoadingBlock/>;
   if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const item=query.data;
+  const matchingLines=(deliveryQuery.data||[]).flatMap((delivery)=>delivery.lineItems.filter((line)=>line.itemId===item.id).map((line)=>({delivery,line})));
+  const totalQuantity=matchingLines.reduce((sum,{line})=>sum+line.quantity,0);
+  const totalValue=matchingLines.reduce((sum,{line})=>sum+line.total,0);
   return <LocalizedTree><div className="page-enter">
     <div className="back-line"><Link href="/items" className="subtle-link"><ArrowLeft size={15}/> العودة إلى المخزون</Link></div>
     <PageHeading eyebrow="تفاصيل المخزون" title={item.name} description={item.category}/>
     <div className="client-detail-grid">
-      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>بيانات الصنف</FrameTitle><FrameDescription>الوصف والتصنيف المسجلان.</FrameDescription></FrameHeader><InfoLine label="الفئة" value={item.category}/><InfoLine label="الوحدة" value={item.unit}/><InfoLine label="الوصف" value={item.description||'لا يوجد وصف'}/></FramePanel></Frame>
+      <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>بيانات الصنف</FrameTitle><FrameDescription>الوصف والتصنيف المسجلان.</FrameDescription></FrameHeader><InfoLine label={locale==='ar'?'الرمز':'Code'} value={item.code||'—'} mono/><InfoLine label="الفئة" value={item.category}/><InfoLine label="الوحدة" value={item.unit}/><InfoLine label="الوصف" value={item.description||'لا يوجد وصف'}/></FramePanel></Frame>
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>التسعير والمقاييس</FrameTitle><FrameDescription>القيم المستخدمة عند إنشاء الشحنات.</FrameDescription></FrameHeader><InfoLine label="سعر الوحدة" value={money(item.unitPrice)}/><InfoLine label="الوزن" value={item.weight?`${item.weight} ${translateText('كجم', locale)}`:'—'}/><InfoLine label="الأبعاد" value={item.dimensions||'—'}/></FramePanel></Frame>
     </div>
+    {deliveryQuery.isError?<div role="alert" className="notice notice-error"><CircleAlert aria-hidden="true"/><span>{locale==='ar'?'تعذر تحميل مقاييس الصنف.':'Could not load item metrics.'}</span><Button type="button" variant="outline" size="sm" onClick={()=>deliveryQuery.refetch()}>{locale==='ar'?'إعادة المحاولة':'Retry'}</Button></div>:<div className="client-metric-grid">
+      <StatCard title={locale==='ar'?'عدد الشحنات':'Shipments'} value={new Set(matchingLines.map(({delivery})=>delivery.id)).size} icon={Truck} detail={locale==='ar'?'الشحنات التي تحتوي على هذا الصنف':'Shipments containing this item'} accent="teal"/>
+      <StatCard title={locale==='ar'?'إجمالي الكمية':'Total quantity'} value={totalQuantity} icon={Package} detail={locale==='ar'?'الوحدات المشحونة':'Units shipped'} accent="gold"/>
+      <StatCard title={locale==='ar'?'قيمة الشحنات':'Shipment value'} value={money(totalValue,true)} icon={TrendingUp} detail={locale==='ar'?'إجمالي قيمة هذا الصنف':'Total value of this item in shipments'} accent="blue"/>
+    </div>}
   </div></LocalizedTree>;
 }
 
-type DeliveryForm={clientId:string;originAddress:string;destinationAddress:string;scheduledDate:string;notes:string;itemId:string;quantity:string};
-const emptyDelivery:DeliveryForm={clientId:'',originAddress:'',destinationAddress:'',scheduledDate:new Date().toISOString().slice(0,10),notes:'',itemId:'',quantity:'1'};
+function ItemDetailsDialog({item,onClose}:{item:Item;onClose:()=>void}) {
+  const {locale}=useLanguage();
+  return <Modal title={locale==='ar'?'تفاصيل الصنف':'Item details'} onClose={onClose}>
+    <div className="client-dialog-profile"><span className="item-icon"><Package size={17}/></span><div><strong>{item.name}</strong><span>{item.code||'—'} · {item.category}</span></div></div>
+    <div className="client-dialog-details">
+      <InfoLine label={locale==='ar'?'الوصف':'Description'} value={item.description||'—'}/>
+      <InfoLine label={locale==='ar'?'سعر الوحدة':'Unit price'} value={money(item.unitPrice)}/>
+      <InfoLine label={locale==='ar'?'الوحدة':'Unit'} value={item.unit}/>
+      <InfoLine label={locale==='ar'?'الوزن':'Weight'} value={item.weight?`${item.weight} ${translateText('كجم',locale)}`:'—'}/>
+      <InfoLine label={locale==='ar'?'الأبعاد':'Dimensions'} value={item.dimensions||'—'}/>
+    </div>
+    <div className="modal-actions"><Button type="button" variant="outline" onClick={onClose}>{locale==='ar'?'إغلاق':'Close'}</Button><Button nativeButton={false} render={<Link href={`/items/${item.id}`} onClick={onClose}/>}>{locale==='ar'?'الصفحة الكاملة':'Full item page'}</Button></div>
+  </Modal>;
+}
+
+type DeliveryForm={clientId:string;originAddress:string;destinationAddress:string;scheduledDate:string;notes:string;itemId:string;quantity:string;issueReceipt:boolean};
+const emptyDelivery:DeliveryForm={clientId:'',originAddress:'',destinationAddress:'',scheduledDate:new Date().toISOString().slice(0,10),notes:'',itemId:'',quantity:'1',issueReceipt:false};
 function DeliveriesPage() {
   const { locale } = useLanguage();
   const statusNames = getStatusNames(locale);
@@ -705,20 +801,20 @@ function DeliveriesPage() {
   const query=useListDeliveries(),clients=useListClients(),items=useListItems(),qc=useQueryClient(),create=useCreateDelivery(),updateStatus=useUpdateDeliveryStatus(),remove=useDeleteDelivery();
   const list=query.data||[], filtered=useMemo(()=>list.filter(d=>(!filter||d.status===filter)&&`${d.trackingNumber} ${d.clientName} ${d.originAddress} ${d.destinationAddress}`.toLowerCase().includes(search.toLowerCase())),[list,filter,search]);
   const refresh=useCallback(()=>qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()}),[qc]);
-  function submit(e:FormEvent){e.preventDefault();const client=clients.data?.find(c=>c.id===Number(form.clientId));if(!client){setNotice({message:'اختر عميلاً صالحاً للشحنة',error:true});return;}const item=items.data?.find(i=>i.id===Number(form.itemId));if(!item){setNotice({message:'اختر صنفاً صالحاً للشحنة',error:true});return;}create.mutate({data:{clientId:client.id,originAddress:form.originAddress,destinationAddress:form.destinationAddress,scheduledDate:new Date(form.scheduledDate).toISOString(),notes:form.notes,lineItems:[{itemId:item.id,quantity:Number(form.quantity),unitPrice:item.unitPrice}]}},{onSuccess:d=>{setOpen(false);setForm(emptyDelivery);setNotice({message:`تم إنشاء الشحنة ${d.trackingNumber}`,action:{label:'عرض الشحنة',onClick:()=>setSelectedDeliveryId(d.id)}});refresh();},onError:()=>setNotice({message:'تعذر إنشاء الشحنة',error:true})});}
+  function submit(e:FormEvent){e.preventDefault();const client=clients.data?.find(c=>c.id===Number(form.clientId));if(!client){setNotice({message:'اختر عميلاً صالحاً للشحنة',error:true});return;}const item=items.data?.find(i=>i.id===Number(form.itemId));if(!item){setNotice({message:'اختر صنفاً صالحاً للشحنة',error:true});return;}create.mutate({data:{clientId:client.id,originAddress:form.originAddress,destinationAddress:form.destinationAddress,scheduledDate:new Date(form.scheduledDate).toISOString(),notes:form.notes,issueReceipt:form.issueReceipt,lineItems:[{itemId:item.id,quantity:Number(form.quantity),unitPrice:item.unitPrice}]}},{onSuccess:d=>{setOpen(false);setForm(emptyDelivery);setNotice({message:form.issueReceipt?'تم إنشاء الشحنة وإصدار الإيصال':'تم إنشاء الشحنة',action:{label:form.issueReceipt?'عرض الإيصال':'عرض الشحنة',onClick:()=>form.issueReceipt&&d.receiptId?window.location.assign(`/receipts/${d.receiptId}`):setSelectedDeliveryId(d.id)}});refresh();if(d.receiptId)qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});},onError:()=>setNotice({message:'تعذر إنشاء الشحنة',error:true})});}
   const status=useCallback((d:Delivery,next:DeliveryStatus)=>{updateStatus.mutate({id:d.id,data:{status:next}},{onSuccess:()=>{setNotice({message:`تم تحديث الحالة إلى ${statusNames[next]}`});refresh();qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});},onError:()=>setNotice({message:'تعذر تحديث حالة الشحنة',error:true})});},[locale,qc,refresh,statusNames,updateStatus]);
   const [deleteTarget,setDeleteTarget]=useState<Delivery|null>(null);
   const del=useCallback((delivery:Delivery)=>setDeleteTarget(delivery),[]);
   const confirmDelete=useCallback(()=>{if(!deleteTarget)return;const {id}=deleteTarget;setDeleteTarget(null);remove.mutate({id},{onSuccess:()=>{setNotice({message:'تم حذف الشحنة'});refresh()},onError:()=>setNotice({message:'تعذر حذف الشحنة',error:true})});},[deleteTarget,refresh,remove]);
   const columns=useMemo<ColumnDef<DataGridFeatures,Delivery>[]>(()=>[
     {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title={translateText('رقم التتبع', locale)}/>,cell:({row})=><button type="button" className="tracking-link tracking-button" onClick={()=>setSelectedDeliveryId(row.original.id)}>{row.original.trackingNumber}</button>},
-    {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title={translateText('العميل', locale)}/>},
+    {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title={translateText('العميل', locale)}/>,cell:({row})=>{const client=clients.data?.find((entry)=>entry.id===row.original.clientId);return <ClientPopover clientId={row.original.clientId} name={row.original.clientName} company={client?.company} email={client?.email} phone={client?.phone} address={client?.address}/>}},
     {accessorKey:'originAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('من', locale)}/>,cell:({row})=><span className="address-cell">{row.original.originAddress}</span>},
     {accessorKey:'destinationAddress',header:({column})=><DataGridColumnHeader column={column} title={translateText('إلى', locale)}/>,cell:({row})=><span className="address-cell">{row.original.destinationAddress}</span>},
     {accessorKey:'scheduledDate',header:({column})=><DataGridColumnHeader column={column} title={translateText('موعد التسليم', locale)}/>,cell:({row})=>date(row.original.scheduledDate)},
     {accessorKey:'status',header:({column})=><DataGridColumnHeader column={column} title={translateText('الحالة', locale)}/>,cell:({row})=><div className="status-select"><AlignedSelect value={statusNames[row.original.status]} disabled={row.original.status==='delivered'||row.original.status==='cancelled'} onValueChange={value=>{const next=getStatusFromLabel(value,statusNames);if(next)status(row.original,next)}} ariaLabel={`${translateText('حالة الشحنة', locale)} ${row.original.trackingNumber}`} className="status-select-trigger" size="sm" options={Object.values(statusNames).map(label=>({value:label,label}))}/></div>},
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
-  ],[locale,status]);
+  ],[clients.data,locale,status]);
   return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/>
     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="رقم التتبع أو العميل أو العنوان"/><div className="filter-select"><span>الحالة</span><AlignedSelect value={filter ? statusNames[filter] : allStatusesLabel} onValueChange={value=>{if(value===allStatusesLabel){setFilter('');return;}const next=getStatusFromLabel(value,statusNames);if(next)setFilter(next)}} ariaLabel="تصفية الشحنات حسب الحالة" className="filter-trigger" size="sm" options={[{value:allStatusesLabel,label:allStatusesLabel},...Object.values(statusNames).map(label=>({value:label,label}))]}/></div><div className="toolbar-actions"><Button type="button" onClick={()=>setOpen(true)}><Plus size={17}/> إنشاء شحنة</Button></div></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}>
@@ -730,6 +826,7 @@ function DeliveriesPage() {
       <Field label="عنوان الانطلاق"><Input required value={form.originAddress} onChange={e=>setForm({...form,originAddress:e.target.value})}/></Field><Field label="عنوان الوجهة"><Input required value={form.destinationAddress} onChange={e=>setForm({...form,destinationAddress:e.target.value})}/></Field>
       <Field label="موعد التسليم"><Input required type="date" value={form.scheduledDate} onChange={e=>setForm({...form,scheduledDate:e.target.value})}/></Field><Field label="الكمية"><Input required type="number" min="1" value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></Field>
       <Field label="ملاحظات" wide><Textarea rows={3} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></Field>
+       <label className="receipt-option field-wide"><input type="checkbox" checked={form.issueReceipt} onChange={e=>setForm({...form,issueReceipt:e.target.checked})}/><span><strong>{locale==='ar'?'إصدار الإيصال فور حفظ الشحنة':'Issue a receipt when saving this shipment'}</strong><small>{locale==='ar'?'سيتم إنشاء الشحنة والإيصال معاً':'The shipment and receipt are saved together'}</small></span></label>
       <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setOpen(false)}>إلغاء</Button><Button type="submit" disabled={create.isPending}>{create.isPending?'جارٍ الإنشاء…':'إنشاء الشحنة'}</Button></div>
     </form></Modal>}
     {selectedDeliveryId !== null && <ShipmentDetailsDialog deliveryId={selectedDeliveryId} onClose={()=>setSelectedDeliveryId(null)}/>}
@@ -740,9 +837,10 @@ function DeliveriesPage() {
 function DeliveryDetailPage() {
   const { locale } = useLanguage();
   const statusNames = getStatusNames(locale);
-  const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id),qc=useQueryClient();
+  const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id),existingReceipts=useListReceipts({deliveryId:id}),qc=useQueryClient();
   const update=useUpdateDelivery(),statusMut=useUpdateDeliveryStatus(),receiptCreate=useCreateReceipt(),[notice,setNotice]=useState<Notice>(null),[edit,setEdit]=useState(false),[selectedLine,setSelectedLine]=useState<LineItemRow|null>(null),[form,setForm]=useState({originAddress:'',destinationAddress:'',scheduledDate:'',notes:''});
   const d=query.data;
+  const existingReceipt=existingReceipts.data?.find((receipt)=>receipt.deliveryId===id||receipt.deliveryIds?.includes(id));
   usePageBreadcrumbs(d ? [{ label: d.trackingNumber }] : null);
   const canEditDetails = d?.status === 'pending';
   const isTerminalStatus = d?.status === 'delivered' || d?.status === 'cancelled';
@@ -752,7 +850,7 @@ function DeliveryDetailPage() {
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!d)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   return <LocalizedTree><div className="page-enter">
     <div className="back-line"><Link href="/deliveries" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الشحنات</Link></div>
-     <PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<><Button type="button" variant="outline" onClick={editStart} disabled={!canEditDetails} title={!canEditDetails ? (locale === 'ar' ? 'لا يمكن تعديل التفاصيل بعد إرسال الشحنة' : 'Details cannot be edited after dispatch') : undefined}>تعديل التفاصيل</Button><Button type="button" onClick={makeReceipt} disabled={receiptCreate.isPending}><ReceiptText aria-hidden="true"/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</Button></>}/>
+      <PageHeading eyebrow={`رقم التتبع · ${d.trackingNumber}`} title="تفاصيل الشحنة" description={`أُنشئت في ${date(d.createdAt)}`} action={<><Button type="button" variant="outline" onClick={editStart} disabled={!canEditDetails} title={!canEditDetails ? (locale === 'ar' ? 'لا يمكن تعديل التفاصيل بعد إرسال الشحنة' : 'Details cannot be edited after dispatch') : undefined}>تعديل التفاصيل</Button>{existingReceipt?<Button nativeButton={false} render={<Link href={`/receipts/${existingReceipt.id}`}/>}><Eye aria-hidden="true"/>{locale==='ar'?'عرض الإيصال':'View receipt'}</Button>:<Button type="button" onClick={makeReceipt} disabled={receiptCreate.isPending||existingReceipts.isLoading}><ReceiptText aria-hidden="true"/>{receiptCreate.isPending?'جارٍ الإصدار…':'إصدار إيصال'}</Button>}</>}/>
     <NoticeToast notice={notice} close={()=>setNotice(null)}/>
     <div className="detail-grid">
       <Frame spacing="sm"><FramePanel><FrameHeader><FrameTitle>مسار الشحنة</FrameTitle><FrameDescription>حالة الرحلة وعناوين الاستلام والتسليم.</FrameDescription></FrameHeader>
@@ -771,20 +869,62 @@ function InfoLine({label,value,mono=false}:{label:string;value:string;mono?:bool
 
 function ReceiptsPage() {
   const { locale } = useLanguage();
-  const query=useListReceipts(),deliveries=useListDeliveries(),create=useCreateReceipt(),qc=useQueryClient();
-  const [selected,setSelected]=useState(''),[notice,setNotice]=useState<Notice>(null),[search,setSearch]=useState('');
+  const query=useListReceipts(),deliveries=useListDeliveries(),clients=useListClients(),create=useCreateBulkReceipts(),qc=useQueryClient();
+  const [notice,setNotice]=useState<Notice>(null),[search,setSearch]=useState(''),[receiptDialogOpen,setReceiptDialogOpen]=useState(false),[selectedDeliveryIds,setSelectedDeliveryIds]=useState<number[]>([]),[receiptMode,setReceiptMode]=useState<BulkReceiptInputMode>('individual');
   const list=query.data||[],filtered=useMemo(()=>list.filter(r=>`${r.receiptNumber} ${r.clientName} ${r.trackingNumber||''}`.toLowerCase().includes(search.toLowerCase())),[list,search]);
+  const issuedDeliveryIds=new Set(list.flatMap((receipt)=>receipt.deliveryIds?.length?receipt.deliveryIds:[receipt.deliveryId]));
+  const availableDeliveries=(deliveries.data||[]).filter((delivery)=>!issuedDeliveryIds.has(delivery.id));
+  const selectedDeliveries=availableDeliveries.filter((delivery)=>selectedDeliveryIds.includes(delivery.id));
+  const selectedClientIds=new Set(selectedDeliveries.map((delivery)=>delivery.clientId));
+  const canIssue=selectedDeliveryIds.length>0&&selectedDeliveryIds.length<=50&&!create.isPending&&(receiptMode!=='combined'||selectedClientIds.size===1);
   const columns=useMemo<ColumnDef<DataGridFeatures,Receipt>[]>(()=>[
     {accessorKey:'receiptNumber',header:({column})=><DataGridColumnHeader column={column} title={translateText('رقم الإيصال', locale)}/>,cell:({row})=><Link href={`/receipts/${row.original.id}`} className="tracking-link">{row.original.receiptNumber}</Link>},
     {accessorKey:'trackingNumber',header:({column})=><DataGridColumnHeader column={column} title={translateText('رقم التتبع', locale)}/>,cell:({row})=>row.original.trackingNumber||'—'},
-    {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title={translateText('العميل', locale)}/>},
+    {accessorKey:'clientName',header:({column})=><DataGridColumnHeader column={column} title={translateText('العميل', locale)}/>,cell:({row})=>{const client=clients.data?.find((entry)=>entry.id===row.original.clientId);return <ClientPopover clientId={row.original.clientId} name={row.original.clientName} company={client?.company} email={row.original.clientEmail||client?.email} phone={row.original.clientPhone||client?.phone} address={row.original.clientAddress||client?.address}/>}},
     {accessorKey:'issuedAt',header:({column})=><DataGridColumnHeader column={column} title={translateText('تاريخ الإصدار', locale)}/>,cell:({row})=>date(row.original.issuedAt)},
     {accessorKey:'totalAmount',header:({column})=><DataGridColumnHeader column={column} title={translateText('الإجمالي', locale)}/>,meta:{headerClassName:'text-end [&>div]:justify-end',cellClassName:'text-end tabular-nums'},cell:({row})=><span className="numeric">{money(row.original.totalAmount)}</span>},
-  ],[locale]);
-  function issue(e:FormEvent){e.preventDefault();const delivery=(deliveries.data||[]).find(candidate=>candidate.trackingNumber===selected);if(!delivery){setNotice({message:'اختر شحنة',error:true});return;}create.mutate({data:{deliveryId:delivery.id}},{onSuccess:r=>{setSelected('');setNotice({message:'تم إصدار الإيصال'});qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});window.location.assign(`/receipts/${r.id}`)},onError:()=>setNotice({message:'تعذر إصدار الإيصال',error:true})});}
+  ],[locale,clients.data]);
+  function issue(e:FormEvent){
+    e.preventDefault();
+    if(!canIssue)return;
+    create.mutate({data:{deliveryIds:selectedDeliveryIds,mode:receiptMode}},{onSuccess:result=>{
+      setReceiptDialogOpen(false);
+      setSelectedDeliveryIds([]);
+      qc.invalidateQueries({queryKey:getListReceiptsQueryKey()});
+      const count=result.receipts.length,skipped=result.skippedDeliveryIds.length;
+      setNotice({
+        message:locale==='ar'?`تم إصدار ${count} إيصال${skipped?`، وتخطي ${skipped} شحنة لديها إيصال بالفعل`:''}`:`Issued ${count} receipt${count===1?'':'s'}${skipped?`; skipped ${skipped} shipment${skipped===1?'':'s'} that already had receipts`:''}`,
+        ...(result.receipts[0]?{action:{label:locale==='ar'?'عرض أول إيصال':'View first receipt',onClick:()=>window.location.assign(`/receipts/${result.receipts[0]!.id}`)}}:{}),
+        ...(count===0?{error:true}:{}),
+      });
+    },onError:()=>setNotice({message:locale==='ar'?'تعذر إصدار الإيصالات. تحقق من تحديد الشحنات ومن كونها لعميل واحد عند اختيار الإيصال المجمع.':'Could not issue receipts. Check the shipment selection and ensure combined receipts use one client.',error:true})});
+  }
   return <LocalizedTree><div className="page-enter"><NoticeToast notice={notice} close={()=>setNotice(null)}/>
-     <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الإيصال أو العميل"/><form className="toolbar-actions" onSubmit={issue}><AlignedSelect value={selected||null} onValueChange={value=>setSelected(value||'')} ariaLabel="الشحنة" placeholder="اختر شحنة" className="issue-select" required options={(deliveries.data||[]).map(d=>({value:d.trackingNumber,label:`${d.trackingNumber} · ${d.clientName}`}))}/><Button type="submit" disabled={!selected||create.isPending}><Plus size={16}/>{create.isPending?'جارٍ الإصدار…':'إصدار الإيصال'}</Button></form></div>
+      <div className="toolbar"><SearchBox value={search} onChange={setSearch} placeholder="ابحث برقم الإيصال أو العميل"/><div className="toolbar-actions"><Button type="button" onClick={()=>setReceiptDialogOpen(true)} disabled={deliveries.isLoading}><Plus size={16}/>{locale==='ar'?'إصدار إيصالات':'Issue receipts'}</Button></div></div>
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}><ReUiDataGrid title="سجل الإيصالات" description="انقر بزر الفأرة الأيمن على أي صف لعرض المستند." data={filtered} columns={columns} emptyMessage="لا توجد إيصالات مطابقة." getRowActions={(receipt)=>({href:`/receipts/${receipt.id}`})}/></QueryState>
+     {receiptDialogOpen&&<Modal title={locale==='ar'?'إصدار إيصالات للشحنات':'Issue shipment receipts'} onClose={()=>setReceiptDialogOpen(false)}>
+       <form className="receipt-issue-form" onSubmit={issue}>
+         <fieldset className="receipt-mode-options">
+           <legend>{locale==='ar'?'طريقة الإصدار':'Issuance mode'}</legend>
+           <label><input type="radio" name="receipt-mode" checked={receiptMode==='individual'} onChange={()=>setReceiptMode('individual')}/><span><strong>{locale==='ar'?'إيصال لكل شحنة':'One receipt per shipment'}</strong><small>{locale==='ar'?'إنشاء إيصال منفصل لكل شحنة محددة':'Create a separate receipt for every selected shipment'}</small></span></label>
+           <label><input type="radio" name="receipt-mode" checked={receiptMode==='combined'} onChange={()=>setReceiptMode('combined')}/><span><strong>{locale==='ar'?'إيصال مجمع':'Combined receipt'}</strong><small>{locale==='ar'?'جمع الشحنات المحددة لعميل واحد في إيصال واحد':'Combine selected shipments for one client into one receipt'}</small></span></label>
+         </fieldset>
+         <div className="receipt-delivery-list" role="group" aria-label={locale==='ar'?'الشحنات المتاحة':'Available shipments'}>
+           {availableDeliveries.length===0?<p className="muted">{locale==='ar'?'لا توجد شحنات متاحة لإصدار إيصال لها.':'No shipments are available for receipt issuance.'}</p>:availableDeliveries.map((delivery)=>{
+             const checked=selectedDeliveryIds.includes(delivery.id);
+             const incompatible=receiptMode==='combined'&&selectedDeliveries.length>0&&!checked&&!selectedClientIds.has(delivery.clientId);
+             return <label className="receipt-delivery-option" key={delivery.id}>
+                <input type="checkbox" checked={checked} disabled={incompatible||(!checked&&selectedDeliveryIds.length>=50)} onChange={(event)=>setSelectedDeliveryIds((current)=>event.target.checked?(current.length<50?[...current,delivery.id]:current):current.filter((id)=>id!==delivery.id))}/>
+               <span className="receipt-delivery-meta"><strong dir="ltr">{delivery.trackingNumber}</strong><span>{delivery.clientName} · {date(delivery.scheduledDate)}</span></span>
+               <span className="numeric">{money(delivery.totalAmount)}</span>
+             </label>;
+           })}
+         </div>
+          {selectedDeliveryIds.length>=50&&<p className="form-hint">{locale==='ar'?'الحد الأقصى 50 شحنة لكل طلب.':'You can issue receipts for up to 50 shipments at a time.'}</p>}
+         {receiptMode==='combined'&&selectedClientIds.size>1&&<p className="form-error">{locale==='ar'?'يجب أن تكون جميع الشحنات في الإيصال المجمع للعميل نفسه.':'All shipments in a combined receipt must belong to the same client.'}</p>}
+         <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setReceiptDialogOpen(false)}>{locale==='ar'?'إلغاء':'Cancel'}</Button><Button type="submit" disabled={!canIssue}>{create.isPending?(locale==='ar'?'جارٍ الإصدار…':'Issuing…'):(locale==='ar'?'إصدار المحدد':'Issue selected')}</Button></div>
+       </form>
+     </Modal>}
   </div></LocalizedTree>;
 }
 function LineItemDetailDialog({source,reference,line,onClose}:{source:'receipt'|'shipment';reference:string;line:LineItemRow;onClose:()=>void}) {
@@ -846,7 +986,7 @@ function ReceiptDetailPage() {
     <Frame spacing="sm" className="receipt-paper"><FramePanel>
       <FrameHeader><FrameTitle>إيصال استلام</FrameTitle><FrameDescription>مستند مالي صادر بتاريخ {date(r.issuedAt)}.</FrameDescription></FrameHeader>
       <div className="receipt-head"><div className="brand-symbol"><CompanyLogo resolution={120} className="company-logo-image" alt="Global Express"/></div><div><span className="eyebrow">مستند مالي</span><strong className="receipt-no">{r.receiptNumber}</strong></div></div>
-      <div className="receipt-client"><div><small>العميل</small><strong>{r.clientName}</strong><span>{r.clientEmail||'—'}</span></div><div><small>رقم التتبع</small><strong className="mono">{r.trackingNumber||'—'}</strong><span>{date(r.issuedAt)}</span></div></div>
+      <div className="receipt-client"><div><small>العميل</small><strong>{r.clientName}</strong><span>{r.clientEmail||'—'}</span></div><div><small>رقم التتبع</small><strong className="mono receipt-tracking-numbers">{r.trackingNumber||'—'}</strong><span>{date(r.issuedAt)}</span></div></div>
        <LineItemsGrid title="تفاصيل الأصناف" lines={r.lineItems} wrapFrame={false} onLineSelect={setSelectedLine}/>
       <div className="receipt-totals"><InfoLine label="المجموع الفرعي" value={money(r.subtotal)}/><InfoLine label="الضريبة" value={money(r.tax)}/><div className="receipt-grand"><span>الإجمالي المستحق</span><strong>{money(r.totalAmount)}</strong></div></div>
       {r.notes&&<p className="receipt-note">{r.notes}</p>}

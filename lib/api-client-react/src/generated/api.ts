@@ -21,6 +21,8 @@ import type {
 
 import type {
   AuthUserEnvelope,
+  BulkReceiptInput,
+  BulkReceiptResult,
   Client,
   ClientInput,
   ClientUpdate,
@@ -1735,6 +1737,77 @@ export function useGetReceipt<TData = Awaited<ReturnType<typeof getReceipt>>, TE
 
 
 
+
+export const getCreateBulkReceiptsUrl = () => {
+
+
+
+
+  return `/api/receipts/bulk`
+}
+
+/**
+ * @summary Issue receipts for multiple shipments
+ */
+export const createBulkReceipts = async (bulkReceiptInput: BulkReceiptInput, options?: RequestInit): Promise<BulkReceiptResult> => {
+
+  return customFetch<BulkReceiptResult>(getCreateBulkReceiptsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(bulkReceiptInput)
+  }
+);}
+
+
+
+
+
+export const getCreateBulkReceiptsMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBulkReceipts>>, TError,{data: BodyType<BulkReceiptInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createBulkReceipts>>, TError,{data: BodyType<BulkReceiptInput>}, TContext> => {
+
+const mutationKey = ['createBulkReceipts'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createBulkReceipts>>, {data: BodyType<BulkReceiptInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createBulkReceipts(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateBulkReceiptsMutationResult = NonNullable<Awaited<ReturnType<typeof createBulkReceipts>>>
+    export type CreateBulkReceiptsMutationBody = BodyType<BulkReceiptInput>
+    export type CreateBulkReceiptsMutationError = ErrorType<void>
+
+    /**
+ * @summary Issue receipts for multiple shipments
+ */
+export const useCreateBulkReceipts = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createBulkReceipts>>, TError,{data: BodyType<BulkReceiptInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createBulkReceipts>>,
+        TError,
+        {data: BodyType<BulkReceiptInput>},
+        TContext
+      > => {
+      return useMutation(getCreateBulkReceiptsMutationOptions(options));
+    }
 
 export const getGetDashboardStatsUrl = () => {
 

@@ -24,4 +24,6 @@ export interface Delivery {
   deliveredAt?: Date | null;
   lineItems: DeliveryLineItem[];
   createdAt: Date;
+  /** @nullable */
+  receiptId?: number | null;
 }

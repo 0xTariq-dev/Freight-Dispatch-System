@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, and, ilike, or } from "drizzle-orm";
-import { db, deliveriesTable, clientsTable } from "@workspace/db";
+import { eq, and, ilike, inArray, or } from "drizzle-orm";
+import { db, deliveriesTable, clientsTable, itemsTable, receiptsTable } from "@workspace/db";
 import type { DeliveryLineItemRecord } from "@workspace/db";
 import {
   ListDeliveriesQueryParams,
@@ -12,6 +12,7 @@ import {
   UpdateDeliveryStatusParams,
   UpdateDeliveryStatusBody,
 } from "@workspace/api-zod";
+import { buildReceiptValues } from "../lib/receipt-values";
 
 const router: IRouter = Router();
 
@@ -90,9 +91,20 @@ router.post("/deliveries", async (req, res): Promise<void> => {
     return;
   }
 
-  const lineItems: DeliveryLineItemRecord[] = (parsed.data.lineItems ?? []).map((li: Pick<DeliveryLineItemRecord, "itemId" | "quantity" | "unitPrice">) => ({
+  const requestedItems = parsed.data.lineItems ?? [];
+  const itemIds = [...new Set(requestedItems.map(({ itemId }) => itemId))];
+  const itemRecords = itemIds.length
+    ? await db.select({ id: itemsTable.id, name: itemsTable.name }).from(itemsTable).where(inArray(itemsTable.id, itemIds))
+    : [];
+  const itemNames = new Map(itemRecords.map((item) => [item.id, item.name]));
+  if (requestedItems.some(({ itemId }) => !itemNames.has(itemId))) {
+    res.status(400).json({ error: "One or more shipment items could not be found" });
+    return;
+  }
+
+  const lineItems: DeliveryLineItemRecord[] = requestedItems.map((li: Pick<DeliveryLineItemRecord, "itemId" | "quantity" | "unitPrice">) => ({
     itemId: li.itemId,
-    itemName: "",
+    itemName: itemNames.get(li.itemId)!,
     quantity: li.quantity,
     unitPrice: li.unitPrice,
     total: li.quantity * li.unitPrice,
@@ -100,23 +112,36 @@ router.post("/deliveries", async (req, res): Promise<void> => {
 
   const totalAmount = calcTotal(lineItems);
 
-  const [delivery] = await db
-    .insert(deliveriesTable)
-    .values({
-      trackingNumber: generateTrackingNumber(),
-      clientId: client.id,
-      clientName: client.name,
-      originAddress: parsed.data.originAddress,
-      destinationAddress: parsed.data.destinationAddress,
-      scheduledDate: parsed.data.scheduledDate.toISOString(),
-      notes: parsed.data.notes ?? null,
-      lineItems,
-      totalAmount: String(totalAmount),
-      status: "pending",
-    })
-    .returning();
+  const created = await db.transaction(async (tx) => {
+    const [delivery] = await tx
+      .insert(deliveriesTable)
+      .values({
+        trackingNumber: generateTrackingNumber(),
+        clientId: client.id,
+        clientName: client.name,
+        originAddress: parsed.data.originAddress,
+        destinationAddress: parsed.data.destinationAddress,
+        scheduledDate: parsed.data.scheduledDate.toISOString(),
+        notes: parsed.data.notes ?? null,
+        lineItems,
+        totalAmount: String(totalAmount),
+        status: "pending",
+      })
+      .returning();
 
-  res.status(201).json(formatDelivery(delivery));
+    if (!delivery) throw new Error("Delivery insert returned no record");
+    let receiptId: number | null = null;
+    if (parsed.data.issueReceipt) {
+      const [receipt] = await tx.insert(receiptsTable)
+        .values(buildReceiptValues([delivery], client, parsed.data.notes ?? null))
+        .returning({ id: receiptsTable.id });
+      if (!receipt) throw new Error("Receipt insert returned no record");
+      receiptId = receipt.id;
+    }
+    return { delivery, receiptId };
+  });
+
+  res.status(201).json({ ...formatDelivery(created.delivery), receiptId: created.receiptId });
 });
 
 router.get("/deliveries/:id", async (req, res): Promise<void> => {

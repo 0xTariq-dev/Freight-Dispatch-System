@@ -57,6 +57,12 @@ export interface ItemCategoryInput {
 export interface Item {
   id: number;
   name: string;
+  /**
+     * @maxLength 64
+     * @nullable
+     * @pattern ^[A-Za-z0-9._-]+$
+     */
+  code: string | null;
   /** @nullable */
   description: string | null;
   /**
@@ -76,6 +82,12 @@ export interface Item {
 export interface ItemInput {
   /** @minLength 1 */
   name: string;
+  /**
+     * @maxLength 64
+     * @nullable
+     * @pattern ^[A-Za-z0-9._-]+$
+     */
+  code?: string | null;
   description?: string;
   /**
      * @minLength 1
@@ -92,6 +104,12 @@ export interface ItemInput {
 export interface ItemUpdate {
   /** @minLength 1 */
   name?: string;
+  /**
+     * @maxLength 64
+     * @nullable
+     * @pattern ^[A-Za-z0-9._-]+$
+     */
+  code?: string | null;
   description?: string;
   /**
      * @minLength 1
@@ -147,6 +165,8 @@ export interface Delivery {
   deliveredAt?: string | null;
   lineItems: DeliveryLineItem[];
   createdAt: string;
+  /** @nullable */
+  receiptId?: number | null;
 }
 
 export interface DeliveryInput {
@@ -156,6 +176,7 @@ export interface DeliveryInput {
   scheduledDate: string;
   notes?: string;
   lineItems: DeliveryLineItemInput[];
+  issueReceipt?: boolean;
 }
 
 export interface DeliveryUpdate {
@@ -185,6 +206,7 @@ export interface Receipt {
   id: number;
   receiptNumber: string;
   deliveryId: number;
+  deliveryIds: number[];
   trackingNumber?: string;
   clientId: number;
   clientName: string;
@@ -201,9 +223,45 @@ export interface Receipt {
 }
 
 export interface ReceiptInput {
+  /** @minimum 1 */
   deliveryId: number;
+  /** @maxLength 1000 */
   notes?: string;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
   taxRate?: number;
+}
+
+export type BulkReceiptInputMode = typeof BulkReceiptInputMode[keyof typeof BulkReceiptInputMode];
+
+
+export const BulkReceiptInputMode = {
+  individual: 'individual',
+  combined: 'combined',
+} as const;
+
+export interface BulkReceiptInput {
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.minimum 1
+     */
+  deliveryIds: number[];
+  mode: BulkReceiptInputMode;
+  /** @maxLength 1000 */
+  notes?: string;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  taxRate?: number;
+}
+
+export interface BulkReceiptResult {
+  receipts: Receipt[];
+  skippedDeliveryIds: number[];
 }
 
 export interface DashboardStats {

@@ -14,4 +14,5 @@ export interface DeliveryInput {
   scheduledDate: Date;
   notes?: string;
   lineItems: DeliveryLineItemInput[];
+  issueReceipt?: boolean;
 }
