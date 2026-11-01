@@ -11,3 +11,4 @@
 - [Global Express receipt issuance](global-express-receipt-issuance.md) — keep combined receipts same-client; require full-line returns and admin condition approval before refunds.
 - [API Zod and Replit schema push](api-zod-and-schema-push.md) — declare Zod directly in isolated server packages; keep nullable OIDC subjects in a partial unique index to avoid destructive push prompts.
 - [Exception SLA center](exception-sla-center.md) — shared queue for four exception types, admin-configurable thresholds, shared acknowledgments, and automatic clearing.
+- [Customer portal and driver workflow](customer-portal-driver-workflow.md) — customer tracking uses verification and approval; drivers use assigned jobs, an offline-capable PWA, and per-update GPS.
