@@ -4,6 +4,7 @@ import { type Request, type Response } from "express";
 import { db, sessionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import type { AuthUser } from "@workspace/api-zod";
+import { getPortalCookieDomain } from "./auth-redirects";
 
 export const ISSUER_URL = process.env.ISSUER_URL ?? "https://replit.com/oidc";
 export const SESSION_COOKIE = "sid";
@@ -74,7 +75,8 @@ export async function clearSession(
   sid?: string,
 ): Promise<void> {
   if (sid) await deleteSession(sid);
-  res.clearCookie(SESSION_COOKIE, { path: "/" });
+  const domain = getPortalCookieDomain();
+  res.clearCookie(SESSION_COOKIE, { path: "/", ...(domain ? { domain } : {}) });
 }
 
 export function getSessionId(req: Request): string | undefined {

@@ -72,7 +72,7 @@ The portals may have different workflows and navigation, but they must still loo
 
 ### Stage 1 — Stabilize permissions, audit history, and server-backed actions
 
-**Status: Not started**
+**Status: In progress — host-aware routing and staff/driver boundaries implemented; production subdomain cutover is blocked on the root domain and offline-data migration.**
 
 Resolve issues that can deny access incorrectly, hide or lose operational changes, or make administrative history unreliable.
 
@@ -125,9 +125,10 @@ Make bank-statement requirements understandable before upload and stop expected 
 
 Make the existing staff, driver, and customer experiences feel like parts of one product while keeping their purpose and access boundaries clear.
 
-- [ ] **Implement the agreed portal separation baseline.** Create separate staff, driver, and customer shells on the agreed subdomains in the shared application; route users to role-based home screens; allow only admins to switch between staff and driver portals; use portal-specific navigation; replace current routes without redirects.
-- [ ] **Resolve portal-origin rollout constraints before cutover.** Confirm domain/deployment routing, authentication and session boundaries, API origin protections, role-to-home behavior, and safe handling of existing driver PWA/offline data.
-- [ ] **Keep shipment assignment in the staff app and move proof capture to drivers.** Staff can assign shipments from the staff portal; drivers capture and sync proof of delivery in the driver portal; preserve the audited admin-correction flow in staff.
+- [x] **Implement the portal routing foundation.** Host-aware `app`, `drivers`, and `customers` entry points now select their own shell; driver-role users land in the driver portal, custom staff roles remain in staff, and admins have an explicit staff/driver switch. The single-host preview retains `/driver` and `/portal` fallbacks.
+- [ ] **Resolve portal-origin rollout constraints before cutover.** Set and verify `PORTAL_ROOT_DOMAIN`, map all three exact subdomains in Replit and DNS, validate shared-session cookies and callbacks in production, and complete a driver offline resync/reinitialization rehearsal. These deployment details cannot be completed until the real root domain is chosen.
+- [x] **Separate shipment assignment and proof responsibilities in code.** Staff with delivery-manage access assign active shipments from shipment details; driver workspace assignment controls are removed. Milestones and first proof submission are driver-only; staff can view proof and admins can make audited, reason-required corrections. End-to-end operation still needs a signed-in driver/admin verification pass after portal domains are mapped.
+- [ ] **Apply and verify the shared UI and design-language rules across all portals.** The driver workspace now uses app theme tokens and responsive/logical styling; customer and staff screens still need a full visual pass across themes, directions, and device sizes.
 - [ ] **Apply the shared UI and design-language rules to every portal.** Reuse the current tokens and components; preserve themes, RTL/LTR behavior, shared feedback patterns, accessibility, responsive layouts, and consistent icon/status meanings.
 - [ ] **Driver workspace, customer requests, access control, and customer access use inconsistent design language.** Align layout, navigation, typography, components, responsive behavior, and interaction feedback with the established app design.
 - [ ] **Staff, driver, and customer boundaries must remain enforced.** Verify server-side permissions and customer data isolation independently of portal shell and navigation.
@@ -165,3 +166,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | 2026-11-01 | Added the agreed portal separation baseline and rollout constraints: shared app with distinct shells, separate subdomains, role-based landing, admin-only staff/driver switching, portal-specific navigation, and no redirects from old routes. |
 | 2026-11-01 | Confirmed `app`, `drivers`, and `customers` host labels; staff-default landing for custom roles; shared staff/driver sign-in; sync-before-reinitialize offline cutover; staff-owned shipment assignment; and driver-owned proof capture. |
 | 2026-11-01 | Added shared design-language rules for tokens/components, themes, RTL/LTR, interactions, responsive accessibility, icons, and cross-portal status consistency. |
+| 2026-11-01 | Implemented host-aware portal entry routing, role-based landing, the admin portal switch, staff-side driver assignment, driver-only milestone/initial-proof APIs, admin proof correction boundaries, root-domain cookie support, and trusted-origin/CORS plus unsafe-request origin checks. API and freight-app typechecks pass; real subdomain/offline cutover remains blocked on domain configuration. |

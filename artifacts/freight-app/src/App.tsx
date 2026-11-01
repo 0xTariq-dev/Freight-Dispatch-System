@@ -19,8 +19,10 @@ import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import {
   getGetDashboardStatsQueryKey, getGetDeliveryQueryKey, getListClientsQueryKey,
   getListDeliveryReturnsQueryKey, getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptReturnsQueryKey, getListReceiptsQueryKey,
+  getListEligibleDriversQueryKey,
   useCancelDelivery, useCreateClient, useCreateDelivery, useCreateDeliveryReturn, useCreateItem, useCreateItemCategory, useCreateReceipt, useCreateReceiptRefund, useDeleteClient,
   useDeleteItem, useReviewShipmentReturnCondition,
+  useAssignDeliveryDriver, useListEligibleDrivers,
   useGetClient, useGetDashboardStats, useGetDelivery, useGetItem, useGetRecentDeliveries,
   useGetReceipt, useListClients, useListDeliveryReturns, useListDeliveries, useListItems, useListItemCategories,
   useListReceiptReturns, useListReceipts, useMarkReceiptPaid, useUpdateClient, useUpdateDelivery, useUpdateDeliveryStatus, useUpdateItem,
@@ -77,6 +79,7 @@ import { ReUiDataGrid } from '@/components/ReUiDataGrid';
 import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { LanguageProvider, LocalizedTree, formatDate, formatMoney, translateText, useLanguage } from '@/i18n';
+import { getActivePortal, getPortalHref, getRoleLandingHref } from '@/lib/portal-routing';
 import NotFound from '@/pages/not-found';
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
 const AuditHistoryPage = lazy(() => import('@/pages/AuditHistoryPage'));
@@ -156,7 +159,6 @@ const getRoutes = (locale: 'ar'|'en', user: AuthUser | null): { key: PageKey; pa
     { key: 'receipts', path: '/receipts', label: translateText('الإيصالات', locale), icon: ReceiptText },
     { key: 'reports', path: '/reports', label: translateText('التقارير', locale), icon: FileSpreadsheet },
     ...(canView('reconciliation') ? [{ key: 'reconciliation' as const, path: '/reconciliation', label: locale === 'ar' ? 'التسوية المالية' : 'Reconciliation', icon: Scale }] : []),
-    ...((user?.role === 'driver' || user?.role === 'admin' || user?.permissions?.deliveries?.some((action) => action === 'edit' || action === 'manage')) ? [{ key: 'driver' as const, path: '/driver', label: locale === 'ar' ? 'مساحة السائق' : 'Driver workspace', icon: Truck }] : []),
     ...((user?.role === 'admin' || user?.permissions?.deliveries?.some((action) => action === 'edit' || action === 'manage')) ? [{ key: 'customer-requests' as const, path: '/customer-requests', label: locale === 'ar' ? 'طلبات العملاء' : 'Customer requests', icon: ClipboardList }] : []),
     ...(user?.role === 'admin' ? [
       { key: 'audit' as const, path: '/audit', label: locale === 'ar' ? 'سجل التدقيق' : 'Audit history', icon: ClipboardList },
@@ -190,22 +192,72 @@ function App() {
   return <LanguageProvider><QueryClientProvider client={queryClient}>
     <AppToastHost/>
     <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-      <Switch>
-        <Route path="/login" component={LoginPage} />
-        <Route path="/portal" component={SuspendedCustomerPortalPage} />
-        <Route><AuthenticatedRoutes /></Route>
-      </Switch>
+      <PortalRoutes />
     </WouterRouter>
   </QueryClientProvider></LanguageProvider>;
+}
+
+function PortalRoutes() {
+  const portal = getActivePortal();
+  if (portal === 'customers') {
+    return <Switch>
+      <Route path="/">{() => <SuspendedCustomerPortalPage/>}</Route>
+      <Route component={NotFound}/>
+    </Switch>;
+  }
+  if (portal === 'drivers') {
+    return <Switch>
+      <Route path="/login" component={LoginPage}/>
+      <Route path="/">{() => <DriverPortalEntry/>}</Route>
+      <Route component={NotFound}/>
+    </Switch>;
+  }
+  return <Switch>
+    <Route path="/login" component={LoginPage} />
+    {portal === 'development' && <Route path="/portal" component={SuspendedCustomerPortalPage} />}
+    <Route><AuthenticatedRoutes /></Route>
+  </Switch>;
+}
+
+function DriverPortalEntry() {
+  const auth = useAuth();
+  const { direction, locale } = useLanguage();
+  if (auth.isLoading) {
+    return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>{locale === 'ar' ? 'جارٍ تهيئة مساحة السائق' : 'Preparing the driver workspace'}</span></div></LocalizedTree>;
+  }
+  if (!auth.isAuthenticated) return <SuspendedDriverWorkspacePage offlineOnly/>;
+  if (auth.user?.role !== 'driver' && auth.user?.role !== 'admin') {
+    return <LocalizedTree><main className="driver-app driver-portal-denied" dir={direction} role="alert">
+      <h1>{locale === 'ar' ? 'هذا الحساب لا يملك وصول السائق' : 'This account cannot access the driver portal'}</h1>
+      <p>{locale === 'ar' ? 'استخدم حساب سائق، أو ارجع إلى تطبيق الموظفين.' : 'Sign in with a driver account, or return to the staff app.'}</p>
+      <a className="driver-primary" href={getPortalHref('app')}>{locale === 'ar' ? 'العودة إلى تطبيق الموظفين' : 'Open staff app'}<ArrowRight size={16}/></a>
+    </main></LocalizedTree>;
+  }
+  return <SuspendedDriverWorkspacePage/>;
 }
 
 function AuthenticatedRoutes() {
   const { direction } = useLanguage();
   const auth = useAuth();
-  const [location] = useLocation();
-  if (location === '/driver' && !auth.isLoading && !auth.isAuthenticated) return <SuspendedDriverWorkspacePage offlineOnly />;
+  const [location, navigate] = useLocation();
+  const portal = getActivePortal();
+  const devDriverPath = portal === 'development' && location === '/driver';
+  const shouldSendDriverToPortal = auth.isAuthenticated && auth.user?.role === 'driver'
+    && portal !== 'drivers' && !devDriverPath;
+  useEffect(() => {
+    if (shouldSendDriverToPortal) window.location.assign(getRoleLandingHref(auth.user?.role));
+  }, [auth.user?.role, shouldSendDriverToPortal]);
   if (auth.isLoading) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>جارٍ تهيئة مساحة العمل</span></div></LocalizedTree>;
+  if (devDriverPath && !auth.isAuthenticated) return <SuspendedDriverWorkspacePage offlineOnly />;
   if (!auth.isAuthenticated) return <LoginPage />;
+  if (shouldSendDriverToPortal) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>{direction === 'rtl' ? 'جارٍ فتح مساحة السائق' : 'Opening the driver portal'}</span></div></LocalizedTree>;
+  if (devDriverPath) return <DriverPortalEntry/>;
+  if (auth.user?.role === 'driver') {
+    return <LocalizedTree><div className="page-enter audit-access-denied" dir={direction} role="alert">
+      <p>{direction === 'rtl' ? 'حساب السائق متاح من بوابة السائق فقط.' : 'Driver accounts can only use the driver portal.'}</p>
+      <Button type="button" variant="outline" onClick={() => navigate(getPortalHref('drivers'))}>{direction === 'rtl' ? 'فتح بوابة السائق' : 'Open driver portal'}</Button>
+    </div></LocalizedTree>;
+  }
   const hasModuleAccess = auth.user?.role === 'admin' || auth.user?.role === 'driver' || Object.values(auth.user?.permissions ?? {}).some((actions) => actions.includes('view') || actions.includes('manage')) || Boolean(auth.user?.permissions?.deliveries?.includes('edit'));
   if (!hasModuleAccess) return <LocalizedTree><div className="page-enter audit-access-denied" dir={direction} role="alert">
     <p>{direction === 'rtl' ? 'لم يتم تعيين وحدات لهذا الحساب بعد. اطلب من المسؤول تفعيل الوحدات المناسبة.' : 'No modules have been assigned to this account yet. Ask an administrator to enable the appropriate modules.'}</p>
@@ -226,7 +278,6 @@ function AuthenticatedRoutes() {
       <Route path="/audit" component={AdminAuditHistoryRoute}/>
       <Route path="/roles" component={AdminAccessControlRoute}/>
       <Route path="/reconciliation" component={ReconciliationRoute}/>
-      <Route path="/driver">{() => <SuspendedDriverWorkspacePage/>}</Route>
       <Route path="/customer-access" component={SuspendedCustomerAccessPage}/>
       <Route path="/customer-requests" component={SuspendedCustomerShipmentRequestsPage}/>
       <Route path="/reports" component={SuspendedReportsPage}/>
@@ -254,7 +305,8 @@ function LoginPage() {
         try { const body = await response.json(); message = body.error || message; } catch { /* API returned no message */ }
         throw new Error(message);
       }
-      window.location.assign('/');
+      const payload = await response.json() as { user?: { role?: string } };
+      window.location.assign(getRoleLandingHref(payload.user?.role));
     } catch (err) { setError(err instanceof Error ? err.message : 'حدث خطأ غير متوقع'); setBusy(false); }
   }
   return <LocalizedTree><main className="login-page" dir={direction}>
@@ -384,7 +436,10 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
       <header className="topbar">
         <Button variant="ghost" size="icon" className="icon-button mobile-menu" aria-label={translateText('فتح القائمة', locale)} aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={20}/></Button>
         <C5Breadcrumb rootLabel={translateText('مساحة العمل', locale)} segments={breadcrumbSegments} direction={direction}/>
-        <div className="topbar-end"><span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US',{dateStyle:'full'}).format(new Date())}</span><LanguageSwitcher/><ThemeToggleButton/></div>
+        <div className="topbar-end">
+          {user?.role === 'admin' && <a className="portal-switch-link" href={getPortalHref('drivers')}><Truck size={15}/><span>{locale === 'ar' ? 'بوابة السائق' : 'Driver portal'}</span></a>}
+          <span className="today"><CalendarDays size={16}/>{new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-US',{dateStyle:'full'}).format(new Date())}</span><LanguageSwitcher/><ThemeToggleButton/>
+        </div>
       </header>
       <div
         className="content-viewport"
@@ -1113,6 +1168,70 @@ function ReturnConditionReviewDialog({ deliveryId, record, receiptId, onClose, o
   </Modal>;
 }
 
+function ShipmentDriverAssignment({ delivery }: { delivery: Delivery }) {
+  const auth = useAuth();
+  const { locale } = useLanguage();
+  const qc = useQueryClient();
+  const canManage = auth.user?.role === 'admin' || Boolean(auth.user?.permissions?.deliveries?.includes('manage'));
+  const drivers = useListEligibleDrivers({
+    query: { enabled: canManage, queryKey: getListEligibleDriversQueryKey() },
+  });
+  const assign = useAssignDeliveryDriver();
+  const [driverUserId, setDriverUserId] = useState<string | null>(delivery.assignedDriverId ?? null);
+  const [notice, setNotice] = useState<Notice>(null);
+  useEffect(() => setDriverUserId(delivery.assignedDriverId ?? null), [delivery.id, delivery.assignedDriverId]);
+  if (!canManage) return null;
+
+  const options: SelectOption[] = (drivers.data ?? []).map((driver) => ({
+    value: driver.id,
+    label: driver.name,
+  }));
+  if (delivery.assignedDriverId && !options.some((option) => option.value === delivery.assignedDriverId)) {
+    options.unshift({
+      value: delivery.assignedDriverId,
+      label: `${locale === 'ar' ? 'السائق المعيّن' : 'Assigned driver'} · ${delivery.assignedDriverId}`,
+    });
+  }
+  const saveAssignment = async () => {
+    try {
+      await assign.mutateAsync({ data: { deliveryId: delivery.id, driverUserId } });
+      setNotice({ message: locale === 'ar' ? 'تم حفظ تعيين السائق' : 'Driver assignment saved' });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: getGetDeliveryQueryKey(delivery.id) }),
+        qc.invalidateQueries({ queryKey: getListDeliveriesQueryKey() }),
+      ]);
+    } catch {
+      setNotice({ message: locale === 'ar' ? 'تعذر حفظ تعيين السائق' : 'Could not save the driver assignment', error: true });
+    }
+  };
+  return <Frame spacing="sm" className="shipment-driver-assignment"><FramePanel>
+    <FrameHeader>
+      <FrameTitle>{locale === 'ar' ? 'تعيين السائق' : 'Driver assignment'}</FrameTitle>
+      <FrameDescription>{locale === 'ar' ? 'إدارة التعيين من مساحة الموظفين.' : 'Manage this shipment assignment from the staff workspace.'}</FrameDescription>
+    </FrameHeader>
+    <div className="shipment-driver-assignment-controls">
+      <label htmlFor={`shipment-driver-${delivery.id}`}>{locale === 'ar' ? 'السائق المسؤول' : 'Assigned driver'}</label>
+      <AlignedSelect
+        id={`shipment-driver-${delivery.id}`}
+        value={driverUserId}
+        onValueChange={setDriverUserId}
+        ariaLabel={locale === 'ar' ? 'السائق المسؤول عن الشحنة' : 'Driver assigned to shipment'}
+        placeholder={locale === 'ar' ? 'لا يوجد سائق معيّن' : 'No driver assigned'}
+        disabled={drivers.isLoading || drivers.isError || delivery.status === 'delivered' || delivery.status === 'cancelled'}
+        options={options}
+      />
+      <Button type="button" onClick={() => void saveAssignment()} disabled={assign.isPending || drivers.isLoading || drivers.isError || delivery.status === 'delivered' || delivery.status === 'cancelled'}>
+        {assign.isPending ? (locale === 'ar' ? 'جارٍ الحفظ…' : 'Saving…') : (locale === 'ar' ? 'حفظ التعيين' : 'Save assignment')}
+      </Button>
+    </div>
+    {drivers.isError && <p className="muted" role="alert">{locale === 'ar' ? 'تعذر تحميل حسابات السائقين.' : 'Could not load driver accounts.'}</p>}
+    {delivery.status === 'delivered' || delivery.status === 'cancelled'
+      ? <p className="muted">{locale === 'ar' ? 'لا يمكن تعديل التعيين بعد إغلاق الشحنة.' : 'Assignments cannot be changed after a shipment is closed.'}</p>
+      : null}
+    <NoticeToast notice={notice} close={() => setNotice(null)}/>
+  </FramePanel></Frame>;
+}
+
 function DeliveryDetailPage() {
   const { locale } = useLanguage();
   const auth=useAuth();
@@ -1152,6 +1271,7 @@ function DeliveryDetailPage() {
         <div className="detail-status"><div><span className="eyebrow">حالة الشحنة</span><StatusPill status={d.status}/></div>{d.status==='cancelled'?null:<div className="filter-select"><span>تحديث الحالة</span><AlignedSelect value={statusNames[d.status]} disabled={isTerminalStatus||statusMut.isPending} onValueChange={handleDetailStatusChange} ariaLabel="تحديث حالة الشحنة" className="filter-trigger" size="sm" options={Object.entries(statusNames).filter(([key])=>key!=='cancelled').map(([,label])=>({value:label,label}))}/></div>}</div>
         <div className="route-detail"><div className="route-point"><span className="route-circle origin" aria-hidden="true"/><div><small>نقطة الانطلاق</small><strong>{d.originAddress}</strong></div></div><div className="route-connector" aria-hidden="true"><i/></div><div className="route-point"><span className="route-circle destination" aria-hidden="true"/><div><small>الوجهة</small><strong>{d.destinationAddress}</strong></div></div></div>
       </FramePanel></Frame>
+      <ShipmentDriverAssignment delivery={d}/>
       <DeliveryOperationsPanel deliveryId={d.id} status={d.status} proofDialogOpen={proofDialogOpen} onProofDialogOpenChange={open=>{setProofDialogOpen(open);if(!open)setPendingDeliveredStatus(false);}} onProofStatusChange={setProofAvailable} onChanged={() => {
         void query.refetch();
         void qc.invalidateQueries({ queryKey: getGetDeliveryQueryKey(d.id) });

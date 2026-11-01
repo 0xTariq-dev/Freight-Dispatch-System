@@ -235,11 +235,7 @@ router.get("/driver/eligible-users", async (req, res): Promise<void> => {
     .where(eq(usersTable.isActive, true))
     .orderBy(usersTable.firstName, usersTable.username)
     .limit(500);
-  const eligible = await Promise.all(users.map(async (user) => ({
-    user,
-    allowed: user.role === "admin" || await userHasPermission(user.id, user.role, "deliveries", "view"),
-  })));
-  res.json(eligible.filter(({ allowed }) => allowed).map(({ user }) => ({
+  res.json(users.filter((user) => user.role === "driver").map((user) => ({
     id: user.id,
     name: [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || user.email || "Staff member",
     email: user.email,
@@ -261,8 +257,8 @@ router.post("/driver/assignments", async (req, res): Promise<void> => {
   if (driverUserId) {
     const [user] = await db.select().from(usersTable)
       .where(and(eq(usersTable.id, driverUserId), eq(usersTable.isActive, true))).limit(1);
-    if (!user || (user.role !== "admin" && !(await userHasPermission(user.id, user.role, "deliveries", "view")))) {
-      res.status(400).json({ error: "Choose an active staff member with shipment access" });
+    if (!user || user.role !== "driver") {
+      res.status(400).json({ error: "Choose an active driver account" });
       return;
     }
   }

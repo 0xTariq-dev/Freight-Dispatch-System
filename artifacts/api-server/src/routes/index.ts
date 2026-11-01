@@ -63,10 +63,15 @@ router.use(async (req: Request, res: Response, next: NextFunction): Promise<void
   } else if (path.startsWith("/customer-shipment-requests")) {
     requirement = { module: "deliveries", action: method === "GET" ? "view" : "edit" };
   } else if (path.startsWith("/driver")) {
-    requirement = {
-      module: "deliveries",
-      action: path === "/driver/assignments" || path === "/driver/eligible-users" ? "manage" : "edit",
-    };
+    const isStaffAssignmentRoute = path === "/driver/assignments" || path === "/driver/eligible-users";
+    if (isStaffAssignmentRoute) {
+      requirement = { module: "deliveries", action: "manage" };
+    } else if (req.user?.role === "driver" || req.user?.role === "admin") {
+      requirement = null;
+    } else {
+      res.status(403).json({ error: "The driver portal is available to driver accounts and administrators" });
+      return;
+    }
   } else if (path.startsWith("/deliveries")) {
     const isConditionReview = path.includes("/condition");
     const isDeliveryRecord = path.includes("/milestones") || path.includes("/proof");

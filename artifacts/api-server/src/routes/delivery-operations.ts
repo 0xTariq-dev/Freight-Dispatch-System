@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import { z } from "zod/v4";
 import {
@@ -8,16 +8,9 @@ import {
   deliveryMilestonesTable,
   deliveryProofsTable,
 } from "@workspace/db";
-import { enqueueShipmentCustomerEmail, notificationEventKey } from "../lib/customer-email";
 
 const router: IRouter = Router();
 const idSchema = z.coerce.number().int().positive();
-const milestoneSchema = z.object({
-  milestoneKey: z.enum(["picked_up", "hub_arrived", "hub_departed", "out_for_delivery"]),
-  locationName: z.string().trim().max(160).optional(),
-  notes: z.string().trim().max(1000).optional(),
-  occurredAt: z.iso.datetime().optional(),
-});
 const proofSchema = z.object({
   recipientName: z.string().trim().min(2).max(100),
   notes: z.string().trim().max(1000).optional(),
@@ -71,88 +64,9 @@ router.get("/deliveries/:id/milestones", async (req, res): Promise<void> => {
 });
 
 router.post("/deliveries/:id/milestones", async (req, res): Promise<void> => {
-  const id = idSchema.safeParse(req.params.id);
-  const input = milestoneSchema.safeParse(req.body);
-  if (!id.success || !input.success) {
-    res.status(400).json({ error: "Invalid shipment milestone" });
-    return;
-  }
-  const result = await db.transaction(async (tx) => {
-    const [delivery] = await tx.select().from(deliveriesTable)
-      .where(eq(deliveriesTable.id, id.data)).for("update");
-    if (!delivery) return { kind: "not-found" as const };
-    if (delivery.status === "cancelled" || delivery.status === "delivered") {
-      return { kind: "closed" as const };
-    }
-    if (input.data.milestoneKey === "picked_up") {
-      const [existingPickup] = await tx.select({ id: deliveryMilestonesTable.id })
-        .from(deliveryMilestonesTable)
-        .where(and(
-          eq(deliveryMilestonesTable.deliveryId, delivery.id),
-          eq(deliveryMilestonesTable.milestoneKey, "picked_up"),
-        )).limit(1);
-      if (existingPickup) return { kind: "duplicate-pickup" as const };
-    } else if (delivery.status !== "in_transit") {
-      return { kind: "not-picked-up" as const };
-    }
-
-    const [milestone] = await tx.insert(deliveryMilestonesTable).values({
-      deliveryId: delivery.id,
-      milestoneKey: input.data.milestoneKey,
-      locationName: input.data.locationName || null,
-      notes: input.data.notes || null,
-      actorUserId: req.user?.id ?? null,
-      occurredAt: input.data.occurredAt ? new Date(input.data.occurredAt) : new Date(),
-    }).returning();
-
-    if (input.data.milestoneKey === "picked_up" && delivery.status === "pending") {
-      await tx.update(deliveriesTable).set({ status: "in_transit", updatedAt: new Date() })
-        .where(eq(deliveriesTable.id, delivery.id));
-      await tx.insert(auditEventsTable).values({
-        actorUserId: req.user?.id ?? null,
-        action: "shipment.status_changed",
-        entityType: "shipment",
-        entityId: delivery.id,
-        entityLabel: delivery.trackingNumber,
-        details: { fromStatus: "pending", toStatus: "in_transit", milestone: "picked_up" },
-      });
-    }
-    await tx.insert(auditEventsTable).values({
-      actorUserId: req.user?.id ?? null,
-      action: "shipment.milestone_recorded",
-      entityType: "shipment",
-      entityId: delivery.id,
-      entityLabel: delivery.trackingNumber,
-      details: { milestone: input.data.milestoneKey },
-    });
-    return { kind: "created" as const, milestone };
+  res.status(403).json({
+    error: "Shipment milestones must be recorded from the assigned driver's workspace",
   });
-
-  if (result.kind === "not-found") {
-    res.status(404).json({ error: "Shipment not found" });
-    return;
-  }
-  if (result.kind === "closed") {
-    res.status(409).json({ error: "Milestones cannot be added to a delivered or cancelled shipment" });
-    return;
-  }
-  if (result.kind === "duplicate-pickup") {
-    res.status(409).json({ error: "Pickup has already been recorded" });
-    return;
-  }
-  if (result.kind === "not-picked-up") {
-    res.status(409).json({ error: "Record pickup before later milestones" });
-    return;
-  }
-  await enqueueShipmentCustomerEmail(
-    result.milestone.deliveryId,
-    notificationEventKey("shipment_milestone", result.milestone.deliveryId, result.milestone.id),
-    "Global Express shipment milestone update",
-    `${result.milestone.milestoneKey.replaceAll("_", " ")} was recorded.`,
-  ).catch(() => {
-    req.log.error({ deliveryId: result.milestone.deliveryId }, "Shipment notification could not be queued");
-  });
-  res.status(201).json(result.milestone);
 });
 
 router.get("/deliveries/:id/proof", async (req, res): Promise<void> => {
@@ -192,6 +106,12 @@ router.get("/deliveries/:id/proof", async (req, res): Promise<void> => {
 });
 
 router.post("/deliveries/:id/proof", async (req, res): Promise<void> => {
+  if (req.user?.role !== "admin") {
+    res.status(403).json({
+      error: "Proof capture belongs in the assigned driver's workspace; staff may only correct existing proof",
+    });
+    return;
+  }
   const id = idSchema.safeParse(req.params.id);
   const input = proofSchema.safeParse(req.body);
   if (!id.success || !input.success) {
@@ -211,6 +131,10 @@ router.post("/deliveries/:id/proof", async (req, res): Promise<void> => {
   const [latest] = await db.select().from(deliveryProofsTable)
     .where(eq(deliveryProofsTable.deliveryId, delivery.id))
     .orderBy(desc(deliveryProofsTable.version)).limit(1);
+  if (!latest) {
+    res.status(403).json({ error: "Initial proof must be submitted by the assigned driver" });
+    return;
+  }
   if (latest && req.user?.role !== "admin") {
     res.status(403).json({ error: "Only administrators may correct completed proof" });
     return;

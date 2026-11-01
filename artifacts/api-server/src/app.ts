@@ -5,6 +5,7 @@ import cookieParser from "cookie-parser";
 import { authMiddleware } from "./middlewares/authMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { isTrustedWebOrigin } from "./lib/auth-redirects";
 
 const app: Express = express();
 
@@ -30,7 +31,25 @@ app.use(
   }),
 );
 
-app.use(cors({ credentials: true, origin: true }));
+app.use(cors({
+  credentials: true,
+  origin(origin, callback) {
+    if (!origin) {
+      callback(null, false);
+      return;
+    }
+    callback(null, isTrustedWebOrigin(origin) ? origin : false);
+  },
+}));
+app.use((req, res, next) => {
+  const hasUnsafeMethod = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase());
+  const origin = req.get("Origin");
+  if (req.path.startsWith("/api/") && hasUnsafeMethod && origin && !isTrustedWebOrigin(origin)) {
+    res.status(403).json({ error: "Untrusted request origin" });
+    return;
+  }
+  next();
+});
 app.use(cookieParser());
 app.use(express.json({ limit: "8mb" }));
 app.use(express.urlencoded({ extended: true }));

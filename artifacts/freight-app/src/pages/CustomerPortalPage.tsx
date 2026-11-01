@@ -10,8 +10,8 @@ import {
   useVerifyCustomerPortalSignInLink, useVerifyCustomerTrackingCode,
 } from '@workspace/api-client-react';
 import type { CustomerPortalShipment, CustomerPortalShipmentDetail, CustomerShipmentRequestInput, GuestTrackingView } from '@workspace/api-client-react';
-import { Link } from 'wouter';
 import { useLanguage } from '@/i18n';
+import { getPortalHref } from '@/lib/portal-routing';
 import './customer-portal.css';
 
 const dateLabel = (value?: string | null, locale: string = 'en') => value
@@ -135,7 +135,7 @@ export default function CustomerPortalPage() {
 
   return <main className="customer-portal" dir={direction}>
     <header className="portal-top">
-      <Link href="/portal" className="portal-brand"><span className="portal-brand-mark"><Globe2 size={19}/></span><span>GLOBAL <b>EXPRESS</b></span></Link>
+      <a href={getPortalHref('customers')} className="portal-brand"><span className="portal-brand-mark"><Globe2 size={19}/></span><span>GLOBAL <b>EXPRESS</b></span></a>
       <div className="portal-top-meta"><span className="portal-security"><ShieldCheck size={16}/>{t('Private shipment access', 'وصول خاص للشحنات')}</span><span className="portal-locale">{ar ? 'العربية' : 'EN'}</span></div>
     </header>
     <section className="portal-intro">
@@ -196,7 +196,7 @@ export default function CustomerPortalPage() {
           <div className="portal-activation"><Clock3 size={16}/>{t('New account and client links are reviewed before shipment details are unlocked.', 'تتم مراجعة الحسابات وروابط العملاء قبل إتاحة تفاصيل الشحنات.')}</div>
         </article>
       </section>}
-    <footer className="portal-footer"><span>GLOBAL EXPRESS <i>·</i> {t('Shipment visibility, with care.', 'وضوح الشحنات، باهتمام.')}</span><Link href="/login">{t('Staff sign in', 'دخول الموظفين')}</Link></footer>
+    <footer className="portal-footer"><span>GLOBAL EXPRESS <i>·</i> {t('Shipment visibility, with care.', 'وضوح الشحنات، باهتمام.')}</span><a href={getPortalHref('app')}>{t('Staff sign in', 'دخول الموظفين')}</a></footer>
     {showRequest && selected && <RequestDialog shipment={selected} locale={locale} type={requestType} setType={setRequestType} reason={requestReason} setReason={setRequestReason} address={requestedAddress} setAddress={setRequestedAddress} date={requestedDate} setDate={setRequestedDate} busy={createRequest.isPending} close={() => setShowRequest(false)} submit={submitCustomerRequest}/>}
   </main>;
 }

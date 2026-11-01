@@ -159,9 +159,6 @@ export function DeliveryOperationsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [milestoneKey, setMilestoneKey] = useState("picked_up");
-  const [locationName, setLocationName] = useState("");
-  const [milestoneNotes, setMilestoneNotes] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [proofNotes, setProofNotes] = useState("");
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
@@ -169,7 +166,6 @@ export function DeliveryOperationsPanel({
   const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
   const [correctionReason, setCorrectionReason] = useState("");
   const isAdmin = auth.user?.role === "admin";
-  const canAddMilestone = status !== "delivered" && status !== "cancelled";
   const isProofDialogOpen = controlledProofDialogOpen ?? localProofDialogOpen;
   const setProofDialogOpen = (open: boolean) => {
     if (controlledProofDialogOpen === undefined) setLocalProofDialogOpen(open);
@@ -200,33 +196,8 @@ export function DeliveryOperationsPanel({
   }, [deliveryId, onProofStatusChange, t]);
   useEffect(() => { void load(); }, [load]);
 
-  const addMilestone = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await requestJson(`/api/deliveries/${deliveryId}/milestones`, {
-        method: "POST",
-        body: JSON.stringify({
-          milestoneKey,
-          locationName: locationName.trim() || undefined,
-          notes: milestoneNotes.trim() || undefined,
-        }),
-      });
-      setLocationName("");
-      setMilestoneNotes("");
-      setNotice(t("تم تسجيل المرحلة.", "Milestone recorded."));
-      await load();
-      onChanged?.();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("تعذر تسجيل المرحلة.", "Unable to record milestone."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const submitProof = async (event: FormEvent<HTMLFormElement>) => {
+    if (!proof || !isAdmin) return;
     event.preventDefault();
     setBusy(true);
     setError("");
@@ -240,13 +211,13 @@ export function DeliveryOperationsPanel({
           signatureSource: signatureDataUrl ? signatureSource : undefined,
           signatureDataUrl: signatureDataUrl ?? undefined,
           photoDataUrl: photoDataUrl ?? undefined,
-          correctionReason: proof ? correctionReason : undefined,
+          correctionReason,
         }),
       });
       setCorrectionReason("");
       setSignatureDataUrl(null);
       setPhotoDataUrl(null);
-      setNotice(t("تم حفظ إثبات التسليم.", "Proof of delivery saved."));
+      setNotice(t("تم حفظ تصحيح الإثبات.", "Proof correction saved."));
       await load();
       onChanged?.();
     } catch (err) {
@@ -259,7 +230,7 @@ export function DeliveryOperationsPanel({
   return <>
     <section className="delivery-operations-panel">
     <div className="panel-heading"><div><h2>{t("مراحل التسليم وإثباته", "Delivery milestones and proof")}</h2>
-      <p className="muted">{t("يجب تسجيل إثبات التسليم قبل تحويل الحالة إلى تم التسليم.", "Proof must be recorded before the shipment can be marked delivered.")}</p></div></div>
+      <p className="muted">{t("يسجل السائق المراحل والإثبات من بوابة السائق. يمكن للمسؤول تصحيح إثبات موجود.", "Drivers record milestones and proof in the driver portal. Administrators can correct existing proof.")}</p></div></div>
     {error && <div role="alert" className="notice notice-error">{error}</div>}
     {notice && <div role="status" className="notice notice-success">{notice}</div>}
     {loading ? <div className="compact-empty">{t("جارٍ تحميل سجل التسليم…", "Loading delivery history…")}</div> : <>
@@ -273,18 +244,6 @@ export function DeliveryOperationsPanel({
           </div>
         </li>)}
       </ol>
-      {canAddMilestone && <form className="delivery-milestone-form" onSubmit={addMilestone}>
-        <label>{t("المرحلة", "Milestone")}<select value={milestoneKey} onChange={(event) => setMilestoneKey(event.target.value)}>
-          <option value="picked_up">{stageLabels.picked_up[ar ? 0 : 1]}</option>
-          <option value="hub_arrived">{stageLabels.hub_arrived[ar ? 0 : 1]}</option>
-          <option value="hub_departed">{stageLabels.hub_departed[ar ? 0 : 1]}</option>
-          <option value="out_for_delivery">{stageLabels.out_for_delivery[ar ? 0 : 1]}</option>
-        </select></label>
-        <label>{t("المركز أو الموقع", "Hub or location")}<Input maxLength={160} value={locationName} onChange={(event) => setLocationName(event.target.value)} /></label>
-        <label className="delivery-milestone-notes">{t("ملاحظة", "Note")}<Input maxLength={1000} value={milestoneNotes} onChange={(event) => setMilestoneNotes(event.target.value)} /></label>
-        <Button type="submit" disabled={busy}>{t("تسجيل المرحلة", "Record milestone")}</Button>
-      </form>}
-
       <div className="delivery-proof-block">
         <div className="delivery-proof-compact">
           <div className="delivery-proof-compact-copy">
@@ -293,18 +252,11 @@ export function DeliveryOperationsPanel({
               : t("إثبات التسليم مطلوب", "Proof of delivery required")}</strong>
             <span>{proof
               ? t("تم حفظ سجل إثبات التسليم. افتح لعرض التفاصيل.", "Proof details are saved. Open to review them.")
-              : t("أضف اسم المستلم وتوقيعاً أو صورة قبل اعتماد التسليم.", "Add the recipient name and a signature or photo before marking delivered.")}</span>
+              : t("يجب على السائق المعيّن إرسال الإثبات من بوابة السائق قبل اعتماد التسليم.", "The assigned driver must submit proof from the driver portal before delivery can be confirmed.")}</span>
           </div>
-          <Button
-            type="button"
-            variant={proof ? "outline" : "default"}
-            disabled={loading || (status === "cancelled" && !proof)}
-            onClick={() => setProofDialogOpen(true)}
-          >
-            {proof
-              ? isAdmin ? t("عرض أو تصحيح الإثبات", "View or correct proof") : t("عرض الإثبات", "View proof")
-              : t("إضافة إثبات التسليم", "Add delivery proof")}
-          </Button>
+          {proof && <Button type="button" variant="outline" disabled={loading} onClick={() => setProofDialogOpen(true)}>
+            {isAdmin ? t("عرض أو تصحيح الإثبات", "View or correct proof") : t("عرض الإثبات", "View proof")}
+          </Button>}
         </div>
       </div>
     </>}
@@ -323,7 +275,9 @@ export function DeliveryOperationsPanel({
         </DialogHeader>
         <div className="delivery-proof-dialog-body">
           <p className="delivery-proof-requirement">
-            {t("لتغيير حالة الشحنة إلى تم التسليم، احفظ اسم المستلم مع توقيع أو صورة إثبات.", "To mark this shipment delivered, save the recipient name with a signature or delivery photo.")}
+            {proof
+              ? t("يحتفظ النظام بكل نسخة من الإثبات. يتطلب أي تصحيح سبباً ومراجعة مسؤول.", "All proof versions are retained. Corrections require a reason and administrator review.")
+              : t("لا يوجد إثبات بعد. يجب على السائق المعيّن إرساله من بوابة السائق قبل اعتماد التسليم.", "No proof has been submitted yet. The assigned driver must submit it from the driver portal before delivery can be confirmed.")}
           </p>
           {error && <div role="alert" className="notice notice-error">{error}</div>}
           {notice && <div role="status" className="notice notice-success">{notice}</div>}
@@ -339,11 +293,11 @@ export function DeliveryOperationsPanel({
                 {proof.photoDataUrl && <figure><img src={proof.photoDataUrl} alt={t("صورة إثبات التسليم", "Delivery proof photo")} /><figcaption>{t("صورة التسليم", "Delivery photo")}</figcaption></figure>}
               </div>
             </div>}
-            {(!proof || isAdmin) && status !== "cancelled" && <form className="delivery-proof-form" onSubmit={submitProof}>
-              <h3>{proof ? t("تصحيح إثبات التسليم", "Correct proof of delivery") : t("إضافة إثبات التسليم", "Add proof of delivery")}</h3>
-              {proof && <p className="muted">{t("سيُحفظ التصحيح كإصدار جديد مع الاحتفاظ بالسجل السابق.", "The correction will create a new version and preserve the previous record.")}</p>}
+            {proof && isAdmin && status !== "cancelled" && <form className="delivery-proof-form" onSubmit={submitProof}>
+              <h3>{t("تصحيح إثبات التسليم", "Correct proof of delivery")}</h3>
+              <p className="muted">{t("سيُحفظ التصحيح كإصدار جديد مع الاحتفاظ بالسجل السابق.", "The correction will create a new version and preserve the previous record.")}</p>
               <div className="form-grid">
-                <label>{t("اسم المستلم", "Recipient name")}<Input required minLength={2} maxLength={100} autoFocus={!proof} value={recipientName} onChange={(event) => setRecipientName(event.target.value)} /></label>
+                <label>{t("اسم المستلم", "Recipient name")}<Input required minLength={2} maxLength={100} value={recipientName} onChange={(event) => setRecipientName(event.target.value)} /></label>
                 <label className="wide">{t("ملاحظات التسليم", "Delivery notes")}<Textarea rows={2} maxLength={1000} value={proofNotes} onChange={(event) => setProofNotes(event.target.value)} /></label>
               </div>
               <div className="proof-input-grid">
@@ -357,13 +311,12 @@ export function DeliveryOperationsPanel({
                   {photoDataUrl && <img className="proof-upload-preview" src={photoDataUrl} alt={t("معاينة صورة التسليم", "Delivery photo preview")} />}
                 </label>
               </div>
-              {proof && <label>{t("سبب التصحيح (مطلوب)", "Correction reason (required)")}<Input required minLength={8} maxLength={500} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} /></label>}
+              <label>{t("سبب التصحيح (مطلوب)", "Correction reason (required)")}<Input required minLength={8} maxLength={500} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} /></label>
               <div className="modal-actions">
                 <Button type="button" variant="outline" onClick={() => setProofDialogOpen(false)} disabled={busy}>{t("إغلاق", "Close")}</Button>
-                <Button type="submit" disabled={busy || !recipientName.trim()}>{busy ? t("جارٍ الحفظ…", "Saving…") : proof ? t("حفظ التصحيح", "Save correction") : t("حفظ إثبات التسليم", "Save proof of delivery")}</Button>
+                <Button type="submit" disabled={busy || !recipientName.trim() || correctionReason.trim().length < 8}>{busy ? t("جارٍ الحفظ…", "Saving…") : t("حفظ التصحيح", "Save correction")}</Button>
               </div>
             </form>}
-            {status === "cancelled" && !proof && <p className="muted">{t("لا يمكن إضافة إثبات لشحنة ملغاة.", "Proof cannot be added to a cancelled shipment.")}</p>}
             {proof && !isAdmin && <div className="modal-actions">
               <Button type="button" variant="outline" onClick={() => setProofDialogOpen(false)}>{t("إغلاق", "Close")}</Button>
             </div>}

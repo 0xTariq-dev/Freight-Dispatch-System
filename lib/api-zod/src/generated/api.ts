@@ -347,7 +347,8 @@ export const ListDeliveriesResponseItem = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 export const ListDeliveriesResponse = zod.array(ListDeliveriesResponseItem)
 
@@ -397,7 +398,8 @@ export const CreateDeliveryResponse = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 
 
@@ -430,7 +432,8 @@ export const GetDeliveryResponse = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 
 
@@ -482,7 +485,8 @@ export const UpdateDeliveryResponse = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 
 
@@ -515,7 +519,8 @@ export const CancelDeliveryResponse = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 
 
@@ -552,7 +557,8 @@ export const UpdateDeliveryStatusResponse = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 
 
@@ -1071,7 +1077,8 @@ export const GetRecentDeliveriesResponseItem = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 export const GetRecentDeliveriesResponse = zod.array(GetRecentDeliveriesResponseItem)
 
@@ -1125,7 +1132,8 @@ export const GetDashboardPipelineResponseItem = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 })
 export const GetDashboardPipelineResponse = zod.array(GetDashboardPipelineResponseItem)
 
@@ -1173,7 +1181,8 @@ export const GetDashboardOperationsResponse = zod.object({
   "sourceLineItemIndex": zod.number().optional()
 })),
   "createdAt": zod.coerce.date(),
-  "receiptId": zod.number().nullish()
+  "receiptId": zod.number().nullish(),
+  "assignedDriverId": zod.string().nullable()
 }))
 })
 

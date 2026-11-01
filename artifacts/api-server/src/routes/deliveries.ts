@@ -94,6 +94,7 @@ function formatDelivery(d: typeof deliveriesTable.$inferSelect) {
     deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : null,
     lineItems,
     createdAt: d.createdAt.toISOString(),
+    assignedDriverId: d.assignedDriverId ?? null,
   };
 }
 

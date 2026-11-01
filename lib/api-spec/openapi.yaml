@@ -1847,7 +1847,7 @@ components:
 
     Delivery:
       type: object
-      required: [id, trackingNumber, clientId, clientName, originAddress, destinationAddress, status, totalAmount, lineItems, scheduledDate, createdAt]
+      required: [id, trackingNumber, clientId, clientName, originAddress, destinationAddress, status, totalAmount, lineItems, scheduledDate, createdAt, assignedDriverId]
       properties:
         id:                 { type: integer }
         trackingNumber:     { type: string }
@@ -1868,6 +1868,7 @@ components:
             $ref: "#/components/schemas/DeliveryLineItem"
         createdAt:          { type: string, format: date-time }
         receiptId:          { type: ["integer", "null"] }
+        assignedDriverId:    { type: ["string", "null"] }
 
     ShipmentReturn:
       type: object

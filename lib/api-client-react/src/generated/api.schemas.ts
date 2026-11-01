@@ -169,6 +169,8 @@ export interface Delivery {
   createdAt: string;
   /** @nullable */
   receiptId?: number | null;
+  /** @nullable */
+  assignedDriverId: string | null;
 }
 
 export type ShipmentReturnConditionStatus = typeof ShipmentReturnConditionStatus[keyof typeof ShipmentReturnConditionStatus];

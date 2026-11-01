@@ -23,6 +23,9 @@ import {
 } from "../lib/auth";
 import {
   getTrustedOrigin,
+  getPortalCookieDomain,
+  getPortalHost,
+  getSiblingPortalOrigin,
   getValidatedOidcRedirect,
 } from "../lib/auth-redirects";
 import { getEffectivePermissions } from "../lib/access-control";
@@ -44,12 +47,14 @@ function getRequestOrigin(req: Request, res: Response): string | null {
 }
 
 function setSessionCookie(res: Response, sid: string) {
+  const domain = getPortalCookieDomain();
   res.cookie(SESSION_COOKIE, sid, {
     httpOnly: true,
     secure: true,
     sameSite: "lax",
     path: "/",
     maxAge: SESSION_TTL,
+    ...(domain ? { domain } : {}),
   });
 }
 
@@ -242,7 +247,14 @@ router.get("/callback", async (req: Request, res: Response) => {
 
   const sid = await createSession(sessionData);
   setSessionCookie(res, sid);
-  res.redirect(303, "/");
+  const currentPortal = getPortalHost(new URL(origin).hostname);
+  const landingPortal = dbUser.role === "driver" ? "drivers" : "app";
+  const landingOrigin = getSiblingPortalOrigin(landingPortal, origin);
+  if (landingOrigin && currentPortal && currentPortal !== landingPortal) {
+    res.redirect(303, `${landingOrigin}/`);
+  } else {
+    res.redirect(303, "/");
+  }
 });
 
 router.get("/logout", async (req: Request, res: Response) => {

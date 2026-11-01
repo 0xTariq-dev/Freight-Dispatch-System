@@ -3,8 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@workspace/replit-auth-web';
 import { useLanguage } from '@/i18n';
 import {
-  getGetDriverWorkspaceQueryKey, getListDeliveriesQueryKey, useAssignDeliveryDriver,
-  useGetDriverWorkspace, useListDeliveries, useListEligibleDrivers, useRecordDriverMilestone,
+  getGetDriverWorkspaceQueryKey,
+  useGetDriverWorkspace, useRecordDriverMilestone,
   useReportDriverDeliveryFailure, useSubmitDriverProof,
 } from '@workspace/api-client-react';
 import type { DriverOfflineAction } from '@/lib/driver-offline-vault';
@@ -14,8 +14,9 @@ import {
   getPendingDriverActions, initializeDriverVault, isDriverVaultInitialized, isDriverVaultUnlocked, isDriverVaultWithinOfflineWindow,
   lockDriverVault, markDriverVaultOnline, removeSyncedDriverAction, unlockDriverVault,
 } from '@/lib/driver-offline-vault';
-import { ArrowRight, Check, CircleAlert, Cloud, CloudOff, Download, LocateFixed, LockKeyhole, PackageCheck, Phone, Radio, RefreshCw, ShieldCheck, Smartphone, Truck, UnlockKeyhole } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, Cloud, CloudOff, Download, LayoutDashboard, LocateFixed, LockKeyhole, LogOut, PackageCheck, Phone, Radio, RefreshCw, ShieldCheck, Smartphone, Truck, UnlockKeyhole } from 'lucide-react';
 import './driver-workspace.css';
+import { getPortalHref } from '@/lib/portal-routing';
 
 type GpsBits = { latitude?: number; longitude?: number; accuracyMeters?: number; gpsOverrideReason?: string };
 type CachedWorkspace = { shipments: DriverWorkspaceShipment[] };
@@ -45,11 +46,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const userId = auth.user?.id ?? localStorage.getItem('ge-driver-vault-user') ?? '';
   const userName = auth.user?.firstName ? `${auth.user.firstName} ${auth.user.lastName ?? ''}`.trim() : t('Driver', 'السائق');
   const authenticated = Boolean(auth.isAuthenticated && auth.user);
-  const canAssign = Boolean(auth.user?.role === 'admin' || auth.user?.permissions?.deliveries?.includes('manage'));
   const workspace = useGetDriverWorkspace({ query: { enabled: authenticated && !offlineOnly, queryKey: getGetDriverWorkspaceQueryKey(), retry: false } });
-  const deliveries = useListDeliveries(undefined, { query: { enabled: canAssign, queryKey: getListDeliveriesQueryKey() } });
-  const eligibleDrivers = useListEligibleDrivers({ query: { enabled: canAssign, queryKey: ['/api/drivers/eligible'] } });
-  const assign = useAssignDeliveryDriver();
   const milestoneMutation = useRecordDriverMilestone();
   const proofMutation = useSubmitDriverProof();
   const failureMutation = useReportDriverDeliveryFailure();
@@ -77,8 +74,6 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const [signatureSource, setSignatureSource] = useState<SaveDeliveryProofRequestSignatureSource | null>(null);
   const [failureReason, setFailureReason] = useState('');
   const [failureNotes, setFailureNotes] = useState('');
-  const [dispatchDelivery, setDispatchDelivery] = useState('');
-  const [dispatchDriver, setDispatchDriver] = useState('');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installReady, setInstallReady] = useState(false);
 
@@ -261,17 +256,6 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     if (installPrompt) { await installPrompt.prompt(); setInstallPrompt(null); }
     else setMessage(t('Use your browser menu and choose “Install app” or “Add to Home Screen”.', 'افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'));
   }
-  async function dispatch(event: React.FormEvent) {
-    event.preventDefault();
-    if (!dispatchDelivery) return;
-    try {
-      await assign.mutateAsync({ data: { deliveryId: Number(dispatchDelivery), driverUserId: dispatchDriver || null } });
-      setMessage(dispatchDriver ? t('Driver assigned to shipment.', 'تم تعيين السائق للشحنة.') : t('Driver assignment cleared.', 'تم إلغاء تعيين السائق.'));
-      await queryClient.invalidateQueries({ queryKey: getGetDriverWorkspaceQueryKey() });
-      await queryClient.invalidateQueries({ queryKey: getListDeliveriesQueryKey() });
-    } catch (err) { setError(err instanceof Error ? err.message : t('Assignment failed.', 'تعذّر حفظ التعيين.')); }
-  }
-
   if (!unlocked) {
     return <main className="driver-app" dir={dir}><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
       <section className="vault-card"><div className="vault-emblem"><LockKeyhole size={26}/></div><span className="driver-eyebrow">{t('ENCRYPTED OFFLINE ACCESS', 'وصول مشفّر دون اتصال')}</span><h1>{pinMode === 'initialize' ? t('Set up your offline vault', 'إعداد الخزنة دون اتصال') : t('Unlock your driver workspace', 'فتح مساحة عمل السائق')}</h1>
@@ -289,18 +273,15 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   return <main className="driver-app" dir={dir}>
     <header className="driver-header"><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
       <div className={`driver-connectivity ${offline ? 'is-offline' : ''}`}>{offline ? <CloudOff size={16}/> : <Cloud size={16}/>}<span>{offline ? t('Offline mode', 'دون اتصال') : t('Connected', 'متصل')}</span></div>
+      {auth.user?.role === 'admin' && <a className="driver-lock" href={getPortalHref('app')} aria-label={t('Open staff app', 'فتح تطبيق الموظفين')}><LayoutDashboard size={16}/><span>{t('Staff app', 'تطبيق الموظفين')}</span></a>}
       <button className="driver-install" onClick={install} aria-label={t('Install driver app', 'تثبيت تطبيق السائق')}><Download size={16}/><span>{installReady ? t('Install app', 'تثبيت التطبيق') : t('Install', 'تثبيت')}</span></button>
       <button className="driver-lock" onClick={() => { lockDriverVault(); setUnlocked(false); }}><LockKeyhole size={16}/><span>{t('Lock', 'قفل')}</span></button>
+      {authenticated && <button className="driver-lock" onClick={() => void auth.logout()} aria-label={t('Sign out', 'تسجيل الخروج')}><LogOut size={16}/><span>{t('Sign out', 'تسجيل الخروج')}</span></button>}
     </header>
     <section className="driver-welcome"><div><span className="driver-eyebrow">{t('TODAY’S ROUTE', 'مسار اليوم')}</span><h1>{t('Good day', 'مرحبًا')}, {userName.split(' ')[0]}.</h1><p>{offline ? t('Your last encrypted assignment list is available below.', 'قائمة التعيينات المشفّرة الأخيرة متاحة أدناه.') : t('Your assigned active shipments, ready for the next milestone.', 'الشحنات النشطة المعيّنة لك جاهزة لتحديث المرحلة التالية.')}</p></div><div className="route-indicator"><Radio size={18}/><span>{shipments.length} {t('active', 'نشطة')} <i>·</i> {pending.length} {t('queued', 'بانتظار المزامنة')}</span></div></section>
     {message && <div className="driver-message" role="status"><Check size={16}/>{message}<button onClick={() => setMessage('')} aria-label={t('Dismiss message', 'إغلاق الرسالة')}>×</button></div>}
     {error && <div className="driver-error driver-notice" role="alert"><CircleAlert size={16}/>{error}<button onClick={() => setError('')} aria-label={t('Dismiss error', 'إغلاق الخطأ')}>×</button></div>}
     {pending.length > 0 && <div className="sync-banner"><div><CloudOff size={18}/><span><b>{pending.length} {t(pending.length === 1 ? 'action waiting to sync' : 'actions waiting to sync', pending.length === 1 ? 'تحديث بانتظار المزامنة' : 'تحديثات بانتظار المزامنة')}</b><small>{t('Encrypted on this device', 'مشفّرة على هذا الجهاز')}</small></span></div><button disabled={offline} onClick={() => void syncQueue()}><RefreshCw size={15}/>{t('Sync now', 'زامن الآن')}</button></div>}
-    {canAssign && <section className="dispatch-panel"><div className="dispatch-title"><div><span className="driver-eyebrow">{t('DISPATCH', 'إدارة التوزيع')}</span><h2>{t('Driver assignment', 'تعيين السائق')}</h2></div><span>{t('DELIVERIES · MANAGE', 'الشحنات · إدارة')}</span></div>
-      <form onSubmit={dispatch}><label>{t('Shipment', 'الشحنة')}<select required value={dispatchDelivery} onChange={(e) => setDispatchDelivery(e.target.value)}><option value="">{t('Choose shipment', 'اختر شحنة')}</option>{(deliveries.data ?? []).filter((d) => d.status !== 'delivered' && d.status !== 'cancelled').map((d) => <option key={d.id} value={d.id}>{d.trackingNumber} — {d.clientName}</option>)}</select></label>
-        <label>{t('Driver', 'السائق')}<select value={dispatchDriver} onChange={(e) => setDispatchDriver(e.target.value)}><option value="">{t('Unassign driver', 'إلغاء تعيين السائق')}</option>{(eligibleDrivers.data ?? []).map((driver) => <option key={driver.id} value={driver.id}>{driver.name}{driver.email ? ` · ${driver.email}` : ''}</option>)}</select></label>
-        <button className="driver-primary" disabled={!dispatchDelivery || assign.isPending}>{t('Save assignment', 'حفظ التعيين')}<ArrowRight size={16}/></button></form>
-    </section>}
     {shipments.length ? <section className="driver-shipment-list"><div className="driver-section-head"><div><span className="driver-eyebrow">{t('ASSIGNED ACTIVE', 'الشحنات النشطة المعيّنة')}</span><h2>{t('Shipments in your care', 'الشحنات بعهدتك')}</h2></div><span>{shipments.length.toString().padStart(2, '0')}</span></div>
       {shipments.map((shipment) => <DriverShipmentCard key={shipment.id} shipment={shipment} selected={selected?.id === shipment.id} onSelect={() => setSelected(selected?.id === shipment.id ? null : shipment)} onMilestone={submitMilestone} gpsReason={gpsReason} setGpsReason={setGpsReason} notes={notes} setNotes={setNotes} onProof={submitProof} proofName={proofName} setProofName={setProofName} proofNotes={proofNotes} setProofNotes={setProofNotes} proofPhoto={proofPhoto} selectPhoto={selectPhoto} proofSignature={proofSignature} signatureSource={signatureSource} onSignatureChange={(data, source) => { setProofSignature(data ?? ''); setSignatureSource(source); }} selectSignature={selectSignature} onFailure={submitFailure} failureReason={failureReason} setFailureReason={setFailureReason} failureNotes={failureNotes} setFailureNotes={setFailureNotes} pending={pending} locale={document.documentElement.lang} t={t}/>)}
     </section> : <section className="driver-empty"><PackageCheck size={27}/><h2>{t('No active assignments', 'لا توجد تعيينات نشطة')}</h2><p>{t('New assigned shipments will appear here when dispatch updates your route.', 'ستظهر الشحنات الجديدة هنا بعد تحديث الموزّع لمسارك.')}</p></section>}

@@ -26,4 +26,6 @@ export interface Delivery {
   createdAt: Date;
   /** @nullable */
   receiptId?: number | null;
+  /** @nullable */
+  assignedDriverId: string | null;
 }
