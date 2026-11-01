@@ -22,6 +22,19 @@ This is an initial, non-exhaustive list based on a brief browse. Add newly disco
 | Existing routes | Replace old routes without redirects. Existing bookmarks and direct links to old paths will no longer work after cutover. |
 | Offline-data cutover | Require queued driver work to sync before cutover; drivers then initialize the offline workspace again from the new origin. |
 
+### Shared UI and design-language rules
+
+The portals may have different workflows and navigation, but they must still look and behave like one Global Express product.
+
+- **Keep one visual system.** Use the existing Global Express and Askolo/ReUI design tokens and shared components for typography, colors, spacing, surfaces, borders, radii, shadows, buttons, forms, cards, tables, dialogs, and menus. Extend a shared component when a new portal needs a variant; do not create parallel portal-specific versions of the same control.
+- **Keep portal shells distinct, not visually unrelated.** Staff, driver, and customer shells may arrange navigation differently for their jobs, but must share the existing brand, type scale, component styling, and interaction conventions.
+- **Preserve both themes.** All portal screens must work in light and dark mode. Dark mode keeps the chosen black/gray palette rather than shifting to a navy/blue theme. Use theme tokens for card surfaces, shadows, status colors, and text contrast.
+- **Preserve language direction.** Arabic screens use RTL and English screens use LTR. Use the app's locale/direction context and logical CSS properties; do not hard-code left/right positioning. Translate new visible text and format dates, numbers, and currency using the active locale.
+- **Reuse interaction patterns.** Use the shared app toast for transient feedback and the app's ReUI confirmation dialogs for consequential actions. Keep dropdowns anchored to their trigger, and reuse the app's breadcrumb, table, pagination, and form patterns. Do not introduce browser-native confirmation or alert dialogs.
+- **Meet the existing responsive and accessibility baseline.** Check keyboard access, visible focus, labels, contrast, touch targets, and mobile layouts. Avoid unintended horizontal overflow; verify the driver PWA's touch and offline states as well as desktop views.
+- **Keep shared meaning consistent.** Reuse the established icon for the same action or module across portals; do not use one icon for unrelated concepts. Keep normalized status labels consistent across staff, driver, and customer views.
+- **Do not add dependencies or design systems for portal separation.** Prefer the components and libraries already in the app; document an exception before introducing a new UI dependency.
+
 ### Preserve existing access rules
 
 - Keep the customer guest tracking and approved-account access flows already defined. Guest tracking remains limited to one verified shipment's status and timeline; customers use their own approved account access for broader capabilities.
@@ -115,6 +128,7 @@ Make the existing staff, driver, and customer experiences feel like parts of one
 - [ ] **Implement the agreed portal separation baseline.** Create separate staff, driver, and customer shells on the agreed subdomains in the shared application; route users to role-based home screens; allow only admins to switch between staff and driver portals; use portal-specific navigation; replace current routes without redirects.
 - [ ] **Resolve portal-origin rollout constraints before cutover.** Confirm domain/deployment routing, authentication and session boundaries, API origin protections, role-to-home behavior, and safe handling of existing driver PWA/offline data.
 - [ ] **Keep shipment assignment in the staff app and move proof capture to drivers.** Staff can assign shipments from the staff portal; drivers capture and sync proof of delivery in the driver portal; preserve the audited admin-correction flow in staff.
+- [ ] **Apply the shared UI and design-language rules to every portal.** Reuse the current tokens and components; preserve themes, RTL/LTR behavior, shared feedback patterns, accessibility, responsive layouts, and consistent icon/status meanings.
 - [ ] **Driver workspace, customer requests, access control, and customer access use inconsistent design language.** Align layout, navigation, typography, components, responsive behavior, and interaction feedback with the established app design.
 - [ ] **Staff, driver, and customer boundaries must remain enforced.** Verify server-side permissions and customer data isolation independently of portal shell and navigation.
 - [ ] **Repeated icon usage is confusing.** Inventory duplicated or ambiguous icons, establish consistent meanings, and use the same icon for the same action or module across portals.
@@ -124,6 +138,7 @@ Make the existing staff, driver, and customer experiences feel like parts of one
 - Users land in the correct portal and can reach only the modules appropriate to their access.
 - Staff, driver, and customer portal subdomains serve their intended shells; old routes are removed only after affected links and offline-data users are accounted for.
 - Staff can assign shipments without entering driver mode; drivers can submit required proof from their own portal; admin corrections remain auditable.
+- All three portals pass the shared design checks in Arabic/RTL and English/LTR, light and dark themes, and desktop and mobile layouts.
 - The three portals share the app's visual and interaction language while preserving role-specific navigation.
 - Icon meaning is consistent and does not rely on context to distinguish unrelated actions.
 
@@ -149,3 +164,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | 2026-11-01 | Created from the latest user review. All stages are not started; root causes are not yet confirmed. |
 | 2026-11-01 | Added the agreed portal separation baseline and rollout constraints: shared app with distinct shells, separate subdomains, role-based landing, admin-only staff/driver switching, portal-specific navigation, and no redirects from old routes. |
 | 2026-11-01 | Confirmed `app`, `drivers`, and `customers` host labels; staff-default landing for custom roles; shared staff/driver sign-in; sync-before-reinitialize offline cutover; staff-owned shipment assignment; and driver-owned proof capture. |
+| 2026-11-01 | Added shared design-language rules for tokens/components, themes, RTL/LTR, interactions, responsive accessibility, icons, and cross-portal status consistency. |
