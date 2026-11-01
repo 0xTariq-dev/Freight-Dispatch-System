@@ -12,3 +12,4 @@
 - [API Zod and Replit schema push](api-zod-and-schema-push.md) — declare Zod directly in isolated server packages; keep nullable OIDC subjects in a partial unique index to avoid destructive push prompts.
 - [Exception SLA center](exception-sla-center.md) — shared queue for four exception types, admin-configurable thresholds, shared acknowledgments, and automatic clearing.
 - [Customer portal and driver workflow](customer-portal-driver-workflow.md) — customer tracking uses verification and approval; drivers use assigned jobs, an offline-capable PWA, and per-update GPS.
+- [Global Express email integration](global-express-email-integration.md) — use the connected Replit Resend connector SDK for customer emails rather than a direct API key.

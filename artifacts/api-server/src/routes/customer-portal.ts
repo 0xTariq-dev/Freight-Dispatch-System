@@ -333,6 +333,7 @@ async function issueTrackingCode(
       to: match.email,
       subject: "Global Express verification code",
       text: `Your Global Express verification code is ${code}. It expires in 10 minutes. If you did not request it, ignore this email.`,
+      idempotencyKey: `portal-otp-${codeHash}`,
     });
     res.status(202).json({ message: "If the tracking details match, a verification code will be sent to the registered email." });
   } catch (error) {
@@ -549,6 +550,7 @@ router.post("/customer-portal/auth/request-link", async (req, res): Promise<void
           text: purpose === "activation"
             ? `Your customer portal access is approved. Set a password and sign in using this secure link: ${portalUrl}\nThe link expires in 20 minutes.`
             : `Use this secure link to sign in to Global Express: ${portalUrl}\nThe link expires in 20 minutes.`,
+          idempotencyKey: `portal-link-${hashToken(rawToken)}`,
         });
       } catch (error) {
         await db.delete(customerPortalAuthTokensTable)

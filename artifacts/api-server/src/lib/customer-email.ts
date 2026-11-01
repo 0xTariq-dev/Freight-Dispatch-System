@@ -1,8 +1,9 @@
 import { and, eq, lte } from "drizzle-orm";
 import { db, deliveriesTable, clientsTable, notificationOutboxTable, receiptsTable } from "@workspace/db";
+import { ReplitConnectors } from "@replit/connectors-sdk";
 import { logger } from "./logger";
 
-const RESEND_ENDPOINT = "https://api.resend.com/emails";
+const connectors = new ReplitConnectors();
 const MAX_ATTEMPTS = 6;
 let workerTimer: ReturnType<typeof setInterval> | undefined;
 let processing = false;
@@ -11,19 +12,34 @@ type EmailMessage = {
   to: string;
   subject: string;
   text: string;
+  idempotencyKey?: string;
 };
 
 function safeEmailErrorCode(error: unknown): string {
   if (error instanceof Error && /^resend_http_[1-5]\d{2}$/.test(error.message)) return error.message;
-  if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) return "email_provider_timeout";
+  if (error instanceof Error && (error.message === "email_provider_timeout"
+    || error.name === "AbortError" || error.name === "TimeoutError")) return "email_provider_timeout";
   return "email_provider_unavailable";
 }
 
-function getSenderConfiguration(): { apiKey: string; from: string } | null {
-  const apiKey = process.env.RESEND_API_KEY;
+async function withEmailTimeout<T>(operation: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("email_provider_timeout")), 10_000);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function getSenderConfiguration(): { from: string } | null {
   const from = process.env.RESEND_FROM_EMAIL;
-  if (!apiKey || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) return null;
-  return { apiKey, from };
+  if (!from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) return null;
+  return { from };
 }
 
 export function getCustomerPortalUrl(path: string): string | null {
@@ -49,20 +65,18 @@ async function sendEmail(message: EmailMessage): Promise<void> {
   const config = getSenderConfiguration();
   if (!config) throw new Error("email_provider_not_configured");
 
-  const response = await fetch(RESEND_ENDPOINT, {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (message.idempotencyKey) headers["Idempotency-Key"] = message.idempotencyKey;
+  const response = await withEmailTimeout(connectors.proxy("resend", "/emails", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${config.apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
+    headers,
+    body: {
       from: config.from,
       to: [message.to],
       subject: message.subject,
       text: message.text,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
+    },
+  }));
   if (!response.ok) throw new Error(`resend_http_${response.status}`);
 }
 
@@ -154,7 +168,12 @@ async function processOutboxBatch(): Promise<void> {
 
     for (const message of messages) {
       try {
-        await sendEmail({ to: message.recipientEmail, subject: message.subject, text: message.textBody });
+        await sendEmail({
+          to: message.recipientEmail,
+          subject: message.subject,
+          text: message.textBody,
+          idempotencyKey: `customer-outbox-${message.id}`,
+        });
         await db.update(notificationOutboxTable)
           .set({
             status: "sent",
