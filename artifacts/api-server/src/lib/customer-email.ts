@@ -1,4 +1,5 @@
 import { and, eq, lte } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
 import { db, deliveriesTable, clientsTable, notificationOutboxTable, receiptsTable } from "@workspace/db";
 import { ReplitConnectors } from "@replit/connectors-sdk";
 import { logger } from "./logger";
@@ -7,6 +8,8 @@ const connectors = new ReplitConnectors();
 const MAX_ATTEMPTS = 6;
 let workerTimer: ReturnType<typeof setInterval> | undefined;
 let processing = false;
+const EMAIL_ADDRESS_PATTERN = /^[^\s<>\r\n@]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+let senderProfileCache: { emailAddress: string | null; expiresAt: number } | undefined;
 
 type EmailMessage = {
   to: string;
@@ -16,7 +19,8 @@ type EmailMessage = {
 };
 
 function safeEmailErrorCode(error: unknown): string {
-  if (error instanceof Error && /^resend_http_[1-5]\d{2}$/.test(error.message)) return error.message;
+  if (error instanceof Error && /^gmail_http_[1-5]\d{2}$/.test(error.message)) return error.message;
+  if (error instanceof Error && error.message === "email_invalid_recipient") return error.message;
   if (error instanceof Error && (error.message === "email_provider_timeout"
     || error.name === "AbortError" || error.name === "TimeoutError")) return "email_provider_timeout";
   return "email_provider_unavailable";
@@ -36,10 +40,30 @@ async function withEmailTimeout<T>(operation: Promise<T>): Promise<T> {
   }
 }
 
-function getSenderConfiguration(): { from: string } | null {
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (!from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) return null;
-  return { from };
+async function getGmailSenderEmail(): Promise<string | null> {
+  const now = Date.now();
+  if (senderProfileCache && senderProfileCache.expiresAt > now) {
+    return senderProfileCache.emailAddress;
+  }
+
+  try {
+    const response = await withEmailTimeout(connectors.proxy("google-mail", "/gmail/v1/users/me/profile", {
+      method: "GET",
+    }));
+    if (!response.ok) {
+      senderProfileCache = { emailAddress: null, expiresAt: now + 30_000 };
+      return null;
+    }
+    const profile = await response.json() as { emailAddress?: unknown };
+    const emailAddress = typeof profile.emailAddress === "string" && EMAIL_ADDRESS_PATTERN.test(profile.emailAddress)
+      ? profile.emailAddress
+      : null;
+    senderProfileCache = { emailAddress, expiresAt: now + (emailAddress ? 5 * 60_000 : 30_000) };
+    return emailAddress;
+  } catch {
+    senderProfileCache = { emailAddress: null, expiresAt: Date.now() + 30_000 };
+    return null;
+  }
 }
 
 export function getCustomerPortalUrl(path: string): string | null {
@@ -62,22 +86,49 @@ export function getCustomerPortalUrl(path: string): string | null {
 }
 
 async function sendEmail(message: EmailMessage): Promise<void> {
-  const config = getSenderConfiguration();
-  if (!config) throw new Error("email_provider_not_configured");
+  if (!EMAIL_ADDRESS_PATTERN.test(message.to)) throw new Error("email_invalid_recipient");
+  const senderEmail = await getGmailSenderEmail();
+  if (!senderEmail) throw new Error("email_provider_not_configured");
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (message.idempotencyKey) headers["Idempotency-Key"] = message.idempotencyKey;
-  const response = await withEmailTimeout(connectors.proxy("resend", "/emails", {
+  const messageKey = message.idempotencyKey ?? randomUUID();
+  const messageKeyDigest = createHash("sha256").update(messageKey).digest("hex");
+  const stableMessageId = `global-express-${messageKeyDigest}@${senderEmail.split("@")[1]}`;
+  const search = new URLSearchParams({
+    q: `in:sent rfc822msgid:${stableMessageId}`,
+    maxResults: "1",
+  });
+  const sentCheck = await withEmailTimeout(connectors.proxy(
+    "google-mail",
+    `/gmail/v1/users/me/messages?${search.toString()}`,
+    { method: "GET" },
+  ));
+  if (!sentCheck.ok) throw new Error(`gmail_http_${sentCheck.status}`);
+  const sentPayload = await sentCheck.json() as { messages?: Array<{ id?: string }> };
+  if (Array.isArray(sentPayload.messages) && sentPayload.messages.length > 0) return;
+
+  const cleanSubject = message.subject.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+  const encodedSubject = /[^\x20-\x7e]/.test(cleanSubject)
+    ? `=?UTF-8?B?${Buffer.from(cleanSubject, "utf8").toString("base64")}?=`
+    : cleanSubject;
+  const encodedBody = Buffer.from(message.text, "utf8").toString("base64")
+    .match(/.{1,76}/g)?.join("\r\n") ?? "";
+  const rfc822Message = [
+    `From: ${senderEmail}`,
+    `To: ${message.to}`,
+    `Subject: ${encodedSubject}`,
+    `Message-ID: <${stableMessageId}>`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    encodedBody,
+  ].join("\r\n");
+  const raw = Buffer.from(rfc822Message, "utf8").toString("base64url");
+  const response = await withEmailTimeout(connectors.proxy("google-mail", "/gmail/v1/users/me/messages/send", {
     method: "POST",
-    headers,
-    body: {
-      from: config.from,
-      to: [message.to],
-      subject: message.subject,
-      text: message.text,
-    },
+    body: { raw },
   }));
-  if (!response.ok) throw new Error(`resend_http_${response.status}`);
+  if (!response.ok) throw new Error(`gmail_http_${response.status}`);
 }
 
 export async function sendCustomerPortalEmail(message: EmailMessage): Promise<void> {
@@ -138,7 +189,7 @@ export async function enqueueReceiptCustomerEmail(
 }
 
 async function processOutboxBatch(): Promise<void> {
-  if (processing || !getSenderConfiguration()) return;
+  if (processing || !(await getGmailSenderEmail())) return;
   processing = true;
   try {
     const now = new Date();
@@ -156,7 +207,7 @@ async function processOutboxBatch(): Promise<void> {
           lte(notificationOutboxTable.nextAttemptAt, now),
         ))
         .orderBy(notificationOutboxTable.id)
-        .limit(10)
+        .limit(4)
         .for("update", { skipLocked: true });
       for (const row of rows) {
         await tx.update(notificationOutboxTable)
@@ -234,7 +285,7 @@ export function startCustomerEmailOutboxWorker(): void {
 }
 
 export async function hasCustomerEmailConfiguration(): Promise<boolean> {
-  return Boolean(getSenderConfiguration() && getCustomerPortalUrl("portal"));
+  return Boolean(getCustomerPortalUrl("portal") && await getGmailSenderEmail());
 }
 
 export function notificationEventKey(prefix: string, entityId: string | number, eventId: string | number): string {

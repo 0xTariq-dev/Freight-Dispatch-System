@@ -120,9 +120,7 @@ import type {
   SaveDeliveryProofRequest,
   ShipmentReturn,
   StaffCustomerShipmentRequest,
-  StripeSyncRequest,
   SubmitDriverProof201,
-  SyncStripeTransactions200,
   UpdateAccessRole200,
   UpdateAccessRoleRequest,
   UpdateStaffAccount200,
@@ -7049,77 +7047,6 @@ export function useDownloadReconciliationImport<TData = Awaited<ReturnType<typeo
 
 
 
-
-export const getSyncStripeTransactionsUrl = () => {
-
-
-
-
-  return `/api/reconciliation/providers/stripe/sync`
-}
-
-/**
- * @summary Sync Stripe payments and refunds
- */
-export const syncStripeTransactions = async (stripeSyncRequest: StripeSyncRequest, options?: RequestInit): Promise<SyncStripeTransactions200> => {
-
-  return customFetch<SyncStripeTransactions200>(getSyncStripeTransactionsUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(stripeSyncRequest)
-  }
-);}
-
-
-
-
-
-export const getSyncStripeTransactionsMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncStripeTransactions>>, TError,{data: BodyType<StripeSyncRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof syncStripeTransactions>>, TError,{data: BodyType<StripeSyncRequest>}, TContext> => {
-
-const mutationKey = ['syncStripeTransactions'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncStripeTransactions>>, {data: BodyType<StripeSyncRequest>}> = (props) => {
-          const {data} = props ?? {};
-
-          return  syncStripeTransactions(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SyncStripeTransactionsMutationResult = NonNullable<Awaited<ReturnType<typeof syncStripeTransactions>>>
-    export type SyncStripeTransactionsMutationBody = BodyType<StripeSyncRequest>
-    export type SyncStripeTransactionsMutationError = ErrorType<void>
-
-    /**
- * @summary Sync Stripe payments and refunds
- */
-export const useSyncStripeTransactions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncStripeTransactions>>, TError,{data: BodyType<StripeSyncRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
- ): UseMutationResult<
-        Awaited<ReturnType<typeof syncStripeTransactions>>,
-        TError,
-        {data: BodyType<StripeSyncRequest>},
-        TContext
-      > => {
-      return useMutation(getSyncStripeTransactionsMutationOptions(options));
-    }
 
 export const getLookUpPaymobTransactionUrl = () => {
 

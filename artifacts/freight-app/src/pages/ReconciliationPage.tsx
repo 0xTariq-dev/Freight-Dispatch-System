@@ -59,12 +59,6 @@ export default function ReconciliationPage() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [receipts, setReceipts] = useState<ReceiptChoice[]>([]);
   const [imports, setImports] = useState<ImportRecord[]>([]);
-  const [from, setFrom] = useState(() => {
-    const date = new Date();
-    date.setDate(date.getDate() - 30);
-    return date.toISOString().slice(0, 10);
-  });
-  const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymobReference, setPaymobReference] = useState("");
   const [receiptSelection, setReceiptSelection] = useState<Record<number, string>>({});
   const [pendingMatch, setPendingMatch] = useState<Transaction | null>(null);
@@ -117,7 +111,7 @@ export default function ReconciliationPage() {
   }[status] ?? status);
   const sourceName = (source: string) => ({
     bank_csv: t("كشف بنكي", "Bank CSV"),
-    stripe: "Stripe",
+    stripe: t("Stripe (قديم)", "Stripe (legacy)"),
     paymob: "Paymob",
   }[source] ?? source);
 
@@ -139,24 +133,6 @@ export default function ReconciliationPage() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("تعذر استيراد الملف.", "Unable to import statement."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const syncStripe = async () => {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await requestJson<{ insertedCount: number }>("/api/reconciliation/providers/stripe/sync", {
-        method: "POST",
-        body: JSON.stringify({ from, to }),
-      });
-      setNotice(t(`تمت مزامنة ${result.insertedCount} معاملة من Stripe.`, `Synced ${result.insertedCount} Stripe transactions.`));
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("تعذرت مزامنة Stripe.", "Stripe sync failed."));
     } finally {
       setBusy(false);
     }
@@ -245,12 +221,6 @@ export default function ReconciliationPage() {
         </li>)}</ul>
       </article>
       <article className="reconciliation-source-card">
-        <h2>Stripe</h2>
-        <p>{t("مزامنة معاملات الدفع والاسترداد من حساب Stripe للفترة المختارة. تُجلب حتى 1,000 معاملة لكل نوع في المزامنة.", "Sync payment and refund transactions from Stripe for the selected range. Each sync reads up to 1,000 entries of each type.")}</p>
-        <div className="reconciliation-date-range"><label>{t("من", "From")}<Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>{t("إلى", "To")}<Input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label></div>
-        <Button type="button" onClick={() => void syncStripe()} disabled={busy}>{t("مزامنة Stripe", "Sync Stripe")}</Button>
-      </article>
-      <article className="reconciliation-source-card">
         <h2>Paymob</h2>
         <p>{t("ابحث برقم الطلب أو المرجع التجاري؛ يوفر Paymob استعلاماً بالمرجع وليس موجزاً عاماً بالفترة.", "Look up by order or merchant reference; Paymob exposes reference inquiries rather than a general date feed.")}</p>
         <label>{t("مرجع الطلب أو المعاملة", "Order or transaction reference")}<Input value={paymobReference} maxLength={120} onChange={(event) => setPaymobReference(event.target.value)} /></label>
@@ -261,7 +231,7 @@ export default function ReconciliationPage() {
     <section className="reconciliation-transactions">
       <div className="panel-heading"><div><h2>{t("المعاملات الخارجية", "External transactions")}</h2><p className="muted">{t("طابق كل معاملة مع إيصال، أو تجاهلها إذا لم تكن مرتبطة.", "Match each transaction to a receipt, or dismiss it if it is unrelated.")}</p></div>
         <select aria-label={t("تصفية حسب المصدر", "Filter by source")} value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
-          <option value="all">{t("كل المصادر", "All sources")}</option><option value="bank_csv">Bank CSV</option><option value="stripe">Stripe</option><option value="paymob">Paymob</option>
+          <option value="all">{t("كل المصادر", "All sources")}</option><option value="bank_csv">Bank CSV</option><option value="stripe">{t("Stripe (قديم)", "Stripe (legacy)")}</option><option value="paymob">Paymob</option>
         </select>
       </div>
       {loading ? <div className="compact-empty">{t("جارٍ تحميل المعاملات…", "Loading transactions…")}</div> : <div className="reconciliation-table-wrap">

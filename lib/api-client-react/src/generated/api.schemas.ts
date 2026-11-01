@@ -902,11 +902,6 @@ export interface ReconciliationImportRequest {
   fileBase64: string;
 }
 
-export interface StripeSyncRequest {
-  from: string;
-  to: string;
-}
-
 export interface PaymobLookupRequest {
   /**
      * @minLength 1
@@ -1446,8 +1441,6 @@ export type ListReconciliationImports200Item = { [key: string]: unknown };
 export type ImportReconciliationCsv200 = { [key: string]: unknown };
 
 export type ImportReconciliationCsv201 = { [key: string]: unknown };
-
-export type SyncStripeTransactions200 = { [key: string]: unknown };
 
 export type LookUpPaymobTransaction200 = { [key: string]: unknown };
 

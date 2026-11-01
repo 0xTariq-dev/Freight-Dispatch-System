@@ -1,10 +1,10 @@
 ---
 name: Global Express email integration
-description: The application's customer emails use the connected Replit Resend API integration.
+description: The application's customer emails use the connected Gmail API integration.
 ---
 
-Use the connected Replit Resend API through its connectors SDK for customer OTPs, account links, and notification outbox delivery. The user chose this instead of a direct API key and approved the SDK despite no verifiable public package-license metadata at the time.
+Use the connected Gmail API through Replit's connectors SDK for customer OTPs, account links, and notification outbox delivery. Messages are sent from the connected mailbox; avoid logging recipient addresses or message contents.
 
-**Why:** Avoid a separate Resend API key while following the user's selected integration.
+**Why:** The user chose Gmail instead of domain-based email providers to avoid requiring a purchased sender domain.
 
-**How to apply:** Preserve this connector path for email-related changes. Ask before replacing it with direct-key authentication.
+**How to apply:** Preserve the outbox and use Gmail's messages.send API. Include a stable Message-ID and check the Sent folder before retrying because Gmail sends are not idempotent. Confirm before sending one-off test messages.

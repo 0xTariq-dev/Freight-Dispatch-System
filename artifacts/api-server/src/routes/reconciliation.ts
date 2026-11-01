@@ -21,10 +21,6 @@ const importSchema = z.object({
   mimeType: z.enum(["text/csv", "text/plain", "application/vnd.ms-excel"]),
   fileBase64: z.string().min(1).max(7_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
 });
-const stripeSyncSchema = z.object({
-  from: z.iso.date(),
-  to: z.iso.date(),
-});
 const paymobLookupSchema = z.object({
   reference: z.string().trim().min(1).max(120),
 });
@@ -40,15 +36,6 @@ function checkProviderLimit(key: string, limit: number, windowMs: number): boole
   if (current.count >= limit) return false;
   current.count += 1;
   return true;
-}
-
-function stripeMinorUnitFactor(currency: string): number {
-  const code = currency.toUpperCase();
-  if (["BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"].includes(code)) {
-    return 1;
-  }
-  if (["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"].includes(code)) return 1000;
-  return 100;
 }
 
 function csvRows(text: string): string[][] {
@@ -391,147 +378,6 @@ router.post("/reconciliation/imports", async (req, res): Promise<void> => {
     rowCount: created.insertedCount,
     expiresAt: created.statement.expiresAt,
   });
-});
-
-router.post("/reconciliation/providers/stripe/sync", async (req, res): Promise<void> => {
-  const userId = req.user?.id ?? "unknown";
-  if (!checkProviderLimit(`stripe:${userId}`, 5, 60 * 60 * 1000)) {
-    res.status(429).json({ error: "Stripe sync limit reached. Try again later." });
-    return;
-  }
-  const parsed = stripeSyncSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Provide a valid date range" });
-    return;
-  }
-  const start = new Date(`${parsed.data.from}T00:00:00.000Z`);
-  const end = new Date(`${parsed.data.to}T23:59:59.999Z`);
-  if (start > end || end.getTime() - start.getTime() > 366 * 24 * 60 * 60 * 1000) {
-    res.status(400).json({ error: "Date range must be ordered and no longer than 366 days" });
-    return;
-  }
-  const secret = process.env.STRIPE_SECRET_KEY;
-  if (!secret) {
-    res.status(503).json({ error: "Stripe reconciliation is not configured" });
-    return;
-  }
-  let startingAfter = "";
-  let insertedCount = 0;
-  const receiptCandidates = await loadReceiptCandidates();
-  try {
-    for (let page = 0; page < 10; page += 1) {
-      const url = new URL("https://api.stripe.com/v1/charges");
-      url.searchParams.set("limit", "100");
-      url.searchParams.set("created[gte]", String(Math.floor(start.getTime() / 1000)));
-      url.searchParams.set("created[lte]", String(Math.floor(end.getTime() / 1000)));
-      if (startingAfter) url.searchParams.set("starting_after", startingAfter);
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${secret}` },
-        signal: AbortSignal.timeout(12_000),
-      });
-      if (!response.ok) {
-        req.log.warn({ status: response.status }, "Stripe reconciliation request rejected");
-        res.status(502).json({ error: "Stripe could not provide transactions for that range" });
-        return;
-      }
-      const payload = await response.json() as {
-        data?: Array<{
-          id?: string; amount?: number; currency?: string;
-          created?: number; paid?: boolean; refunded?: boolean; description?: string | null;
-          metadata?: Record<string, string>; failure_code?: string | null;
-        }>;
-        has_more?: boolean;
-      };
-      const charges = Array.isArray(payload.data) ? payload.data : [];
-      for (const charge of charges) {
-        if (!charge.id || !Number.isFinite(charge.amount) || !Number.isFinite(charge.created)) continue;
-        const currency = (charge.currency || "egp").toUpperCase();
-        const major = stripeMinorUnitFactor(currency);
-        const reference = charge.metadata?.receipt_number || charge.metadata?.receiptNumber || null;
-        if (charge.paid && !charge.failure_code) {
-          const transaction = await saveTransaction({
-            source: "stripe",
-            externalId: charge.id,
-            reference,
-            occurredAt: new Date(charge.created! * 1000),
-            amount: charge.amount! / major,
-            currency,
-            direction: "payment",
-            description: charge.description?.slice(0, 300) ?? null,
-          }, receiptCandidates);
-          if (transaction) insertedCount += 1;
-        }
-      }
-      if (!payload.has_more || charges.length === 0) break;
-      startingAfter = charges.at(-1)?.id ?? "";
-      if (!startingAfter) break;
-    }
-
-    startingAfter = "";
-    for (let page = 0; page < 10; page += 1) {
-      const url = new URL("https://api.stripe.com/v1/refunds");
-      url.searchParams.set("limit", "100");
-      url.searchParams.set("created[gte]", String(Math.floor(start.getTime() / 1000)));
-      url.searchParams.set("created[lte]", String(Math.floor(end.getTime() / 1000)));
-      if (startingAfter) url.searchParams.set("starting_after", startingAfter);
-      const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${secret}` },
-        signal: AbortSignal.timeout(12_000),
-      });
-      if (!response.ok) {
-        req.log.warn({ status: response.status }, "Stripe refund reconciliation request rejected");
-        res.status(502).json({ error: "Stripe could not provide refunds for that range" });
-        return;
-      }
-      const payload = await response.json() as {
-        data?: Array<{
-          id?: string;
-          amount?: number;
-          currency?: string;
-          created?: number;
-          status?: string;
-          charge?: string | { id?: string };
-          description?: string | null;
-          metadata?: Record<string, string>;
-        }>;
-        has_more?: boolean;
-      };
-      const refunds = Array.isArray(payload.data) ? payload.data : [];
-      for (const refund of refunds) {
-        if (refund.status !== "succeeded" || !refund.id || !Number.isFinite(refund.amount) || !Number.isFinite(refund.created)) continue;
-        const currency = (refund.currency || "egp").toUpperCase();
-        const chargeId = typeof refund.charge === "string" ? refund.charge : refund.charge?.id;
-        const reference = refund.metadata?.receipt_number || refund.metadata?.receiptNumber || chargeId || null;
-        const transaction = await saveTransaction({
-          source: "stripe",
-          externalId: refund.id,
-          reference,
-          occurredAt: new Date(refund.created! * 1000),
-          amount: refund.amount! / stripeMinorUnitFactor(currency),
-          currency,
-          direction: "refund",
-          description: refund.description?.slice(0, 300) ?? "Stripe refund",
-        }, receiptCandidates);
-        if (transaction) insertedCount += 1;
-      }
-      if (!payload.has_more || refunds.length === 0) break;
-      startingAfter = refunds.at(-1)?.id ?? "";
-      if (!startingAfter) break;
-    }
-  } catch (error) {
-    req.log.error({ err: error, userId }, "Stripe reconciliation sync failed");
-    res.status(502).json({ error: "Stripe sync failed; try again shortly" });
-    return;
-  }
-  await db.insert(auditEventsTable).values({
-    actorUserId: req.user?.id ?? null,
-    action: "reconciliation.provider_synced",
-    entityType: "provider",
-    entityId: 0,
-    entityLabel: "Stripe",
-    details: { source: "stripe", from: parsed.data.from, to: parsed.data.to, insertedCount },
-  });
-  res.json({ source: "stripe", insertedCount });
 });
 
 router.post("/reconciliation/providers/paymob/lookup", async (req, res): Promise<void> => {

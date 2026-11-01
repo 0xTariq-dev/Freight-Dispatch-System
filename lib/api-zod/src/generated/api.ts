@@ -2439,17 +2439,6 @@ export const DownloadReconciliationImportResponse = zod.unknown()
 
 
 /**
- * @summary Sync Stripe payments and refunds
- */
-export const SyncStripeTransactionsBody = zod.object({
-  "from": zod.coerce.date(),
-  "to": zod.coerce.date()
-})
-
-export const SyncStripeTransactionsResponse = zod.record(zod.string(), zod.unknown())
-
-
-/**
  * @summary Look up a Paymob order reference
  */
 export const lookUpPaymobTransactionBodyReferenceMax = 120;

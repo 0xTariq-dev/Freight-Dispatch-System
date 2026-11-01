@@ -1693,23 +1693,6 @@ paths:
             text/csv:
               schema: { type: string, format: binary }
         "404": { description: File missing or expired }
-  /reconciliation/providers/stripe/sync:
-    post:
-      operationId: syncStripeTransactions
-      tags: [reconciliation]
-      summary: Sync Stripe payments and refunds
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/StripeSyncRequest" }
-      responses:
-        "200":
-          description: Stripe sync result
-          content:
-            application/json:
-              schema: { type: object, additionalProperties: true }
-        "503": { description: Stripe is not configured }
   /reconciliation/providers/paymob/lookup:
     post:
       operationId: lookUpPaymobTransaction
@@ -2451,12 +2434,6 @@ components:
         originalFileName: { type: string, maxLength: 180 }
         mimeType: { type: string, enum: [text/csv, text/plain, application/vnd.ms-excel] }
         fileBase64: { type: string, maxLength: 7000000 }
-    StripeSyncRequest:
-      type: object
-      required: [from, to]
-      properties:
-        from: { type: string, format: date }
-        to: { type: string, format: date }
     PaymobLookupRequest:
       type: object
       required: [reference]
