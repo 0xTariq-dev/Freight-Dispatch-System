@@ -23,7 +23,7 @@ import {
 } from "../lib/auth";
 import {
   getTrustedOrigin,
-  getPortalCookieDomain,
+  getPortalCookieDomainForHost,
   getPortalHost,
   getSiblingPortalOrigin,
   getValidatedOidcRedirect,
@@ -46,8 +46,8 @@ function getRequestOrigin(req: Request, res: Response): string | null {
   }
 }
 
-function setSessionCookie(res: Response, sid: string) {
-  const domain = getPortalCookieDomain();
+function setSessionCookie(res: Response, sid: string, hostname: string) {
+  const domain = getPortalCookieDomainForHost(hostname);
   res.cookie(SESSION_COOKIE, sid, {
     httpOnly: true,
     secure: true,
@@ -246,7 +246,7 @@ router.get("/callback", async (req: Request, res: Response) => {
   };
 
   const sid = await createSession(sessionData);
-  setSessionCookie(res, sid);
+  setSessionCookie(res, sid, new URL(origin).hostname);
   const currentPortal = getPortalHost(new URL(origin).hostname);
   const landingPortal = dbUser.role === "driver" ? "drivers" : "app";
   const landingOrigin = getSiblingPortalOrigin(landingPortal, origin);
@@ -264,7 +264,7 @@ router.get("/logout", async (req: Request, res: Response) => {
   const config = await getOidcConfig();
 
   const sid = getSessionId(req);
-  await clearSession(res, sid);
+  await clearSession(res, sid, req);
 
   const endSessionUrl = oidc.buildEndSessionUrl(config, {
     client_id: process.env.REPL_ID!,
@@ -349,6 +349,8 @@ router.post("/mobile-auth/logout", async (req: Request, res: Response) => {
 });
 
 router.post("/auth/local/login", async (req: Request, res: Response) => {
+  const origin = getRequestOrigin(req, res);
+  if (!origin) return;
   const remoteKey = req.ip || req.socket.remoteAddress || "unknown";
   const now = Date.now();
   const currentLimit = localLoginAttempts.get(remoteKey);
@@ -413,7 +415,7 @@ router.post("/auth/local/login", async (req: Request, res: Response) => {
   };
 
   const sid = await createSession(sessionData);
-  setSessionCookie(res, sid);
+  setSessionCookie(res, sid, new URL(origin).hostname);
   res.json({ user: sessionData.user });
 });
 

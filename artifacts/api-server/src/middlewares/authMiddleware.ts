@@ -12,6 +12,7 @@ import {
   type SessionData,
 } from "../lib/auth";
 import { getEffectivePermissions } from "../lib/access-control";
+import { getPortalHost, getTrustedOrigin } from "../lib/auth-redirects";
 
 declare global {
   namespace Express {
@@ -65,6 +66,16 @@ export async function authMiddleware(
     return this.user != null;
   } as Request["isAuthenticated"];
 
+  try {
+    const hostname = new URL(getTrustedOrigin(req.headers)).hostname;
+    if (getPortalHost(hostname) === "customers") {
+      next();
+      return;
+    }
+  } catch {
+    // The downstream route/auth checks report untrusted hosts.
+  }
+
   const sid = getSessionId(req);
   if (!sid) {
     next();
@@ -73,14 +84,14 @@ export async function authMiddleware(
 
   const session = await getSession(sid);
   if (!session?.user?.id) {
-    await clearSession(res, sid);
+    await clearSession(res, sid, req);
     next();
     return;
   }
 
   const refreshed = await refreshIfExpired(sid, session);
   if (!refreshed) {
-    await clearSession(res, sid);
+    await clearSession(res, sid, req);
     next();
     return;
   }
@@ -91,7 +102,7 @@ export async function authMiddleware(
     .where(eq(usersTable.id, refreshed.user.id))
     .limit(1);
   if (!storedUser || !storedUser.isActive) {
-    await clearSession(res, sid);
+    await clearSession(res, sid, req);
     next();
     return;
   }

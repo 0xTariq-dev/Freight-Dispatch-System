@@ -199,6 +199,9 @@ export function DeliveryOperationsPanel({
   const submitProof = async (event: FormEvent<HTMLFormElement>) => {
     if (!proof || !isAdmin) return;
     event.preventDefault();
+    const savedSignatureSource = proof.signatureSource === "drawn" || proof.signatureSource === "uploaded"
+      ? proof.signatureSource
+      : undefined;
     setBusy(true);
     setError("");
     setNotice("");
@@ -208,9 +211,9 @@ export function DeliveryOperationsPanel({
         body: JSON.stringify({
           recipientName,
           notes: proofNotes,
-          signatureSource: signatureDataUrl ? signatureSource : undefined,
-          signatureDataUrl: signatureDataUrl ?? undefined,
-          photoDataUrl: photoDataUrl ?? undefined,
+          signatureSource: signatureDataUrl ? signatureSource : savedSignatureSource,
+          signatureDataUrl: signatureDataUrl ?? proof.signatureDataUrl ?? undefined,
+          photoDataUrl: photoDataUrl ?? proof.photoDataUrl ?? undefined,
           correctionReason,
         }),
       });

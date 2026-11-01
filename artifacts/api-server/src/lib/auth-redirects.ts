@@ -33,6 +33,16 @@ export function getPortalCookieDomain(env: NodeJS.ProcessEnv = process.env): str
   return rootDomain ? `.${rootDomain}` : undefined;
 }
 
+export function getPortalCookieDomainForHost(
+  hostname: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const portal = getPortalHost(hostname, env);
+  return portal === "app" || portal === "drivers"
+    ? getPortalCookieDomain(env)
+    : undefined;
+}
+
 export function getPortalHost(
   hostname: string,
   env: NodeJS.ProcessEnv = process.env,
