@@ -16,6 +16,9 @@ import { userHasPermission } from "../lib/access-control";
 
 const router: IRouter = Router();
 const shipmentIdSchema = z.coerce.number().int().positive();
+const DRIVER_RATE_WINDOW_MS = 10 * 60_000;
+const DRIVER_RATE_MAX_BUCKETS = 10_000;
+const driverRateBuckets = new Map<string, { count: number; resetAt: number }>();
 const assignmentSchema = z.object({
   deliveryId: z.number().int().positive(),
   driverUserId: z.string().min(1).nullable().optional(),
@@ -96,6 +99,31 @@ const milestoneLabels: Record<string, string> = {
   delivered: "Delivered",
   failed_delivery: "Delivery attempt failed",
 };
+
+function allowDriverAction(userId: string, deliveryId: number, action: string, maxCount: number): boolean {
+  const now = Date.now();
+  const key = `${action}:${userId}:${deliveryId}`;
+  const bucket = driverRateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    if (!bucket && driverRateBuckets.size >= DRIVER_RATE_MAX_BUCKETS) {
+      for (const [bucketKey, value] of driverRateBuckets) {
+        if (value.resetAt <= now) driverRateBuckets.delete(bucketKey);
+      }
+      if (driverRateBuckets.size >= DRIVER_RATE_MAX_BUCKETS) return false;
+    }
+    driverRateBuckets.set(key, { count: 1, resetAt: now + DRIVER_RATE_WINDOW_MS });
+  } else if (bucket.count >= maxCount) {
+    return false;
+  } else {
+    bucket.count += 1;
+  }
+  return true;
+}
+
+function respondRateLimited(res: import("express").Response): void {
+  res.setHeader("Retry-After", String(DRIVER_RATE_WINDOW_MS / 1000));
+  res.status(429).json({ error: "Too many delivery updates. Try again later." });
+}
 
 function safeOccurredAt(value: string): Date | null {
   const occurredAt = new Date(value);
@@ -300,6 +328,10 @@ router.post("/driver/shipments/:id/milestones", async (req, res): Promise<void> 
     res.status(400).json({ error: parsed.success ? "Invalid shipment id" : parsed.error.issues[0]?.message ?? "Invalid milestone" });
     return;
   }
+  if (!allowDriverAction(req.user.id, id.data, "milestone", 30)) {
+    respondRateLimited(res);
+    return;
+  }
   const occurredAt = safeOccurredAt(parsed.data.occurredAt);
   if (!occurredAt) {
     res.status(400).json({ error: "Milestone time must be within the last seven days and not in the future" });
@@ -404,6 +436,10 @@ router.post("/driver/shipments/:id/proof", async (req, res): Promise<void> => {
   }
   if (!id.success || !parsed.success) {
     res.status(400).json({ error: parsed.success ? "Invalid shipment id" : parsed.error.issues[0]?.message ?? "Invalid proof" });
+    return;
+  }
+  if (!allowDriverAction(req.user.id, id.data, "proof", 5)) {
+    respondRateLimited(res);
     return;
   }
   const occurredAt = safeOccurredAt(parsed.data.occurredAt);
@@ -520,6 +556,10 @@ router.post("/driver/shipments/:id/failed-deliveries", async (req, res): Promise
   }
   if (!id.success || !parsed.success) {
     res.status(400).json({ error: parsed.success ? "Invalid shipment id" : parsed.error.issues[0]?.message ?? "Invalid report" });
+    return;
+  }
+  if (!allowDriverAction(req.user.id, id.data, "failed-delivery", 10)) {
+    respondRateLimited(res);
     return;
   }
   const occurredAt = safeOccurredAt(parsed.data.occurredAt);

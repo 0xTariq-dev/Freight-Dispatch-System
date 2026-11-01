@@ -27,6 +27,8 @@ const DATABASE_VERSION = 1;
 const METADATA_STORE = 'metadata';
 const RECORD_STORE = 'records';
 const OFFLINE_AUTH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_QUEUED_ACTIONS = 30;
+const MAX_QUEUED_BYTES = 30_000_000;
 const PBKDF2_ITERATIONS = 310_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -161,13 +163,14 @@ export async function initializeDriverVault(pin: string, userId: string): Promis
     }
     const salt = crypto.getRandomValues(new Uint8Array(16)).buffer;
     const key = await deriveKey(pin, salt);
-    const verifier = await encryptRecord(key, 'verifier', { version: 1, userId });
+    const lastOnlineAt = Date.now();
+    const verifier = await encryptRecord(key, 'verifier', { version: 1, userId, lastOnlineAt });
     await saveMetadata(database, {
       key: 'metadata',
       userId,
       salt,
       verifier,
-      lastOnlineAt: Date.now(),
+      lastOnlineAt,
     });
     unlockedKey = key;
     unlockedUserId = userId;
@@ -176,15 +179,16 @@ export async function initializeDriverVault(pin: string, userId: string): Promis
   }
 }
 
-export async function unlockDriverVault(pin: string, userId: string): Promise<boolean> {
+export async function unlockDriverVault(pin: string, userId: string, allowExpiredAfterOnlineValidation = false): Promise<boolean> {
   const database = await openVault();
   try {
     const metadata = await readMetadata(database);
     if (!metadata || metadata.userId !== userId) return false;
-    if (Date.now() - metadata.lastOnlineAt > OFFLINE_AUTH_MAX_AGE_MS) return false;
     const key = await deriveKey(pin, metadata.salt);
-    const verifier = await decryptRecord<{ version: number; userId: string }>(key, metadata.verifier);
-    if (verifier.version !== 1 || verifier.userId !== userId) return false;
+    const verifier = await decryptRecord<{ version: number; userId: string; lastOnlineAt: number }>(key, metadata.verifier);
+    const age = Date.now() - verifier.lastOnlineAt;
+    if (verifier.version !== 1 || verifier.userId !== userId || !Number.isFinite(verifier.lastOnlineAt)
+      || (!allowExpiredAfterOnlineValidation && (age < -5 * 60_000 || age > OFFLINE_AUTH_MAX_AGE_MS))) return false;
     unlockedKey = key;
     unlockedUserId = userId;
     return true;
@@ -195,13 +199,34 @@ export async function unlockDriverVault(pin: string, userId: string): Promise<bo
   }
 }
 
+export async function isDriverVaultWithinOfflineWindow(userId: string): Promise<boolean> {
+  if (!isDriverVaultUnlocked(userId)) return false;
+  const key = requireUnlockedKey(userId);
+  const database = await openVault();
+  try {
+    const metadata = await readMetadata(database);
+    if (!metadata || metadata.userId !== userId) return false;
+    const verifier = await decryptRecord<{ version: number; userId: string; lastOnlineAt: number }>(key, metadata.verifier);
+    const age = Date.now() - verifier.lastOnlineAt;
+    return verifier.version === 1 && verifier.userId === userId && Number.isFinite(verifier.lastOnlineAt)
+      && age >= -5 * 60_000 && age <= OFFLINE_AUTH_MAX_AGE_MS;
+  } catch {
+    return false;
+  } finally {
+    database.close();
+  }
+}
+
 export async function markDriverVaultOnline(userId: string): Promise<void> {
   if (!isDriverVaultUnlocked(userId)) return;
+  const key = requireUnlockedKey(userId);
+  const lastOnlineAt = Date.now();
   const database = await openVault();
   try {
     const metadata = await readMetadata(database);
     if (metadata?.userId === userId) {
-      await saveMetadata(database, { ...metadata, lastOnlineAt: Date.now() });
+      const verifier = await encryptRecord(key, 'verifier', { version: 1, userId, lastOnlineAt });
+      await saveMetadata(database, { ...metadata, lastOnlineAt, verifier });
     }
   } finally {
     database.close();
@@ -220,7 +245,12 @@ export async function enqueueDriverAction(action: DriverOfflineAction, userId: s
   const key = requireUnlockedKey(userId);
   const existing = (await readEncryptedRecord<DriverOfflineAction[]>(key, 'queue')) ?? [];
   if (existing.some((queued) => queued.id === action.id)) return;
-  await saveEncryptedRecord(key, 'queue', [...existing, action]);
+  const next = [...existing, action];
+  const queueSize = encoder.encode(JSON.stringify(next)).byteLength;
+  if (next.length > MAX_QUEUED_ACTIONS || queueSize > MAX_QUEUED_BYTES) {
+    throw new Error('Offline queue is full. Connect and sync before adding more updates.');
+  }
+  await saveEncryptedRecord(key, 'queue', next);
 }
 
 export async function getPendingDriverActions(userId: string): Promise<DriverOfflineAction[]> {
@@ -230,7 +260,23 @@ export async function getPendingDriverActions(userId: string): Promise<DriverOff
 export async function removeSyncedDriverAction(actionId: string, userId: string): Promise<void> {
   const key = requireUnlockedKey(userId);
   const existing = (await readEncryptedRecord<DriverOfflineAction[]>(key, 'queue')) ?? [];
-  await saveEncryptedRecord(key, 'queue', existing.filter((action) => action.id !== actionId));
+  const remaining = existing.filter((action) => action.id !== actionId);
+  if (remaining.length) {
+    await saveEncryptedRecord(key, 'queue', remaining);
+    return;
+  }
+  const database = await openVault();
+  try {
+    const transaction = database.transaction(RECORD_STORE, 'readwrite');
+    transaction.objectStore(RECORD_STORE).delete('queue');
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(new Error('Unable to remove synced proof files'));
+      transaction.onabort = () => reject(new Error('Unable to remove synced proof files'));
+    });
+  } finally {
+    database.close();
+  }
 }
 
 export function lockDriverVault(): void {

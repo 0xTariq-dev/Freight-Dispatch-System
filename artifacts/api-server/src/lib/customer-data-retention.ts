@@ -7,6 +7,7 @@ import {
   deliveryFailuresTable,
   deliveryMilestonesTable,
 } from "@workspace/db";
+import { logger } from "./logger";
 
 let timer: ReturnType<typeof setInterval> | undefined;
 let cleaning = false;
@@ -43,12 +44,11 @@ async function cleanupExpiredData(): Promise<void> {
       .where(lt(customerPortalAuthTokensTable.expiresAt, new Date(now.getTime() - 7 * 24 * 60 * 60_000)));
     await db.delete(customerPortalSessionsTable)
       .where(lt(customerPortalSessionsTable.expiresAt, now));
-  } catch (error) {
-    console.error(JSON.stringify({
-      level: "error",
+  } catch {
+    logger.error({
       event: "customer_data_retention_cleanup_failed",
-      errorCode: error instanceof Error ? error.message.slice(0, 80) : "retention_cleanup_failed",
-    }));
+      errorCode: "retention_cleanup_failed",
+    }, "Customer data retention cleanup failed");
   } finally {
     cleaning = false;
   }

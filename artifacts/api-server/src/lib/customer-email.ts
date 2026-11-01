@@ -1,5 +1,6 @@
 import { and, eq, lte } from "drizzle-orm";
 import { db, deliveriesTable, clientsTable, notificationOutboxTable, receiptsTable } from "@workspace/db";
+import { logger } from "./logger";
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
 const MAX_ATTEMPTS = 6;
@@ -11,6 +12,12 @@ type EmailMessage = {
   subject: string;
   text: string;
 };
+
+function safeEmailErrorCode(error: unknown): string {
+  if (error instanceof Error && /^resend_http_[1-5]\d{2}$/.test(error.message)) return error.message;
+  if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) return "email_provider_timeout";
+  return "email_provider_unavailable";
+}
 
 function getSenderConfiguration(): { apiKey: string; from: string } | null {
   const apiKey = process.env.RESEND_API_KEY;
@@ -160,7 +167,7 @@ async function processOutboxBatch(): Promise<void> {
           .where(eq(notificationOutboxTable.id, message.id));
       } catch (error) {
         const attempt = message.attempts;
-        const errorCode = error instanceof Error ? error.message.slice(0, 80) : "email_send_failed";
+        const errorCode = safeEmailErrorCode(error);
         const terminal = attempt >= MAX_ATTEMPTS;
         const retryDelay = Math.min(60, 2 ** attempt) * 60_000;
         await db.update(notificationOutboxTable)
@@ -170,13 +177,12 @@ async function processOutboxBatch(): Promise<void> {
             lastErrorCode: errorCode,
           })
           .where(eq(notificationOutboxTable.id, message.id));
-        console.error(JSON.stringify({
-          level: "error",
+        logger.error({
           event: "customer_email_delivery_failed",
           outboxId: message.id,
           attempt,
           errorCode,
-        }));
+        }, "Customer notification email delivery failed");
       }
     }
 
@@ -190,12 +196,11 @@ async function processOutboxBatch(): Promise<void> {
         eq(notificationOutboxTable.status, "failed"),
         lte(notificationOutboxTable.createdAt, new Date(Date.now() - 7 * 24 * 60 * 60_000)),
       ));
-  } catch (error) {
-    console.error(JSON.stringify({
-      level: "error",
+  } catch {
+    logger.error({
       event: "customer_email_outbox_worker_failed",
-      errorCode: error instanceof Error ? error.message.slice(0, 80) : "outbox_worker_failed",
-    }));
+      errorCode: "outbox_worker_failed",
+    }, "Customer email outbox batch failed");
   } finally {
     processing = false;
   }

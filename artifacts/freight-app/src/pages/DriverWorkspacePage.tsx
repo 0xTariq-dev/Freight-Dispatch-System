@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@workspace/replit-auth-web';
+import { useLanguage } from '@/i18n';
 import {
   getGetDriverWorkspaceQueryKey, getListDeliveriesQueryKey, useAssignDeliveryDriver,
   useGetDriverWorkspace, useListDeliveries, useListEligibleDrivers, useRecordDriverMilestone,
@@ -9,8 +10,8 @@ import {
 import type { DriverOfflineAction } from '@/lib/driver-offline-vault';
 import type { DriverMilestoneRequestMilestoneKey, DriverProofRequest, DriverWorkspaceShipment, SaveDeliveryProofRequestSignatureSource } from '@workspace/api-client-react';
 import {
-  cacheDriverWorkspace, clearDriverVault, enqueueDriverAction, getCachedDriverWorkspace,
-  getPendingDriverActions, initializeDriverVault, isDriverVaultInitialized, isDriverVaultUnlocked,
+  cacheDriverWorkspace, enqueueDriverAction, getCachedDriverWorkspace,
+  getPendingDriverActions, initializeDriverVault, isDriverVaultInitialized, isDriverVaultUnlocked, isDriverVaultWithinOfflineWindow,
   lockDriverVault, markDriverVaultOnline, removeSyncedDriverAction, unlockDriverVault,
 } from '@/lib/driver-offline-vault';
 import { ArrowRight, Check, CircleAlert, Cloud, CloudOff, Download, LocateFixed, LockKeyhole, PackageCheck, Phone, Radio, RefreshCw, ShieldCheck, Smartphone, Truck, UnlockKeyhole } from 'lucide-react';
@@ -18,18 +19,19 @@ import './driver-workspace.css';
 
 type GpsBits = { latitude?: number; longitude?: number; accuracyMeters?: number; gpsOverrideReason?: string };
 type CachedWorkspace = { shipments: DriverWorkspaceShipment[] };
+type Translate = (english: string, arabic: string) => string;
 
 function uniqueId() { return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
-async function getGps(reason: string): Promise<GpsBits> {
+async function getGps(reason: string, t: Translate): Promise<GpsBits> {
   if (!navigator.geolocation) {
-    if (!reason.trim()) throw new Error('Add a reason when location is unavailable.');
+    if (!reason.trim()) throw new Error(t('Add a reason when location is unavailable.', 'أضف سببًا عند تعذّر تحديد الموقع.'));
     return { gpsOverrideReason: reason.trim() };
   }
   try {
     const pos = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 }));
     return { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracyMeters: Math.round(pos.coords.accuracy) };
   } catch {
-    if (!reason.trim()) throw new Error('Location was unavailable. Add a reason to continue.');
+    if (!reason.trim()) throw new Error(t('Location was unavailable. Add a reason to continue.', 'تعذّر تحديد الموقع. أضف سببًا للمتابعة.'));
     return { gpsOverrideReason: reason.trim() };
   }
 }
@@ -37,8 +39,11 @@ async function getGps(reason: string): Promise<GpsBits> {
 export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOnly?: boolean }) {
   const auth = useAuth();
   const queryClient = useQueryClient();
+  const { locale } = useLanguage();
+  const t = useCallback<Translate>((en, arText) => locale === 'ar' ? arText : en, [locale]);
+  const dir = locale === 'ar' ? 'rtl' : 'ltr';
   const userId = auth.user?.id ?? localStorage.getItem('ge-driver-vault-user') ?? '';
-  const userName = auth.user?.firstName ? `${auth.user.firstName} ${auth.user.lastName ?? ''}`.trim() : 'Driver';
+  const userName = auth.user?.firstName ? `${auth.user.firstName} ${auth.user.lastName ?? ''}`.trim() : t('Driver', 'السائق');
   const authenticated = Boolean(auth.isAuthenticated && auth.user);
   const canAssign = Boolean(auth.user?.role === 'admin' || auth.user?.permissions?.deliveries?.includes('manage'));
   const workspace = useGetDriverWorkspace({ query: { enabled: authenticated && !offlineOnly, queryKey: getGetDriverWorkspaceQueryKey(), retry: false } });
@@ -55,7 +60,6 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   proofSyncRef.current = proofMutation.mutateAsync;
   failureSyncRef.current = failureMutation.mutateAsync;
   const [unlocked, setUnlocked] = useState(() => isDriverVaultUnlocked(userId));
-  const [vaultExists, setVaultExists] = useState(false);
   const [pin, setPin] = useState('');
   const [pinMode, setPinMode] = useState<'unlock' | 'initialize'>('unlock');
   const [cached, setCached] = useState<CachedWorkspace | null>(null);
@@ -78,14 +82,15 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installReady, setInstallReady] = useState(false);
 
-  const shipments = useMemo(() => offline || offlineOnly ? cached?.shipments ?? [] : workspace.data?.shipments ?? [], [offline, offlineOnly, cached, workspace.data]);
-  const t = (en: string, arText: string) => document.documentElement.lang === 'ar' ? arText : en;
-  const dir = document.documentElement.dir || 'ltr';
+  const shipments = useMemo(() => offline || offlineOnly || workspace.isError
+    ? cached?.shipments ?? [] : workspace.data?.shipments ?? [], [offline, offlineOnly, workspace.isError, cached, workspace.data]);
+  const canInitializeVault = authenticated && !offline && !offlineOnly
+    && workspace.isFetchedAfterMount && !workspace.isFetching && !workspace.isError;
 
   useEffect(() => {
     if (userId) {
       localStorage.setItem('ge-driver-vault-user', userId);
-      void isDriverVaultInitialized(userId).then((value) => { setVaultExists(value); if (!value) setPinMode('initialize'); });
+      void isDriverVaultInitialized(userId).then((value) => { if (!value) setPinMode('initialize'); });
     }
   }, [userId]);
   useEffect(() => {
@@ -102,14 +107,33 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     }
   }, []);
   useEffect(() => {
-    if (!authenticated || !userId || !unlocked || !workspace.data || offline) return;
+    if (!authenticated || !userId || !unlocked || !workspace.data || offline
+      || !workspace.isFetchedAfterMount || workspace.isFetching || workspace.isError) return;
     void (async () => { await cacheDriverWorkspace(workspace.data, userId); await markDriverVaultOnline(userId); setCached(workspace.data); })().catch(() => undefined);
-  }, [authenticated, userId, unlocked, workspace.data, offline]);
+  }, [authenticated, userId, unlocked, workspace.data, workspace.isFetchedAfterMount, workspace.isFetching, workspace.isError, offline]);
   useEffect(() => {
     if (!unlocked || !userId) return;
     void getCachedDriverWorkspace<CachedWorkspace>(userId).then(setCached).catch(() => undefined);
     void getPendingDriverActions(userId).then(setPending).catch(() => undefined);
   }, [unlocked, userId]);
+  useEffect(() => {
+    if (!unlocked || !userId) return;
+    let checking = false;
+    const checkWindow = async () => {
+      if (checking || await isDriverVaultWithinOfflineWindow(userId)) return;
+      checking = true;
+      lockDriverVault();
+      setUnlocked(false);
+      setError(t('Offline access expired. Sign in online and unlock again to refresh it.', 'انتهت صلاحية الوصول دون اتصال. سجّل الدخول عبر الإنترنت ثم افتح الخزنة لتجديدها.'));
+      checking = false;
+    };
+    const interval = window.setInterval(() => void checkWindow(), 60_000);
+    document.addEventListener('visibilitychange', checkWindow);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', checkWindow);
+    };
+  }, [unlocked, userId, t]);
 
   const refreshVault = useCallback(async () => {
     if (!userId || !unlocked) return;
@@ -119,72 +143,85 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const syncQueue = useCallback(async () => {
     if (!navigator.onLine || !userId || !unlocked) return;
     const queue = await getPendingDriverActions(userId);
+    if (!queue.length) return;
+    let syncedAny = false;
+    let failed = false;
     for (const action of queue) {
       try {
         if (action.kind === 'milestone') await milestoneSyncRef.current({ id: action.deliveryId, data: action.payload as never });
         else if (action.kind === 'failure') await failureSyncRef.current({ id: action.deliveryId, data: action.payload as never });
         else await proofSyncRef.current({ id: action.deliveryId, data: action.payload as never });
         await removeSyncedDriverAction(action.id, userId);
-      } catch { break; }
+        syncedAny = true;
+      } catch { failed = true; break; }
     }
-    await markDriverVaultOnline(userId);
+    if (syncedAny) await markDriverVaultOnline(userId);
     await refreshVault();
-    await queryClient.invalidateQueries({ queryKey: getGetDriverWorkspaceQueryKey() });
-    setMessage('Offline actions synchronized. Local proof data was removed after successful sync.');
-  }, [userId, unlocked, refreshVault, queryClient]);
+    if (syncedAny) {
+      await queryClient.invalidateQueries({ queryKey: getGetDriverWorkspaceQueryKey() });
+      setMessage(t('Offline actions synchronized. Synced proof files were removed from this device.', 'تمت مزامنة التحديثات وحُذفت ملفات الإثبات التي تمت مزامنتها من هذا الجهاز.'));
+    } else if (failed) {
+      setError(t('Sync paused. Pending actions remain encrypted on this device.', 'توقفت المزامنة. ما زالت التحديثات المعلّقة مشفّرة على هذا الجهاز.'));
+    }
+  }, [userId, unlocked, refreshVault, queryClient, t]);
   useEffect(() => { if (!offline && unlocked) void syncQueue(); }, [offline, unlocked, syncQueue]);
 
   async function unlock(event: React.FormEvent) {
     event.preventDefault(); setError('');
-    if (!userId) { setError('A driver account could not be identified for this offline vault. Sign in online once.'); return; }
+    if (!userId) { setError(t('A driver account could not be identified for this offline vault. Sign in online once.', 'تعذّر تحديد حساب السائق لهذه الخزنة. سجّل الدخول أولًا أثناء الاتصال بالإنترنت.')); return; }
     try {
-      const success = pinMode === 'initialize' ? (await initializeDriverVault(pin, userId), true) : await unlockDriverVault(pin, userId);
-      if (!success) throw new Error('PIN did not unlock the vault or online validation is older than 24 hours.');
-      setUnlocked(true); setVaultExists(true); setPin('');
+      const allowExpiredAfterOnlineValidation = authenticated && !offline && !offlineOnly
+        && workspace.isFetchedAfterMount && !workspace.isFetching && !workspace.isError;
+      const success = pinMode === 'initialize'
+        ? (await initializeDriverVault(pin, userId), true)
+        : await unlockDriverVault(pin, userId, allowExpiredAfterOnlineValidation);
+      if (!success) throw new Error(t('PIN did not unlock the vault or online validation is older than 24 hours.', 'تعذّر فتح الخزنة بالرمز، أو مرّ أكثر من ٢٤ ساعة على آخر تحقق عبر الإنترنت.'));
+      setUnlocked(true); setPin('');
       const data = await getCachedDriverWorkspace<CachedWorkspace>(userId);
       setCached(data);
-      if (data?.shipments) setMessage('Encrypted offline workspace unlocked.');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to unlock the driver vault.'); }
+      if (data?.shipments) setMessage(t('Encrypted offline workspace unlocked.', 'تم فتح مساحة العمل المشفّرة دون اتصال.'));
+    } catch (err) { setError(err instanceof Error ? err.message : t('Unable to unlock the driver vault.', 'تعذّر فتح خزنة السائق.')); }
   }
   async function submitMilestone(shipment: DriverWorkspaceShipment, milestoneKey: DriverMilestoneRequestMilestoneKey) {
     setError(''); try {
-      const gps = await getGps(gpsReason);
+      const gps = await getGps(gpsReason, t);
       const payload = { milestoneKey, notes: notes.trim() || undefined, occurredAt: new Date().toISOString(), ...gps, clientSubmissionId: uniqueId() };
       if (offline || !navigator.onLine) {
         await enqueueDriverAction({ id: payload.clientSubmissionId, deliveryId: shipment.id, kind: 'milestone', payload, queuedAt: new Date().toISOString() }, userId);
-        setMessage('Milestone saved securely for sync.'); await refreshVault();
+        setMessage(t('Milestone saved securely for sync.', 'حُفظت المرحلة بأمان للمزامنة.')); await refreshVault();
       } else {
         await milestoneMutation.mutateAsync({ id: shipment.id, data: payload });
-        await markDriverVaultOnline(userId); setMessage('Shipment milestone recorded.');
+        await markDriverVaultOnline(userId); setMessage(t('Shipment milestone recorded.', 'تم تسجيل مرحلة الشحنة.'));
         await queryClient.invalidateQueries({ queryKey: getGetDriverWorkspaceQueryKey() });
       }
       setGpsReason(''); setNotes('');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not record milestone.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : t('Could not record milestone.', 'تعذّر تسجيل المرحلة.')); }
   }
   async function submitFailure(event: React.FormEvent) {
     event.preventDefault(); if (!selected) return;
     setError(''); try {
-      const gps = await getGps(gpsReason); const clientSubmissionId = uniqueId();
+      const gps = await getGps(gpsReason, t); const clientSubmissionId = uniqueId();
       const payload = { reason: failureReason, notes: failureNotes || undefined, occurredAt: new Date().toISOString(), ...gps, clientSubmissionId };
       if (offline || !navigator.onLine) {
         await enqueueDriverAction({ id: clientSubmissionId, deliveryId: selected.id, kind: 'failure', payload, queuedAt: new Date().toISOString() }, userId);
-        setMessage('Failed-delivery report queued securely.');
+        setMessage(t('Failed-delivery report queued securely.', 'حُفظ بلاغ تعذّر التسليم بأمان للمزامنة.'));
       } else {
         await failureMutation.mutateAsync({ id: selected.id, data: payload });
-        await markDriverVaultOnline(userId); setMessage('Failed delivery reported.');
+        await markDriverVaultOnline(userId); setMessage(t('Failed delivery reported.', 'تم تسجيل بلاغ تعذّر التسليم.'));
         await queryClient.invalidateQueries({ queryKey: getGetDriverWorkspaceQueryKey() });
       }
       setFailureReason(''); setFailureNotes(''); setGpsReason(''); await refreshVault();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not report the delivery failure.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : t('Could not report the delivery failure.', 'تعذّر تسجيل بلاغ تعذّر التسليم.'));
+    }
   }
   async function submitProof(event: React.FormEvent) {
     event.preventDefault(); if (!selected) return;
     setError('');
-    if (!proofSignature || !signatureSource) { setError('Capture or upload the recipient signature before submitting proof.'); return; }
-    if (!proofPhoto) { setError('A delivery photo is required before submitting proof.'); return; }
+    if (!proofSignature || !signatureSource) { setError(t('Capture or upload the recipient signature before submitting proof.', 'وقّع المستلم أو ارفع صورة التوقيع قبل إرسال الإثبات.')); return; }
+    if (!proofPhoto) { setError(t('A delivery photo is required before submitting proof.', 'صورة التسليم مطلوبة قبل إرسال الإثبات.')); return; }
     const clientSubmissionId = uniqueId();
     try {
-      const gps = await getGps(gpsReason);
+      const gps = await getGps(gpsReason, t);
       const payload: DriverProofRequest = {
         recipientName: proofName.trim(),
         notes: proofNotes.trim() || undefined,
@@ -197,77 +234,77 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
       };
       if (offline || !navigator.onLine) {
         await enqueueDriverAction({ id: clientSubmissionId, deliveryId: selected.id, kind: 'proof', payload: { ...payload }, queuedAt: new Date().toISOString() }, userId);
-        setMessage('Proof of delivery is encrypted and queued for sync.');
+        setMessage(t('Proof of delivery is encrypted and queued for sync.', 'إثبات التسليم مشفّر ومحفوظ للمزامنة.'));
       } else {
         await proofMutation.mutateAsync({ id: selected.id, data: payload });
-        await markDriverVaultOnline(userId); setMessage('Proof of delivery submitted.');
+        await markDriverVaultOnline(userId); setMessage(t('Proof of delivery submitted.', 'تم إرسال إثبات التسليم.'));
         await queryClient.invalidateQueries({ queryKey: getGetDriverWorkspaceQueryKey() });
       }
       setProofName(''); setProofNotes(''); setProofPhoto(''); setProofSignature(''); setSignatureSource(null); setGpsReason(''); await refreshVault();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not submit proof of delivery.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : t('Could not submit proof of delivery.', 'تعذّر إرسال إثبات التسليم.'));
+    }
   }
   async function selectPhoto(file?: File) {
     if (!file) { setProofPhoto(''); return; }
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 3_000_000) { setProofPhoto(''); setError('Choose a PNG, JPEG or WebP image under 3 MB.'); return; }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 3_000_000) { setProofPhoto(''); setError(t('Choose a PNG, JPEG or WebP image under 3 MB.', 'اختر صورة PNG أو JPEG أو WebP بحجم أقل من ٣ ميجابايت.')); return; }
     const reader = new FileReader(); reader.onload = () => setProofPhoto(String(reader.result)); reader.readAsDataURL(file);
   }
   async function selectSignature(file?: File) {
     if (!file) { setProofSignature(''); setSignatureSource(null); return; }
-    if (!file.type.startsWith('image/') || file.size > 1_000_000) { setProofSignature(''); setSignatureSource(null); setError('Choose a signature image under 1 MB.'); return; }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_000_000) { setProofSignature(''); setSignatureSource(null); setError(t('Choose a PNG, JPEG or WebP signature image under 1 MB.', 'اختر صورة توقيع PNG أو JPEG أو WebP بحجم أقل من ١ ميجابايت.')); return; }
     const reader = new FileReader();
     reader.onload = () => { setProofSignature(String(reader.result)); setSignatureSource('uploaded'); };
-    reader.onerror = () => setError('Unable to read that signature image.');
+    reader.onerror = () => setError(t('Unable to read that signature image.', 'تعذّرت قراءة صورة التوقيع.'));
     reader.readAsDataURL(file);
   }
   async function install() {
     if (installPrompt) { await installPrompt.prompt(); setInstallPrompt(null); }
-    else setMessage('Use your browser menu and choose “Install app” or “Add to Home Screen”.');
+    else setMessage(t('Use your browser menu and choose “Install app” or “Add to Home Screen”.', 'افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'));
   }
   async function dispatch(event: React.FormEvent) {
     event.preventDefault();
     if (!dispatchDelivery) return;
     try {
       await assign.mutateAsync({ data: { deliveryId: Number(dispatchDelivery), driverUserId: dispatchDriver || null } });
-      setMessage(dispatchDriver ? 'Driver assigned to shipment.' : 'Driver assignment cleared.');
+      setMessage(dispatchDriver ? t('Driver assigned to shipment.', 'تم تعيين السائق للشحنة.') : t('Driver assignment cleared.', 'تم إلغاء تعيين السائق.'));
       await queryClient.invalidateQueries({ queryKey: getGetDriverWorkspaceQueryKey() });
       await queryClient.invalidateQueries({ queryKey: getListDeliveriesQueryKey() });
-    } catch (err) { setError(err instanceof Error ? err.message : 'Assignment failed.'); }
+    } catch (err) { setError(err instanceof Error ? err.message : t('Assignment failed.', 'تعذّر حفظ التعيين.')); }
   }
 
-  if (!unlocked && (offlineOnly || offline || !authenticated || !vaultExists || workspace.isError)) {
+  if (!unlocked) {
     return <main className="driver-app" dir={dir}><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
-      <section className="vault-card"><div className="vault-emblem"><LockKeyhole size={26}/></div><span className="driver-eyebrow">ENCRYPTED OFFLINE ACCESS</span><h1>{pinMode === 'initialize' ? 'Set up your offline vault' : 'Unlock your driver workspace'}</h1>
-        <p>{pinMode === 'initialize' ? 'Create a 6–12 digit PIN. Assigned active shipments will be stored encrypted on this device.' : 'Offline access expires 24 hours after your last successful online validation.'}</p>
-        {!userId && <div className="driver-warning"><CircleAlert/>Sign in to the staff workspace online once before setting up offline access.</div>}
-        <form onSubmit={unlock} className="driver-form"><label htmlFor="driver-pin">Offline PIN</label><input id="driver-pin" type="password" inputMode="numeric" pattern="[0-9]{6,12}" minLength={6} maxLength={12} autoComplete="off" required value={pin} onChange={(e) => setPin(e.target.value)} placeholder="6–12 digits"/>
-          {error && <div className="driver-error" role="alert">{error}</div>}<button className="driver-primary" disabled={!userId}>{pinMode === 'initialize' ? 'Create encrypted vault' : 'Unlock workspace'}<UnlockKeyhole size={17}/></button></form>
-        <div className="vault-foot"><ShieldCheck size={16}/> Proof media is removed from this device after successful sync.</div>
-        <a className="vault-signin" href="/login">Staff sign in</a>
+      <section className="vault-card"><div className="vault-emblem"><LockKeyhole size={26}/></div><span className="driver-eyebrow">{t('ENCRYPTED OFFLINE ACCESS', 'وصول مشفّر دون اتصال')}</span><h1>{pinMode === 'initialize' ? t('Set up your offline vault', 'إعداد الخزنة دون اتصال') : t('Unlock your driver workspace', 'فتح مساحة عمل السائق')}</h1>
+        <p>{pinMode === 'initialize' ? t('Create a 6–12 digit PIN. Assigned active shipments will be stored encrypted on this device.', 'أنشئ رمزًا من ٦ إلى ١٢ رقمًا. ستُحفظ الشحنات النشطة المعيّنة لك مشفّرة على هذا الجهاز.') : t('Offline access expires 24 hours after your last successful online validation.', 'ينتهي الوصول دون اتصال بعد ٢٤ ساعة من آخر تحقق ناجح عبر الإنترنت.')}</p>
+        {pinMode === 'initialize' && !canInitializeVault && <div className="driver-warning"><CircleAlert/>{t('Sign in to the staff workspace online and load your assignments before setting up offline access.', 'سجّل الدخول إلى مساحة الموظفين عبر الإنترنت وحمّل تعييناتك قبل إعداد الوصول دون اتصال.')}</div>}
+        <form onSubmit={unlock} className="driver-form"><label htmlFor="driver-pin">{t('Offline PIN', 'رمز الدخول دون اتصال')}</label><input id="driver-pin" type="password" inputMode="numeric" pattern="[0-9]{6,12}" minLength={6} maxLength={12} autoComplete="off" required value={pin} onChange={(e) => setPin(e.target.value)} placeholder={t('6–12 digits', '٦–١٢ رقمًا')}/>
+          {error && <div className="driver-error" role="alert">{error}</div>}<button className="driver-primary" disabled={!userId || (pinMode === 'initialize' && !canInitializeVault)}>{pinMode === 'initialize' ? t('Create encrypted vault', 'إنشاء خزنة مشفّرة') : t('Unlock workspace', 'فتح مساحة العمل')}<UnlockKeyhole size={17}/></button></form>
+        <div className="vault-foot"><ShieldCheck size={16}/>{t('Proof media is removed from this device after successful sync.', 'تُحذف ملفات الإثبات من هذا الجهاز بعد نجاح المزامنة.')}</div>
+        <a className="vault-signin" href="/login">{t('Staff sign in', 'دخول الموظفين')}</a>
       </section></main>;
   }
-  if (!unlocked) return <main className="driver-app" dir={dir}><div className="driver-state">Unlock the offline vault to continue.</div></main>;
-  if (workspace.isLoading && !offline && !offlineOnly) return <main className="driver-app" dir={dir}><div className="driver-state"><i/><i/><i/>Loading assigned shipments…</div></main>;
-  if (workspace.isError && !cached) return <main className="driver-app" dir={dir}><div className="driver-state"><CircleAlert/><h2>Driver workspace unavailable</h2><button className="driver-secondary" onClick={() => void workspace.refetch()}>Try again</button></div></main>;
+  if (workspace.isLoading && !offline && !offlineOnly) return <main className="driver-app" dir={dir}><div className="driver-state"><i/><i/><i/>{t('Loading assigned shipments…', 'جارٍ تحميل الشحنات المعيّنة…')}</div></main>;
+  if (workspace.isError && !cached) return <main className="driver-app" dir={dir}><div className="driver-state"><CircleAlert/><h2>{t('Driver workspace unavailable', 'مساحة عمل السائق غير متاحة')}</h2><button className="driver-secondary" onClick={() => void workspace.refetch()}>{t('Try again', 'حاول مجددًا')}</button></div></main>;
 
   return <main className="driver-app" dir={dir}>
     <header className="driver-header"><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
-      <div className={`driver-connectivity ${offline ? 'is-offline' : ''}`}>{offline ? <CloudOff size={16}/> : <Cloud size={16}/>}<span>{offline ? 'Offline mode' : 'Connected'}</span></div>
-      <button className="driver-install" onClick={install} aria-label="Install driver app"><Download size={16}/><span>{installReady ? 'Install app' : 'Install'}</span></button>
-      <button className="driver-lock" onClick={() => { lockDriverVault(); setUnlocked(false); }}><LockKeyhole size={16}/><span>Lock</span></button>
+      <div className={`driver-connectivity ${offline ? 'is-offline' : ''}`}>{offline ? <CloudOff size={16}/> : <Cloud size={16}/>}<span>{offline ? t('Offline mode', 'دون اتصال') : t('Connected', 'متصل')}</span></div>
+      <button className="driver-install" onClick={install} aria-label={t('Install driver app', 'تثبيت تطبيق السائق')}><Download size={16}/><span>{installReady ? t('Install app', 'تثبيت التطبيق') : t('Install', 'تثبيت')}</span></button>
+      <button className="driver-lock" onClick={() => { lockDriverVault(); setUnlocked(false); }}><LockKeyhole size={16}/><span>{t('Lock', 'قفل')}</span></button>
     </header>
-    <section className="driver-welcome"><div><span className="driver-eyebrow">TODAY’S ROUTE</span><h1>Good day, {userName.split(' ')[0]}.</h1><p>{offline ? 'Your last encrypted assignment list is available below.' : 'Your assigned active shipments, ready for the next milestone.'}</p></div><div className="route-indicator"><Radio size={18}/><span>{shipments.length} active <i>·</i> {pending.length} queued</span></div></section>
-    {message && <div className="driver-message" role="status"><Check size={16}/>{message}<button onClick={() => setMessage('')} aria-label="Dismiss message">×</button></div>}
-    {error && <div className="driver-error driver-notice" role="alert"><CircleAlert size={16}/>{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
-    {pending.length > 0 && <div className="sync-banner"><div><CloudOff size={18}/><span><b>{pending.length} action{pending.length === 1 ? '' : 's'} waiting to sync</b><small>Encrypted on this device</small></span></div><button disabled={offline} onClick={() => void syncQueue()}><RefreshCw size={15}/>Sync now</button></div>}
-    {canAssign && <section className="dispatch-panel"><div className="dispatch-title"><div><span className="driver-eyebrow">DISPATCH</span><h2>Driver assignment</h2></div><span>DELIVERIES · MANAGE</span></div>
-      <form onSubmit={dispatch}><label>Shipment<select required value={dispatchDelivery} onChange={(e) => setDispatchDelivery(e.target.value)}><option value="">Choose shipment</option>{(deliveries.data ?? []).filter((d) => d.status !== 'delivered' && d.status !== 'cancelled').map((d) => <option key={d.id} value={d.id}>{d.trackingNumber} — {d.clientName}</option>)}</select></label>
-        <label>Driver<select value={dispatchDriver} onChange={(e) => setDispatchDriver(e.target.value)}><option value="">Unassign driver</option>{(eligibleDrivers.data ?? []).map((driver) => <option key={driver.id} value={driver.id}>{driver.name}{driver.email ? ` · ${driver.email}` : ''}</option>)}</select></label>
-        <button className="driver-primary" disabled={!dispatchDelivery || assign.isPending}>Save assignment<ArrowRight size={16}/></button></form>
+    <section className="driver-welcome"><div><span className="driver-eyebrow">{t('TODAY’S ROUTE', 'مسار اليوم')}</span><h1>{t('Good day', 'مرحبًا')}, {userName.split(' ')[0]}.</h1><p>{offline ? t('Your last encrypted assignment list is available below.', 'قائمة التعيينات المشفّرة الأخيرة متاحة أدناه.') : t('Your assigned active shipments, ready for the next milestone.', 'الشحنات النشطة المعيّنة لك جاهزة لتحديث المرحلة التالية.')}</p></div><div className="route-indicator"><Radio size={18}/><span>{shipments.length} {t('active', 'نشطة')} <i>·</i> {pending.length} {t('queued', 'بانتظار المزامنة')}</span></div></section>
+    {message && <div className="driver-message" role="status"><Check size={16}/>{message}<button onClick={() => setMessage('')} aria-label={t('Dismiss message', 'إغلاق الرسالة')}>×</button></div>}
+    {error && <div className="driver-error driver-notice" role="alert"><CircleAlert size={16}/>{error}<button onClick={() => setError('')} aria-label={t('Dismiss error', 'إغلاق الخطأ')}>×</button></div>}
+    {pending.length > 0 && <div className="sync-banner"><div><CloudOff size={18}/><span><b>{pending.length} {t(pending.length === 1 ? 'action waiting to sync' : 'actions waiting to sync', pending.length === 1 ? 'تحديث بانتظار المزامنة' : 'تحديثات بانتظار المزامنة')}</b><small>{t('Encrypted on this device', 'مشفّرة على هذا الجهاز')}</small></span></div><button disabled={offline} onClick={() => void syncQueue()}><RefreshCw size={15}/>{t('Sync now', 'زامن الآن')}</button></div>}
+    {canAssign && <section className="dispatch-panel"><div className="dispatch-title"><div><span className="driver-eyebrow">{t('DISPATCH', 'إدارة التوزيع')}</span><h2>{t('Driver assignment', 'تعيين السائق')}</h2></div><span>{t('DELIVERIES · MANAGE', 'الشحنات · إدارة')}</span></div>
+      <form onSubmit={dispatch}><label>{t('Shipment', 'الشحنة')}<select required value={dispatchDelivery} onChange={(e) => setDispatchDelivery(e.target.value)}><option value="">{t('Choose shipment', 'اختر شحنة')}</option>{(deliveries.data ?? []).filter((d) => d.status !== 'delivered' && d.status !== 'cancelled').map((d) => <option key={d.id} value={d.id}>{d.trackingNumber} — {d.clientName}</option>)}</select></label>
+        <label>{t('Driver', 'السائق')}<select value={dispatchDriver} onChange={(e) => setDispatchDriver(e.target.value)}><option value="">{t('Unassign driver', 'إلغاء تعيين السائق')}</option>{(eligibleDrivers.data ?? []).map((driver) => <option key={driver.id} value={driver.id}>{driver.name}{driver.email ? ` · ${driver.email}` : ''}</option>)}</select></label>
+        <button className="driver-primary" disabled={!dispatchDelivery || assign.isPending}>{t('Save assignment', 'حفظ التعيين')}<ArrowRight size={16}/></button></form>
     </section>}
-    {shipments.length ? <section className="driver-shipment-list"><div className="driver-section-head"><div><span className="driver-eyebrow">ASSIGNED ACTIVE</span><h2>Shipments in your care</h2></div><span>{shipments.length.toString().padStart(2, '0')}</span></div>
-      {shipments.map((shipment) => <DriverShipmentCard key={shipment.id} shipment={shipment} selected={selected?.id === shipment.id} onSelect={() => setSelected(selected?.id === shipment.id ? null : shipment)} onMilestone={submitMilestone} gpsReason={gpsReason} setGpsReason={setGpsReason} notes={notes} setNotes={setNotes} onProof={submitProof} proofName={proofName} setProofName={setProofName} proofNotes={proofNotes} setProofNotes={setProofNotes} proofPhoto={proofPhoto} selectPhoto={selectPhoto} proofSignature={proofSignature} signatureSource={signatureSource} onSignatureChange={(data, source) => { setProofSignature(data ?? ''); setSignatureSource(source); }} selectSignature={selectSignature} onFailure={submitFailure} failureReason={failureReason} setFailureReason={setFailureReason} failureNotes={failureNotes} setFailureNotes={setFailureNotes} pending={pending} locale={document.documentElement.lang}/>)}
-    </section> : <section className="driver-empty"><PackageCheck size={27}/><h2>No active assignments</h2><p>New assigned shipments will appear here when dispatch updates your route.</p></section>}
-    <footer className="driver-foot"><span><Smartphone size={16}/> Offline workspace encrypted with your PIN</span><span>Location is captured only when you submit an update.</span>{offlineOnly && <a href="/login">Sign in online</a>}</footer>
+    {shipments.length ? <section className="driver-shipment-list"><div className="driver-section-head"><div><span className="driver-eyebrow">{t('ASSIGNED ACTIVE', 'الشحنات النشطة المعيّنة')}</span><h2>{t('Shipments in your care', 'الشحنات بعهدتك')}</h2></div><span>{shipments.length.toString().padStart(2, '0')}</span></div>
+      {shipments.map((shipment) => <DriverShipmentCard key={shipment.id} shipment={shipment} selected={selected?.id === shipment.id} onSelect={() => setSelected(selected?.id === shipment.id ? null : shipment)} onMilestone={submitMilestone} gpsReason={gpsReason} setGpsReason={setGpsReason} notes={notes} setNotes={setNotes} onProof={submitProof} proofName={proofName} setProofName={setProofName} proofNotes={proofNotes} setProofNotes={setProofNotes} proofPhoto={proofPhoto} selectPhoto={selectPhoto} proofSignature={proofSignature} signatureSource={signatureSource} onSignatureChange={(data, source) => { setProofSignature(data ?? ''); setSignatureSource(source); }} selectSignature={selectSignature} onFailure={submitFailure} failureReason={failureReason} setFailureReason={setFailureReason} failureNotes={failureNotes} setFailureNotes={setFailureNotes} pending={pending} locale={document.documentElement.lang} t={t}/>)}
+    </section> : <section className="driver-empty"><PackageCheck size={27}/><h2>{t('No active assignments', 'لا توجد تعيينات نشطة')}</h2><p>{t('New assigned shipments will appear here when dispatch updates your route.', 'ستظهر الشحنات الجديدة هنا بعد تحديث الموزّع لمسارك.')}</p></section>}
+    <footer className="driver-foot"><span><Smartphone size={16}/> {t('Offline workspace encrypted with your PIN', 'مساحة العمل دون اتصال مشفّرة برمزك')}</span><span>{t('Location is captured only when you submit an update.', 'يُسجّل الموقع عند إرسال تحديث فقط.')}</span>{offlineOnly && <a href="/login">{t('Sign in online', 'تسجيل الدخول عبر الإنترنت')}</a>}</footer>
   </main>;
 }
 
@@ -279,41 +316,48 @@ function DriverShipmentCard(props: {
   proofSignature: string; signatureSource: SaveDeliveryProofRequestSignatureSource | null;
   onSignatureChange: (data: string | null, source: SaveDeliveryProofRequestSignatureSource | null) => void; selectSignature: (f?: File) => void;
   onFailure: (e: React.FormEvent) => void; failureReason: string; setFailureReason: (v: string) => void; failureNotes: string; setFailureNotes: (v: string) => void;
-  pending: DriverOfflineAction[]; locale: string;
+  pending: DriverOfflineAction[]; locale: string; t: Translate;
 }) {
   const { shipment: s, selected, onSelect } = props;
+  const t = props.t;
   const phoneHref = s.clientPhone.replace(/[^\d+(). -]/g, '');
-  const milestones: [DriverMilestoneRequestMilestoneKey, string][] = [
-    ['picked_up', 'Picked up'], ['hub_arrived', 'Arrived at hub'], ['hub_departed', 'Departed hub'], ['out_for_delivery', 'Out for delivery'],
+  const milestones: [DriverMilestoneRequestMilestoneKey, string, string][] = [
+    ['picked_up', 'Picked up', 'تم الاستلام'],
+    ['hub_arrived', 'Arrived at hub', 'وصل إلى المركز'],
+    ['hub_departed', 'Departed hub', 'غادر المركز'],
+    ['out_for_delivery', 'Out for delivery', 'خرج للتسليم'],
   ];
   const completed = new Set(s.milestones.map((m) => m.milestoneKey));
+  const statusLabel = s.status === 'pending' ? t('Pending', 'قيد الانتظار')
+    : s.status === 'in_transit' ? t('In transit', 'قيد التوصيل') : s.statusLabel;
   return <article className={`driver-shipment-card ${selected ? 'expanded' : ''}`}>
     <button className="driver-shipment-summary" onClick={onSelect} aria-expanded={selected}>
-      <span className="driver-shipment-mark"><Truck size={20}/></span><span className="driver-shipment-content"><span className="driver-tracking">{s.trackingNumber}<small>{s.clientName}</small></span><span className="driver-shipment-status"><b>{s.statusLabel}</b><small>{new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium' }).format(new Date(s.scheduledDate))}</small></span></span><span className="driver-chevron">{selected ? '−' : '+'}</span>
+      <span className="driver-shipment-mark"><Truck size={20}/></span><span className="driver-shipment-content"><span className="driver-tracking">{s.trackingNumber}<small>{s.clientName}</small></span><span className="driver-shipment-status"><b>{statusLabel}</b><small>{new Intl.DateTimeFormat(props.locale === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium' }).format(new Date(s.scheduledDate))}</small></span></span><span className="driver-chevron">{selected ? '−' : '+'}</span>
     </button>
-    <div className="driver-route-line"><span><i>FROM</i>{s.originAddress}</span><b aria-hidden="true"/><span><i>TO</i>{s.destinationAddress}</span></div>
+    <div className="driver-route-line"><span><i>{t('FROM', 'من')}</i>{s.originAddress}</span><b aria-hidden="true"/><span><i>{t('TO', 'إلى')}</i>{s.destinationAddress}</span></div>
     {selected && <div className="driver-expanded">
-      <div className="driver-contact"><div><small>CLIENT CONTACT</small><b>{s.clientName}</b></div>{phoneHref && <a href={`tel:${phoneHref}`}><Phone size={15}/>{s.clientPhone}</a>}</div>
+      <div className="driver-contact"><div><small>{t('CLIENT CONTACT', 'بيانات العميل')}</small><b>{s.clientName}</b></div>{phoneHref && <a href={`tel:${phoneHref}`}><Phone size={15}/>{s.clientPhone}</a>}</div>
       {s.notes && <p className="driver-shipment-notes">{s.notes}</p>}
-      <div className="driver-milestones"><h3>Update shipment milestone</h3><div className="milestone-actions">{milestones.map(([key, label]) => <button key={key} className={completed.has(key) ? 'done' : ''} disabled={completed.has(key)} onClick={() => props.onMilestone(s, key)}><span>{completed.has(key) ? <Check size={15}/> : null}</span>{label}</button>)}</div>
-        <label className="driver-field">Notes for this update<textarea maxLength={1000} rows={2} value={props.notes} onChange={(e) => props.setNotes(e.target.value)} placeholder="Optional shipment update"/></label>
-        <label className="driver-field">GPS override reason <span>Only required if location access is unavailable</span><input maxLength={500} value={props.gpsReason} onChange={(e) => props.setGpsReason(e.target.value)} placeholder="Reason if GPS is unavailable"/></label>
-        <div className="gps-privacy"><LocateFixed size={15}/> GPS is captured once per submitted action. No continuous tracking.</div>
+      <div className="driver-milestones"><h3>{t('Update shipment milestone', 'تحديث مرحلة الشحنة')}</h3><div className="milestone-actions">{milestones.map(([key, en, ar]) => <button key={key} className={completed.has(key) ? 'done' : ''} disabled={completed.has(key)} onClick={() => props.onMilestone(s, key)}><span>{completed.has(key) ? <Check size={15}/> : null}</span>{t(en, ar)}</button>)}</div>
+        <label className="driver-field">{t('Notes for this update', 'ملاحظات التحديث')}<textarea maxLength={1000} rows={2} value={props.notes} onChange={(e) => props.setNotes(e.target.value)} placeholder={t('Optional shipment update', 'تحديث اختياري للشحنة')}/></label>
+        <label className="driver-field">{t('GPS override reason', 'سبب تعذّر تحديد الموقع')} <span>{t('Only required if location access is unavailable', 'مطلوب فقط عند تعذّر الوصول إلى الموقع')}</span><input maxLength={500} value={props.gpsReason} onChange={(e) => props.setGpsReason(e.target.value)} placeholder={t('Reason if GPS is unavailable', 'اذكر السبب إذا تعذّر تحديد الموقع')}/></label>
+        <div className="gps-privacy"><LocateFixed size={15}/> {t('GPS is captured once per submitted action. No continuous tracking.', 'يُسجّل الموقع مرة واحدة عند إرسال كل تحديث، دون تتبّع مستمر.')}</div>
       </div>
       <div className="driver-actions-grid">
-        <form className="driver-action-form" onSubmit={props.onProof}><h3><PackageCheck size={17}/> Proof of delivery</h3><label>Recipient name<input required minLength={2} maxLength={100} value={props.proofName} onChange={(e) => props.setProofName(e.target.value)}/></label><label>Delivery notes<textarea maxLength={1000} rows={2} value={props.proofNotes} onChange={(e) => props.setProofNotes(e.target.value)}/></label>
-          <SignatureCapture value={props.proofSignature} source={props.signatureSource} onChange={props.onSignatureChange} onUpload={props.selectSignature}/>
-          <label className="photo-upload">Required delivery photo <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-required="true" onChange={(e) => props.selectPhoto(e.currentTarget.files?.[0])}/><small>{props.proofPhoto ? 'Photo ready · encrypted until sync' : 'Required · image up to 3 MB'}</small></label><button className="driver-primary" disabled={!props.proofSignature || !props.proofPhoto}>Submit proof</button></form>
-        <form className="driver-action-form failure-form" onSubmit={props.onFailure}><h3><CircleAlert size={17}/> Report failed delivery</h3><label>Reason<select required value={props.failureReason} onChange={(e) => props.setFailureReason(e.target.value)}><option value="">Choose a reason</option><option value="recipient_unavailable">Recipient unavailable</option><option value="address_issue">Address issue</option><option value="access_issue">Access issue</option><option value="other">Other</option></select></label><label>Additional notes<textarea maxLength={1000} rows={2} value={props.failureNotes} onChange={(e) => props.setFailureNotes(e.target.value)}/></label><button className="driver-secondary">Submit failure report</button></form>
+        <form className="driver-action-form" onSubmit={props.onProof}><h3><PackageCheck size={17}/> {t('Proof of delivery', 'إثبات التسليم')}</h3><label>{t('Recipient name', 'اسم المستلم')}<input required minLength={2} maxLength={100} value={props.proofName} onChange={(e) => props.setProofName(e.target.value)}/></label><label>{t('Delivery notes', 'ملاحظات التسليم')}<textarea maxLength={1000} rows={2} value={props.proofNotes} onChange={(e) => props.setProofNotes(e.target.value)}/></label>
+          <SignatureCapture value={props.proofSignature} source={props.signatureSource} onChange={props.onSignatureChange} onUpload={props.selectSignature} t={t}/>
+          <label className="photo-upload">{t('Required delivery photo', 'صورة التسليم مطلوبة')} <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-required="true" onChange={(e) => props.selectPhoto(e.currentTarget.files?.[0])}/><small>{props.proofPhoto ? t('Photo ready · encrypted until sync', 'الصورة جاهزة · مشفّرة حتى المزامنة') : t('Required · image up to 3 MB', 'مطلوبة · صورة حتى ٣ ميجابايت')}</small></label><button className="driver-primary" disabled={!props.proofSignature || !props.proofPhoto}>{t('Submit proof', 'إرسال الإثبات')}</button></form>
+        <form className="driver-action-form failure-form" onSubmit={props.onFailure}><h3><CircleAlert size={17}/> {t('Report failed delivery', 'الإبلاغ عن تعذّر التسليم')}</h3><label>{t('Reason', 'السبب')}<select required value={props.failureReason} onChange={(e) => props.setFailureReason(e.target.value)}><option value="">{t('Choose a reason', 'اختر سببًا')}</option><option value="recipient_unavailable">{t('Recipient unavailable', 'المستلم غير متاح')}</option><option value="address_issue">{t('Address issue', 'مشكلة في العنوان')}</option><option value="access_issue">{t('Access issue', 'تعذّر الوصول')}</option><option value="other">{t('Other', 'أخرى')}</option></select></label><label>{t('Additional notes', 'ملاحظات إضافية')}<textarea maxLength={1000} rows={2} value={props.failureNotes} onChange={(e) => props.setFailureNotes(e.target.value)}/></label><button className="driver-secondary">{t('Submit failure report', 'إرسال بلاغ التعذّر')}</button></form>
       </div>
     </div>}
   </article>;
 }
 
-function SignatureCapture({ value, source, onChange, onUpload }: {
+function SignatureCapture({ value, source, onChange, onUpload, t }: {
   value: string; source: SaveDeliveryProofRequestSignatureSource | null;
   onChange: (data: string | null, source: SaveDeliveryProofRequestSignatureSource | null) => void;
   onUpload: (file?: File) => void;
+  t: Translate;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
@@ -380,14 +424,16 @@ function SignatureCapture({ value, source, onChange, onUpload }: {
     changeRef.current(null, null);
   }
   return <fieldset className="signature-capture">
-    <legend>Recipient signature <span aria-hidden="true">*</span></legend>
-    <p id="signature-instructions">Draw with touch, stylus or mouse, or upload an image of the recipient signature.</p>
+    <legend>{t('Recipient signature', 'توقيع المستلم')} <span aria-hidden="true">*</span></legend>
+    <p id="signature-instructions">{t('Draw with touch, stylus or mouse, or upload an image of the recipient signature.', 'ارسم التوقيع باللمس أو القلم أو الفأرة، أو ارفع صورة لتوقيع المستلم.')}</p>
     <div className={`signature-pad-wrap ${value ? 'has-signature' : ''}`}>
-      {source === 'uploaded' && value && <img className="signature-preview" src={value} alt="Uploaded recipient signature preview"/>}
-      <canvas ref={canvasRef} className="signature-canvas" aria-label="Draw recipient signature in this area" aria-describedby="signature-instructions" onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}/>
-      {!value && <span className="signature-placeholder" aria-hidden="true">Sign here</span>}
+      {source === 'uploaded' && value && <img className="signature-preview" src={value} alt={t('Uploaded recipient signature preview', 'معاينة صورة توقيع المستلم')}/>}
+      <canvas ref={canvasRef} className="signature-canvas" aria-label={t('Draw recipient signature in this area', 'ارسم توقيع المستلم هنا')} aria-describedby="signature-instructions" onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}/>
+      {!value && <span className="signature-placeholder" aria-hidden="true">{t('Sign here', 'وقّع هنا')}</span>}
     </div>
-    <div className="signature-controls"><label className="signature-upload">Upload signature image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => onUpload(event.currentTarget.files?.[0])}/></label><button type="button" className="signature-clear" onClick={clear} disabled={!value}>Clear signature</button></div>
-    <small className="signature-source-status" role="status">{value ? `Signature captured (${source}).` : 'Signature required before POD can be submitted.'}</small>
+    <div className="signature-controls"><label className="signature-upload">{t('Upload signature image', 'رفع صورة التوقيع')}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => onUpload(event.currentTarget.files?.[0])}/></label><button type="button" className="signature-clear" onClick={clear} disabled={!value}>{t('Clear signature', 'مسح التوقيع')}</button></div>
+    <small className="signature-source-status" role="status">{value
+      ? t(`Signature captured (${source === 'drawn' ? 'drawn' : 'uploaded'}).`, `تم تسجيل التوقيع (${source === 'drawn' ? 'مرسوم' : 'مرفوع'}).`)
+      : t('Signature required before POD can be submitted.', 'التوقيع مطلوب قبل إرسال إثبات التسليم.')}</small>
   </fieldset>;
 }

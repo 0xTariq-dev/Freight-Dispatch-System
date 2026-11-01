@@ -38,6 +38,7 @@ const CODE_TTL_MS = 10 * 60_000;
 const TRACKING_CODE_MAX_ATTEMPTS = 5;
 const MAX_PORTAL_SHIPMENTS = 500;
 const RATE_WINDOW_MS = 10 * 60_000;
+const MAX_RATE_BUCKETS = 20_000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
 const trackingRequestSchema = z.object({
@@ -73,7 +74,7 @@ const customerRequestSchema = z.object({
     ctx.addIssue({ code: "custom", path: ["requestedDate"], message: "A new delivery date is required" });
   }
   if (input.type === "return" && (!input.lineItemIndices?.length || new Set(input.lineItemIndices).size !== input.lineItemIndices.length)) {
-    ctx.addIssue({ code: "custom", path: ["itemIds"], message: "Choose at least one whole shipment item to return" });
+    ctx.addIssue({ code: "custom", path: ["lineItemIndices"], message: "Choose at least one whole shipment item to return" });
   }
   if (input.type !== "return" && input.lineItemIndices?.length) {
     ctx.addIssue({ code: "custom", path: ["lineItemIndices"], message: "Items can only be selected for a return request" });
@@ -124,6 +125,12 @@ function allowRequest(key: string, maxCount: number): boolean {
   const now = Date.now();
   const bucket = rateBuckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
+    if (!bucket && rateBuckets.size >= MAX_RATE_BUCKETS) {
+      for (const [bucketKey, value] of rateBuckets) {
+        if (value.resetAt <= now) rateBuckets.delete(bucketKey);
+      }
+      if (rateBuckets.size >= MAX_RATE_BUCKETS) return false;
+    }
     rateBuckets.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
   } else if (bucket.count >= maxCount) {
     return false;
@@ -335,7 +342,7 @@ async function issueTrackingCode(
         isNull(customerPortalChallengesTable.consumedAt),
       ));
     req.log.error(
-      { code: error instanceof Error ? error.message : "email_send_failed" },
+      { code: "customer_email_send_failed" },
       "Customer verification email could not be sent",
     );
     res.status(503).json({ error: "Email verification is temporarily unavailable. Try again later." });
@@ -378,6 +385,13 @@ router.post("/customer-portal/access-requests", async (req, res): Promise<void> 
   const session = await getPortalSession(req);
   if (!session || session.accountId || !session.guestClientId || !session.guestDeliveryId) {
     res.status(401).json({ error: "Verify a tracking number before requesting account access" });
+    return;
+  }
+  const ipDigest = secretHmac(`access-request-ip|${sourceIp(req)}`);
+  const clientDigest = secretHmac(`access-request-client|${session.guestClientId}`);
+  if (!allowRequest(`access-request-ip:${ipDigest}`, 8) || !allowRequest(`access-request-client:${clientDigest}`, 3)) {
+    res.setHeader("Retry-After", String(RATE_WINDOW_MS / 1000));
+    res.status(429).json({ error: "Too many access requests. Try again later." });
     return;
   }
   const [client] = await db.select().from(clientsTable)
@@ -475,6 +489,12 @@ router.post("/customer-portal/auth/login", async (req, res): Promise<void> => {
     return;
   }
   const email = emailKey(parsed.data.email);
+  const emailDigest = secretHmac(`portal-login-email|${email}`);
+  if (!allowRequest(`portal-login-email:${emailDigest}`, 8)) {
+    res.setHeader("Retry-After", String(RATE_WINDOW_MS / 1000));
+    res.status(429).json({ error: "Too many sign-in attempts. Try again later." });
+    return;
+  }
   const [account] = await db.select().from(customerPortalAccountsTable)
     .where(eq(sql`lower(${customerPortalAccountsTable.email})`, email)).limit(1);
   const passwordMatches = account?.passwordHash
@@ -494,11 +514,18 @@ router.post("/customer-portal/auth/request-link", async (req, res): Promise<void
     res.status(400).json({ error: "Enter a valid email address" });
     return;
   }
+  const email = emailKey(parsed.data.email);
+  const ipDigest = secretHmac(`portal-link-ip|${sourceIp(req)}`);
+  const emailDigest = secretHmac(`portal-link-email|${email}`);
+  if (!allowRequest(`portal-link-ip:${ipDigest}`, 5) || !allowRequest(`portal-link-email:${emailDigest}`, 3)) {
+    res.setHeader("Retry-After", String(RATE_WINDOW_MS / 1000));
+    res.status(429).json({ error: "Too many sign-in link requests. Try again later." });
+    return;
+  }
   if (!(await hasCustomerEmailConfiguration())) {
     res.status(503).json({ error: "Customer email sign-in is not configured yet." });
     return;
   }
-  const email = emailKey(parsed.data.email);
   const [account] = await db.select().from(customerPortalAccountsTable)
     .where(and(
       eq(sql`lower(${customerPortalAccountsTable.email})`, email),
@@ -527,7 +554,7 @@ router.post("/customer-portal/auth/request-link", async (req, res): Promise<void
         await db.delete(customerPortalAuthTokensTable)
           .where(eq(customerPortalAuthTokensTable.tokenHash, hashToken(rawToken)));
         req.log.error(
-          { code: error instanceof Error ? error.message : "email_send_failed" },
+          { code: "customer_email_send_failed" },
           "Customer portal sign-in link could not be sent",
         );
       }
@@ -540,6 +567,12 @@ router.post("/customer-portal/auth/verify-link", async (req, res): Promise<void>
   const parsed = verifyLinkSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "The sign-in link is invalid or expired" });
+    return;
+  }
+  const ipDigest = secretHmac(`portal-link-verify|${sourceIp(req)}`);
+  if (!allowRequest(`portal-link-verify:${ipDigest}`, 20)) {
+    res.setHeader("Retry-After", String(RATE_WINDOW_MS / 1000));
+    res.status(429).json({ error: "Too many sign-in attempts. Try again later." });
     return;
   }
   const outcome = await db.transaction(async (tx) => {
@@ -749,6 +782,14 @@ router.post("/customer-portal/shipments/:id/requests", async (req, res): Promise
   }
   if (!id.success || !input.success) {
     res.status(400).json({ error: input.success ? "Invalid shipment id" : input.error.issues[0]?.message ?? "Invalid request" });
+    return;
+  }
+  const ipDigest = secretHmac(`customer-shipment-request-ip|${sourceIp(req)}`);
+  const accountDigest = secretHmac(`customer-shipment-request-account|${portal.account.id}`);
+  if (!allowRequest(`customer-shipment-request-ip:${ipDigest}`, 12)
+    || !allowRequest(`customer-shipment-request-account:${accountDigest}`, 5)) {
+    res.setHeader("Retry-After", String(RATE_WINDOW_MS / 1000));
+    res.status(429).json({ error: "Too many shipment requests. Try again later." });
     return;
   }
   const clientIds = await getLinkedClientIds(portal.account.id);

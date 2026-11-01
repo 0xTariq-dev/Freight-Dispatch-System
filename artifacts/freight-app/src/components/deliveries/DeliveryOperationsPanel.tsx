@@ -121,6 +121,7 @@ const stageLabels: Record<string, [string, string]> = {
   hub_arrived: ["الوصول إلى مركز", "Arrived at hub"],
   hub_departed: ["المغادرة من مركز", "Departed hub"],
   out_for_delivery: ["خرجت للتسليم", "Out for delivery"],
+  failed_delivery: ["تعذر التسليم", "Delivery attempt failed"],
   delivered: ["تم التسليم", "Delivered"],
 };
 
