@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, PointerEvent } from "react";
+import { CircleCheck, X } from "lucide-react";
 import { Button } from "@workspace/askolo-design-system/components/reui/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/askolo-design-system/components/reui/ui/dialog";
 import { Input } from "@workspace/askolo-design-system/components/reui/ui/input";
 import { Textarea } from "@workspace/askolo-design-system/components/reui/ui/textarea";
 import { useAuth } from "@workspace/replit-auth-web";
@@ -129,17 +137,24 @@ export function DeliveryOperationsPanel({
   deliveryId,
   status,
   onChanged,
+  proofDialogOpen: controlledProofDialogOpen,
+  onProofDialogOpenChange,
+  onProofStatusChange,
 }: {
   deliveryId: number;
   status: string;
   onChanged?: () => void;
+  proofDialogOpen?: boolean;
+  onProofDialogOpenChange?: (open: boolean) => void;
+  onProofStatusChange?: (hasProof: boolean | null) => void;
 }) {
   const auth = useAuth();
-  const { locale } = useLanguage();
+  const { locale, direction } = useLanguage();
   const ar = locale === "ar";
   const t = useCallback((arabic: string, english: string) => ar ? arabic : english, [ar]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [proof, setProof] = useState<Proof>(null);
+  const [localProofDialogOpen, setLocalProofDialogOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -155,10 +170,16 @@ export function DeliveryOperationsPanel({
   const [correctionReason, setCorrectionReason] = useState("");
   const isAdmin = auth.user?.role === "admin";
   const canAddMilestone = status !== "delivered" && status !== "cancelled";
+  const isProofDialogOpen = controlledProofDialogOpen ?? localProofDialogOpen;
+  const setProofDialogOpen = (open: boolean) => {
+    if (controlledProofDialogOpen === undefined) setLocalProofDialogOpen(open);
+    onProofDialogOpenChange?.(open);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    onProofStatusChange?.(null);
     try {
       const [events, currentProof] = await Promise.all([
         requestJson<Milestone[]>(`/api/deliveries/${deliveryId}/milestones`),
@@ -166,6 +187,7 @@ export function DeliveryOperationsPanel({
       ]);
       setMilestones(events);
       setProof(currentProof);
+      onProofStatusChange?.(Boolean(currentProof));
       if (currentProof) {
         setRecipientName(currentProof.recipientName);
         setProofNotes(currentProof.notes ?? "");
@@ -175,7 +197,7 @@ export function DeliveryOperationsPanel({
     } finally {
       setLoading(false);
     }
-  }, [deliveryId, t]);
+  }, [deliveryId, onProofStatusChange, t]);
   useEffect(() => { void load(); }, [load]);
 
   const addMilestone = async (event: FormEvent<HTMLFormElement>) => {
@@ -234,7 +256,8 @@ export function DeliveryOperationsPanel({
     }
   };
 
-  return <section className="delivery-operations-panel">
+  return <>
+    <section className="delivery-operations-panel">
     <div className="panel-heading"><div><h2>{t("مراحل التسليم وإثباته", "Delivery milestones and proof")}</h2>
       <p className="muted">{t("يجب تسجيل إثبات التسليم قبل تحويل الحالة إلى تم التسليم.", "Proof must be recorded before the shipment can be marked delivered.")}</p></div></div>
     {error && <div role="alert" className="notice notice-error">{error}</div>}
@@ -263,39 +286,90 @@ export function DeliveryOperationsPanel({
       </form>}
 
       <div className="delivery-proof-block">
-        {proof && <div className="delivery-proof-summary">
-          <div><strong>{t("تم الاستلام بواسطة", "Received by")}: {proof.recipientName}</strong>
-            <small>{new Intl.DateTimeFormat(ar ? "ar-EG" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(proof.createdAt))} · {t("إصدار", "Version")} {proof.version}</small>
+        <div className="delivery-proof-compact">
+          <div className="delivery-proof-compact-copy">
+            <strong>{proof
+              ? <><CircleCheck size={16} aria-hidden="true"/>{t("إثبات التسليم مسجل", "Proof of delivery recorded")}</>
+              : t("إثبات التسليم مطلوب", "Proof of delivery required")}</strong>
+            <span>{proof
+              ? t("تم حفظ سجل إثبات التسليم. افتح لعرض التفاصيل.", "Proof details are saved. Open to review them.")
+              : t("أضف اسم المستلم وتوقيعاً أو صورة قبل اعتماد التسليم.", "Add the recipient name and a signature or photo before marking delivered.")}</span>
           </div>
-          {proof.notes && <p>{proof.notes}</p>}
-          {proof.correctionReason && <small>{t("سبب التصحيح", "Correction reason")}: {proof.correctionReason}</small>}
-          <div className="delivery-proof-media">
-            {proof.signatureDataUrl && <figure><img src={proof.signatureDataUrl} alt={t("توقيع المستلم", "Recipient signature")} /><figcaption>{t("التوقيع", "Signature")}</figcaption></figure>}
-            {proof.photoDataUrl && <figure><img src={proof.photoDataUrl} alt={t("صورة إثبات التسليم", "Delivery proof photo")} /><figcaption>{t("صورة التسليم", "Delivery photo")}</figcaption></figure>}
-          </div>
-        </div>}
-        {(!proof || isAdmin) && status !== "cancelled" && <form className="delivery-proof-form" onSubmit={submitProof}>
-          <h3>{proof ? t("تصحيح إثبات التسليم", "Correct proof of delivery") : t("إضافة إثبات التسليم", "Add proof of delivery")}</h3>
-          {proof && <p className="muted">{t("سيُحفظ التصحيح كإصدار جديد مع الاحتفاظ بالسجل السابق.", "The correction will create a new version and preserve the previous record.")}</p>}
-          <div className="form-grid">
-            <label>{t("اسم المستلم", "Recipient name")}<Input required minLength={2} maxLength={100} value={recipientName} onChange={(event) => setRecipientName(event.target.value)} /></label>
-            <label className="wide">{t("ملاحظات التسليم", "Delivery notes")}<Textarea rows={2} maxLength={1000} value={proofNotes} onChange={(event) => setProofNotes(event.target.value)} /></label>
-          </div>
-          <div className="proof-input-grid">
-            <div><label>{t("توقيع المستلم", "Recipient signature")}</label>
-              <div className="proof-signature-options">
-                <div><span>{t("ارسم على الجهاز", "Draw on device")}</span><SignaturePad disabled={busy} onChange={(value) => { setSignatureDataUrl(value); setSignatureSource("drawn"); }} /></div>
-                <label>{t("أو ارفع صورة توقيع", "Or upload signature image")}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; try { setSignatureDataUrl(await fileToDataUrl(file, 1_000_000)); setSignatureSource("uploaded"); } catch (err) { setError(err instanceof Error ? err.message : "Invalid image"); } finally { event.currentTarget.value = ""; } }} /></label>
-              </div>
-            </div>
-            <label>{t("صورة التسليم", "Delivery photo")}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; try { setPhotoDataUrl(await fileToDataUrl(file, 3_000_000)); } catch (err) { setError(err instanceof Error ? err.message : "Invalid image"); } finally { event.currentTarget.value = ""; } }} />
-              {photoDataUrl && <img className="proof-upload-preview" src={photoDataUrl} alt={t("معاينة صورة التسليم", "Delivery photo preview")} />}
-            </label>
-          </div>
-          {proof && <label>{t("سبب التصحيح (مطلوب)", "Correction reason (required)")}<Input required minLength={8} maxLength={500} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} /></label>}
-          <Button type="submit" disabled={busy || !recipientName.trim()}>{busy ? t("جارٍ الحفظ…", "Saving…") : proof ? t("حفظ التصحيح", "Save correction") : t("حفظ إثبات التسليم", "Save proof of delivery")}</Button>
-        </form>}
+          <Button
+            type="button"
+            variant={proof ? "outline" : "default"}
+            disabled={loading || (status === "cancelled" && !proof)}
+            onClick={() => setProofDialogOpen(true)}
+          >
+            {proof
+              ? isAdmin ? t("عرض أو تصحيح الإثبات", "View or correct proof") : t("عرض الإثبات", "View proof")
+              : t("إضافة إثبات التسليم", "Add delivery proof")}
+          </Button>
+        </div>
       </div>
     </>}
-  </section>;
+    </section>
+
+    <Dialog open={isProofDialogOpen} onOpenChange={setProofDialogOpen}>
+      <DialogContent className="delivery-proof-dialog" dir={direction} showCloseButton={false}>
+        <DialogHeader className="modal-header">
+          <div>
+            <span className="eyebrow">{t("بيانات الشحنة", "Shipment record")}</span>
+            <DialogTitle className="modal-title">{t("إثبات التسليم", "Proof of delivery")}</DialogTitle>
+          </div>
+          <DialogClose aria-label={t("إغلاق", "Close")} render={<Button type="button" variant="ghost" size="icon-sm" className="icon-button"/>}>
+            <X size={19}/><span className="sr-only">{t("إغلاق", "Close")}</span>
+          </DialogClose>
+        </DialogHeader>
+        <div className="delivery-proof-dialog-body">
+          <p className="delivery-proof-requirement">
+            {t("لتغيير حالة الشحنة إلى تم التسليم، احفظ اسم المستلم مع توقيع أو صورة إثبات.", "To mark this shipment delivered, save the recipient name with a signature or delivery photo.")}
+          </p>
+          {error && <div role="alert" className="notice notice-error">{error}</div>}
+          {notice && <div role="status" className="notice notice-success">{notice}</div>}
+          {loading ? <div className="compact-empty">{t("جارٍ تحميل سجل التسليم…", "Loading delivery history…")}</div> : <>
+            {proof && <div className="delivery-proof-summary">
+              <div><strong>{t("تم الاستلام بواسطة", "Received by")}: {proof.recipientName}</strong>
+                <small>{new Intl.DateTimeFormat(ar ? "ar-EG" : "en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(proof.createdAt))} · {t("إصدار", "Version")} {proof.version}</small>
+              </div>
+              {proof.notes && <p>{proof.notes}</p>}
+              {proof.correctionReason && <small>{t("سبب التصحيح", "Correction reason")}: {proof.correctionReason}</small>}
+              <div className="delivery-proof-media">
+                {proof.signatureDataUrl && <figure><img src={proof.signatureDataUrl} alt={t("توقيع المستلم", "Recipient signature")} /><figcaption>{t("التوقيع", "Signature")}</figcaption></figure>}
+                {proof.photoDataUrl && <figure><img src={proof.photoDataUrl} alt={t("صورة إثبات التسليم", "Delivery proof photo")} /><figcaption>{t("صورة التسليم", "Delivery photo")}</figcaption></figure>}
+              </div>
+            </div>}
+            {(!proof || isAdmin) && status !== "cancelled" && <form className="delivery-proof-form" onSubmit={submitProof}>
+              <h3>{proof ? t("تصحيح إثبات التسليم", "Correct proof of delivery") : t("إضافة إثبات التسليم", "Add proof of delivery")}</h3>
+              {proof && <p className="muted">{t("سيُحفظ التصحيح كإصدار جديد مع الاحتفاظ بالسجل السابق.", "The correction will create a new version and preserve the previous record.")}</p>}
+              <div className="form-grid">
+                <label>{t("اسم المستلم", "Recipient name")}<Input required minLength={2} maxLength={100} autoFocus={!proof} value={recipientName} onChange={(event) => setRecipientName(event.target.value)} /></label>
+                <label className="wide">{t("ملاحظات التسليم", "Delivery notes")}<Textarea rows={2} maxLength={1000} value={proofNotes} onChange={(event) => setProofNotes(event.target.value)} /></label>
+              </div>
+              <div className="proof-input-grid">
+                <div><label>{t("توقيع المستلم", "Recipient signature")}</label>
+                  <div className="proof-signature-options">
+                    <div><span>{t("ارسم على الجهاز", "Draw on device")}</span><SignaturePad disabled={busy} onChange={(value) => { setSignatureDataUrl(value); setSignatureSource("drawn"); }} /></div>
+                    <label>{t("أو ارفع صورة توقيع", "Or upload signature image")}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; try { setSignatureDataUrl(await fileToDataUrl(file, 1_000_000)); setSignatureSource("uploaded"); } catch (err) { setError(err instanceof Error ? err.message : "Invalid image"); } finally { event.currentTarget.value = ""; } }} /></label>
+                  </div>
+                </div>
+                <label>{t("صورة التسليم", "Delivery photo")}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; try { setPhotoDataUrl(await fileToDataUrl(file, 3_000_000)); } catch (err) { setError(err instanceof Error ? err.message : "Invalid image"); } finally { event.currentTarget.value = ""; } }} />
+                  {photoDataUrl && <img className="proof-upload-preview" src={photoDataUrl} alt={t("معاينة صورة التسليم", "Delivery photo preview")} />}
+                </label>
+              </div>
+              {proof && <label>{t("سبب التصحيح (مطلوب)", "Correction reason (required)")}<Input required minLength={8} maxLength={500} value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} /></label>}
+              <div className="modal-actions">
+                <Button type="button" variant="outline" onClick={() => setProofDialogOpen(false)} disabled={busy}>{t("إغلاق", "Close")}</Button>
+                <Button type="submit" disabled={busy || !recipientName.trim()}>{busy ? t("جارٍ الحفظ…", "Saving…") : proof ? t("حفظ التصحيح", "Save correction") : t("حفظ إثبات التسليم", "Save proof of delivery")}</Button>
+              </div>
+            </form>}
+            {status === "cancelled" && !proof && <p className="muted">{t("لا يمكن إضافة إثبات لشحنة ملغاة.", "Proof cannot be added to a cancelled shipment.")}</p>}
+            {proof && !isAdmin && <div className="modal-actions">
+              <Button type="button" variant="outline" onClick={() => setProofDialogOpen(false)}>{t("إغلاق", "Close")}</Button>
+            </div>}
+          </>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  </>;
 }

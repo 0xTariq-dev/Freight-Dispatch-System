@@ -936,6 +936,13 @@ table { width: 100%; border-collapse: collapse; }
 .delivery-milestone-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: .65rem; padding: .8rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .delivery-milestone-notes { grid-column: span 2; }
 .delivery-proof-block { display: grid; gap: .9rem; }
+.delivery-proof-compact { display: flex; align-items: center; justify-content: space-between; gap: .9rem; padding: .9rem; border: 1px solid var(--border); border-radius: .8rem; background: color-mix(in srgb, var(--muted) 35%, var(--card)); }
+.delivery-proof-compact-copy { display: grid; gap: .3rem; min-width: 0; }
+.delivery-proof-compact-copy strong { display: flex; align-items: center; gap: .4rem; }
+.delivery-proof-compact-copy > span { color: var(--muted-foreground); font-size: .84rem; line-height: 1.45; }
+.delivery-proof-dialog { width: min(820px, calc(100vw - 1rem)); max-width: none; min-height: 0; max-height: min(90dvh, 900px); display: flex; flex-direction: column; overflow: hidden; }
+.delivery-proof-dialog-body { min-height: 0; overflow-y: auto; display: grid; gap: .85rem; padding-inline: .15rem; }
+.delivery-proof-requirement { margin: 0; padding: .7rem .8rem; border-radius: .65rem; background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: var(--foreground); line-height: 1.5; }
 .delivery-proof-summary,
 .delivery-proof-form { display: grid; gap: .75rem; padding: .9rem; border: 1px solid var(--border); border-radius: .8rem; background: color-mix(in srgb, var(--muted) 35%, var(--card)); }
 .delivery-proof-summary > div:first-child { display: grid; gap: .2rem; }
@@ -983,5 +990,8 @@ table { width: 100%; border-collapse: collapse; }
   .reconciliation-date-range { grid-template-columns: 1fr 1fr; }
   .delivery-milestone-form { grid-template-columns: 1fr; }
   .delivery-milestone-notes { grid-column: auto; }
+  .delivery-proof-compact { align-items: stretch; flex-direction: column; }
+  .delivery-proof-dialog { width: calc(100vw - 1rem); max-height: 92dvh; padding: .9rem; }
+  .delivery-proof-dialog .modal-header { gap: .5rem; }
   .access-modal { max-height: 88dvh; }
 }

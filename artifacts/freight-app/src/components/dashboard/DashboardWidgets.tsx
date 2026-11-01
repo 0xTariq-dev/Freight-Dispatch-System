@@ -264,10 +264,31 @@ function PipelineWidget({ today, onOpenDelivery }: { today: string; onOpenDelive
         queryClient.invalidateQueries({ queryKey: getGetDeliveryQueryKey(move.delivery.id) }),
       ]);
       toast.success(text('تم تحديث حالة الشحنة.', 'Shipment status updated.', locale));
-    } catch {
+    } catch (error) {
       setBoard(move.previous);
       setConfirmation(null);
-      toast.error(text('تعذر تحديث حالة الشحنة.', 'Could not update shipment status.', locale));
+      const apiError = error as { status?: number; data?: unknown };
+      const errorData = apiError.data && typeof apiError.data === "object"
+        ? apiError.data as Record<string, unknown>
+        : null;
+      const errorMessage = [
+        typeof errorData?.error === "string" ? errorData.error : "",
+        typeof errorData?.message === "string" ? errorData.message : "",
+        error instanceof Error ? error.message : "",
+      ].join(" ");
+      const proofRequired = move.to === "delivered" &&
+        apiError.status === 409 &&
+        /proof of delivery is required/i.test(errorMessage);
+      if (proofRequired) {
+        toast.error(text(
+          'سجّل إثبات التسليم من تفاصيل الشحنة قبل اعتمادها.',
+          'Add proof of delivery from the shipment details before marking it delivered.',
+          locale,
+        ));
+        onOpenDelivery(move.delivery.id);
+      } else {
+        toast.error(text('تعذر تحديث حالة الشحنة.', 'Could not update shipment status.', locale));
+      }
     }
   };
 
