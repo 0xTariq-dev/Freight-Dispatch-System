@@ -6,6 +6,34 @@ Track the reliability, usability, and portal-organization problems found during 
 
 This is an initial, non-exhaustive list based on a brief browse. Add newly discovered defects to the relevant stage as they are confirmed. Keep this document current as work is implemented and verified.
 
+## Portal separation baseline
+
+**Decision status: Agreed direction; implementation not started.**
+
+| Decision | Agreed direction |
+| --- | --- |
+| Application structure | Distinct staff, driver, and customer shells in one application/deployment, sharing the backend and reusable design components. |
+| Portal URLs | Separate subdomains for staff, driver, and customer experiences. Exact hostnames and domain/deployment mapping remain to be confirmed. |
+| Sign-in destination | Send users to the home screen for their role. |
+| Staff/driver switching | Only admins may switch between the staff and driver portals. Switching does not impersonate a customer. |
+| Navigation | Each portal has its own navigation, limited to its workflows and the user's permissions. |
+| Existing routes | Replace old routes without redirects. Existing bookmarks and direct links to old paths will no longer work after cutover. |
+
+### Preserve existing access rules
+
+- Keep the customer guest tracking and approved-account access flows already defined. Guest tracking remains limited to one verified shipment's status and timeline; customers use their own approved account access for broader capabilities.
+- Keep staff and driver authorization enforced by the server, not only by portal navigation or hidden UI.
+- Keep the driver workspace installable and offline-capable for assigned active shipments only. Its offline actions and proof files sync when connectivity returns.
+- Do not expose customer identities, credentials, or records through a staff/driver portal switch.
+
+### Rollout constraints to resolve
+
+- Confirm the domain and deployment can route the chosen subdomains to the shared application, and decide the exact hostnames.
+- Define sign-in, session-cookie, callback, CORS, and CSRF behavior across the portal origins without broadening access unnecessarily.
+- Browser local storage, service workers, installed PWAs, and the driver's offline vault are origin-specific. Existing offline data will not automatically follow users to a new driver subdomain; plan a safe resync/reinitialization notice before cutover.
+- Inventory internal links, saved bookmarks, and user guidance that depend on current routes. Because redirects were declined, update them before removing the old paths.
+- Define a role-to-home mapping for custom roles and users with multiple module permissions before implementation.
+
 ## Working rules
 
 - Do not treat a reported symptom as a confirmed root cause; investigate it before choosing a fix.
@@ -78,13 +106,16 @@ Make bank-statement requirements understandable before upload and stop expected 
 
 Make the existing staff, driver, and customer experiences feel like parts of one product while keeping their purpose and access boundaries clear.
 
+- [ ] **Implement the agreed portal separation baseline.** Create separate staff, driver, and customer shells on the agreed subdomains in the shared application; route users to role-based home screens; allow only admins to switch between staff and driver portals; use portal-specific navigation; replace current routes without redirects.
+- [ ] **Resolve portal-origin rollout constraints before cutover.** Confirm domain/deployment routing, authentication and session boundaries, API origin protections, role-to-home behavior, and safe handling of existing driver PWA/offline data.
 - [ ] **Driver workspace, customer requests, access control, and customer access use inconsistent design language.** Align layout, navigation, typography, components, responsive behavior, and interaction feedback with the established app design.
-- [ ] **Staff, driver, and customer modules need clearer separation.** Organize the current modules into distinct portals with clear entry points and navigation, without introducing unrelated capabilities or weakening access control.
+- [ ] **Staff, driver, and customer boundaries must remain enforced.** Verify server-side permissions and customer data isolation independently of portal shell and navigation.
 - [ ] **Repeated icon usage is confusing.** Inventory duplicated or ambiguous icons, establish consistent meanings, and use the same icon for the same action or module across portals.
 
 **Stage exit checks**
 
-- Users can identify which portal they are using and reach only the modules appropriate to their access.
+- Users land in the correct portal and can reach only the modules appropriate to their access.
+- Staff, driver, and customer portal subdomains serve their intended shells; old routes are removed only after affected links and offline-data users are accounted for.
 - The three portals share the app's visual and interaction language while preserving role-specific navigation.
 - Icon meaning is consistent and does not rely on context to distinguish unrelated actions.
 
@@ -108,3 +139,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | Date | Update |
 | --- | --- |
 | 2026-11-01 | Created from the latest user review. All stages are not started; root causes are not yet confirmed. |
+| 2026-11-01 | Added the agreed portal separation baseline and rollout constraints: shared app with distinct shells, separate subdomains, role-based landing, admin-only staff/driver switching, portal-specific navigation, and no redirects from old routes. |
