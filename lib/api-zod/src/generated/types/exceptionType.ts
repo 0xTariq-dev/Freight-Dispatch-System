@@ -14,4 +14,5 @@ export const ExceptionType = {
   due_soon_shipment: 'due_soon_shipment',
   stalled_milestone: 'stalled_milestone',
   return_approval_overdue: 'return_approval_overdue',
+  failed_delivery: 'failed_delivery',
 } as const;

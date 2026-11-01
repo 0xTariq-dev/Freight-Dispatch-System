@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { useLanguage } from "@/i18n";
 import "./ExceptionsPage.css";
 
-const typeKeys: ExceptionType[] = ["overdue_shipment", "due_soon_shipment", "stalled_milestone", "return_approval_overdue"];
+const typeKeys: ExceptionType[] = ["overdue_shipment", "due_soon_shipment", "stalled_milestone", "return_approval_overdue", "failed_delivery"];
 const ruleKeys: ExceptionSlaRuleRuleKey[] = ["due_soon", "stalled_milestone", "return_approval"];
 
 function localToday() {
@@ -96,6 +96,7 @@ export default function ExceptionsPage() {
     due_soon_shipment: t("شحنة مستحقة قريباً", "Shipment due soon"),
     stalled_milestone: t("توقف في مرحلة", "Stalled milestone"),
     return_approval_overdue: t("موافقة مرتجع متأخرة", "Return approval overdue"),
+    failed_delivery: t("تعذر التسليم", "Failed delivery"),
   })[value];
   const typeCount = (key: ExceptionType) => {
     if (!data) return 0;
@@ -104,6 +105,7 @@ export default function ExceptionsPage() {
       due_soon_shipment: data.summary.dueSoonShipments,
       stalled_milestone: data.summary.stalledMilestones,
       return_approval_overdue: data.summary.returnApprovalsOverdue,
+      failed_delivery: data.summary.failedDeliveries,
     })[key];
   };
   const acknowledgeItem = async (item: ExceptionItem) => {

@@ -11,3 +11,4 @@ export * from "./access-control";
 export * from "./delivery-operations";
 export * from "./reconciliation";
 export * from "./exceptions";
+export * from "./customer-portal";

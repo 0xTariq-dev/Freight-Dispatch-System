@@ -312,6 +312,7 @@ router.post(
           lastName: dbUser.lastName,
           profileImageUrl: dbUser.profileImageUrl,
           role: dbUser.role,
+          permissions: await getEffectivePermissions(dbUser.id, dbUser.role),
         },
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,

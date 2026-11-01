@@ -22,6 +22,10 @@ tags:
     description: Receipt management
   - name: dashboard
     description: Dashboard analytics
+  - name: customerPortal
+    description: Verified customer tracking and account access.
+  - name: driverWorkspace
+    description: Assigned shipment work for drivers and dispatchers.
 paths:
   /healthz:
     get:
@@ -1207,6 +1211,385 @@ paths:
             application/json:
               schema: { type: object, additionalProperties: true }
         "403": { description: Administrator correction required }
+  /customer-portal/tracking/request-code:
+    post:
+      operationId: requestCustomerTrackingCode
+      tags: [customerPortal]
+      summary: Send a one-time code for a tracking number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerTrackingCodeRequest" }
+      responses:
+        "202":
+          description: Request accepted whether or not a match exists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+        "429": { description: Too many requests }
+  /customer-portal/tracking/verify-code:
+    post:
+      operationId: verifyCustomerTrackingCode
+      tags: [customerPortal]
+      summary: Verify a tracking code and start a single-shipment guest session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerTrackingCodeVerifyRequest" }
+      responses:
+        "200":
+          description: Verified shipment timeline
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuestTrackingView" }
+        "400": { description: Invalid or expired code }
+  /customer-portal/access-requests:
+    post:
+      operationId: createCustomerAccessRequest
+      tags: [customerPortal]
+      summary: Request approved customer account access for the verified client
+      responses:
+        "202":
+          description: Request accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+        "401": { description: Guest verification required }
+  /customer-portal/client-link/request-code:
+    post:
+      operationId: requestCustomerClientLinkCode
+      tags: [customerPortal]
+      summary: Send a verification code before requesting an additional client link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerTrackingCodeRequest" }
+      responses:
+        "202":
+          description: Request accepted whether or not a match exists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+  /customer-portal/client-link/verify-code:
+    post:
+      operationId: verifyCustomerClientLinkCode
+      tags: [customerPortal]
+      summary: Request an additional client link after verification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerTrackingCodeVerifyRequest" }
+      responses:
+        "202":
+          description: Link request accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+        "401": { description: Customer account authentication required }
+  /customer-portal/auth/login:
+    post:
+      operationId: loginCustomerPortal
+      tags: [customerPortal]
+      summary: Sign in to an approved customer account with a password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerPortalLoginRequest" }
+      responses:
+        "200":
+          description: Customer account session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPortalSession" }
+        "401": { description: Invalid credentials or inactive account }
+  /customer-portal/auth/request-link:
+    post:
+      operationId: requestCustomerPortalSignInLink
+      tags: [customerPortal]
+      summary: Email a sign-in or account-activation link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerPortalEmailRequest" }
+      responses:
+        "202":
+          description: Request accepted whether or not an account exists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+  /customer-portal/auth/verify-link:
+    post:
+      operationId: verifyCustomerPortalSignInLink
+      tags: [customerPortal]
+      summary: Verify a customer sign-in or activation link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerPortalLinkVerifyRequest" }
+      responses:
+        "200":
+          description: Customer account session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPortalSession" }
+        "400": { description: Invalid or expired link }
+  /customer-portal/auth/logout:
+    post:
+      operationId: logoutCustomerPortal
+      tags: [customerPortal]
+      summary: End customer portal session
+      responses:
+        "200":
+          description: Session ended
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+  /customer-portal/me:
+    get:
+      operationId: getCustomerPortalAccount
+      tags: [customerPortal]
+      summary: Get the signed-in customer account and linked clients
+      responses:
+        "200":
+          description: Customer account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPortalAccount" }
+        "401": { description: Sign-in required }
+  /customer-portal/shipments:
+    get:
+      operationId: listCustomerPortalShipments
+      tags: [customerPortal]
+      summary: List linked-client shipments from the last 12 months
+      responses:
+        "200":
+          description: Customer shipments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CustomerPortalShipment" }
+        "401": { description: Sign-in required }
+  /customer-portal/shipments/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      operationId: getCustomerPortalShipment
+      tags: [customerPortal]
+      summary: Get linked shipment details without proof media
+      responses:
+        "200":
+          description: Customer shipment details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPortalShipmentDetail" }
+        "404": { description: Shipment not found or not linked }
+  /customer-portal/shipments/{id}/requests:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: createCustomerShipmentRequest
+      tags: [customerPortal]
+      summary: Submit a return, shipment edit, or cancellation request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerShipmentRequestInput" }
+      responses:
+        "201":
+          description: Request submitted for staff review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerShipmentRequest" }
+        "404": { description: Shipment not found or not linked }
+  /customer-portal/requests:
+    get:
+      operationId: listCustomerPortalRequests
+      tags: [customerPortal]
+      summary: List customer shipment requests and review status
+      responses:
+        "200":
+          description: Customer requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CustomerShipmentRequest" }
+        "401": { description: Sign-in required }
+  /customer-shipment-requests:
+    get:
+      operationId: listStaffCustomerShipmentRequests
+      tags: [customerPortal]
+      summary: List pending customer shipment requests for staff review
+      responses:
+        "200":
+          description: Requests awaiting review
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StaffCustomerShipmentRequest" }
+        "403": { description: Shipment review access required }
+  /customer-shipment-requests/{id}/review:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: reviewCustomerShipmentRequest
+      tags: [customerPortal]
+      summary: Approve or reject a customer shipment request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerShipmentRequestReview" }
+      responses:
+        "200":
+          description: Request reviewed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+        "403": { description: Insufficient permission for this request type }
+  /admin/customer-access-requests:
+    get:
+      operationId: listCustomerAccessRequests
+      tags: [customerPortal]
+      summary: List pending customer account and client-link requests
+      responses:
+        "200":
+          description: Access requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CustomerAccessRequest" }
+        "403": { description: Administrator access required }
+  /admin/customer-access-requests/{id}/review:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: reviewCustomerAccessRequest
+      tags: [customerPortal]
+      summary: Approve or reject a customer account or client-link request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerAccessReviewRequest" }
+      responses:
+        "200":
+          description: Request reviewed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortalMessage" }
+        "403": { description: Administrator access required }
+  /driver/workspace:
+    get:
+      operationId: getDriverWorkspace
+      tags: [driverWorkspace]
+      summary: Get active shipments assigned to the signed-in driver
+      responses:
+        "200":
+          description: Assigned active shipments
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DriverWorkspace" }
+        "401": { description: Sign-in required }
+  /driver/eligible-users:
+    get:
+      operationId: listEligibleDrivers
+      tags: [driverWorkspace]
+      summary: List active staff accounts that can be assigned shipments
+      responses:
+        "200":
+          description: Eligible staff
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DriverUser" }
+        "403": { description: Delivery management access required }
+  /driver/assignments:
+    post:
+      operationId: assignDeliveryDriver
+      tags: [driverWorkspace]
+      summary: Assign or unassign a shipment driver
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DriverAssignmentRequest" }
+      responses:
+        "200":
+          description: Assignment updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DriverWorkspaceShipment" }
+        "403": { description: Delivery management access required }
+  /driver/shipments/{id}/milestones:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: recordDriverMilestone
+      tags: [driverWorkspace]
+      summary: Record an assigned shipment milestone with GPS or override reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DriverMilestoneRequest" }
+      responses:
+        "201":
+          description: Milestone recorded
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: Shipment is no longer assigned or active }
+  /driver/shipments/{id}/proof:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: submitDriverProof
+      tags: [driverWorkspace]
+      summary: Submit proof of delivery for an assigned shipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+              schema: { $ref: "#/components/schemas/DriverProofRequest" }
+      responses:
+        "201":
+          description: Proof stored
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: Shipment is no longer assigned or active }
+  /driver/shipments/{id}/failed-deliveries:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      operationId: reportDriverDeliveryFailure
+      tags: [driverWorkspace]
+      summary: Report a failed delivery with GPS or override reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DriverFailedDeliveryRequest" }
+      responses:
+        "201":
+          description: Failure added to timeline and exception queue
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "409": { description: Shipment is no longer assigned or active }
   /reconciliation/summary:
     get:
       operationId: getReconciliationSummary
@@ -1765,7 +2148,7 @@ components:
 
     ExceptionType:
       type: string
-      enum: [overdue_shipment, due_soon_shipment, stalled_milestone, return_approval_overdue]
+      enum: [overdue_shipment, due_soon_shipment, stalled_milestone, return_approval_overdue, failed_delivery]
 
     ExceptionItem:
       type: object
@@ -1775,7 +2158,7 @@ components:
         type: { $ref: "#/components/schemas/ExceptionType" }
         severity: { type: string, enum: [warning, urgent] }
         state: { type: string, enum: [new, acknowledged] }
-        entityType: { type: string, enum: [shipment, return] }
+        entityType: { type: string, enum: [shipment, return, delivery_failure] }
         entityId: { type: integer }
         deliveryId: { type: integer }
         entityLabel: { type: string, maxLength: 240 }
@@ -1793,13 +2176,14 @@ components:
 
     ExceptionSummary:
       type: object
-      required: [total, overdueShipments, dueSoonShipments, stalledMilestones, returnApprovalsOverdue, newCount, acknowledgedCount]
+      required: [total, overdueShipments, dueSoonShipments, stalledMilestones, returnApprovalsOverdue, failedDeliveries, newCount, acknowledgedCount]
       properties:
         total: { type: integer }
         overdueShipments: { type: integer }
         dueSoonShipments: { type: integer }
         stalledMilestones: { type: integer }
         returnApprovalsOverdue: { type: integer }
+        failedDeliveries: { type: integer }
         newCount: { type: integer }
         acknowledgedCount: { type: integer }
 
@@ -2054,6 +2438,7 @@ components:
         signatureDataUrl: { type: string, maxLength: 1500000 }
         photoDataUrl: { type: string, maxLength: 4500000 }
         correctionReason: { type: string, minLength: 8, maxLength: 500 }
+        clientSubmissionId: { type: string, format: uuid }
     ReconciliationConfirmRequest:
       type: object
       required: [receiptId]
@@ -2083,3 +2468,244 @@ components:
       properties:
         error:
           type: string
+    PortalMessage:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    CustomerTrackingCodeRequest:
+      type: object
+      required: [trackingNumber]
+      properties:
+        trackingNumber: { type: string, minLength: 4, maxLength: 80 }
+    CustomerTrackingCodeVerifyRequest:
+      type: object
+      required: [trackingNumber, code]
+      properties:
+        trackingNumber: { type: string, minLength: 4, maxLength: 80 }
+        code: { type: string, pattern: "^[0-9]{6}$" }
+    CustomerTrackingMilestone:
+      type: object
+      required: [milestoneKey, label, occurredAt]
+      properties:
+        milestoneKey: { type: string }
+        label: { type: string }
+        occurredAt: { type: string, format: date-time }
+        notes: { type: ["string", "null"] }
+    GuestTrackingView:
+      type: object
+      required: [trackingNumber, status, statusLabel, scheduledDate, timeline]
+      properties:
+        trackingNumber: { type: string }
+        status: { type: string }
+        statusLabel: { type: string }
+        scheduledDate: { type: string }
+        deliveredAt: { type: ["string", "null"], format: date-time }
+        recipientName: { type: ["string", "null"] }
+        timeline:
+          type: array
+          items: { $ref: "#/components/schemas/CustomerTrackingMilestone" }
+    CustomerPortalLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    CustomerPortalEmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    CustomerPortalLinkVerifyRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 32, maxLength: 256 }
+        password: { type: string, minLength: 12, maxLength: 128 }
+    CustomerPortalClient:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    CustomerPortalAccount:
+      type: object
+      required: [email, clients]
+      properties:
+        email: { type: string, format: email }
+        clients:
+          type: array
+          items: { $ref: "#/components/schemas/CustomerPortalClient" }
+    CustomerPortalSession:
+      type: object
+      required: [account]
+      properties:
+        account: { $ref: "#/components/schemas/CustomerPortalAccount" }
+    CustomerPortalShipment:
+      type: object
+      required: [id, trackingNumber, status, statusLabel, scheduledDate, createdAt, clientName]
+      properties:
+        id: { type: integer }
+        trackingNumber: { type: string }
+        status: { type: string }
+        statusLabel: { type: string }
+        scheduledDate: { type: string }
+        createdAt: { type: string, format: date-time }
+        deliveredAt: { type: ["string", "null"], format: date-time }
+        clientName: { type: string }
+        receiptStatuses:
+          type: array
+          items: { type: string }
+        openRequestCount: { type: integer }
+    CustomerPortalShipmentDetail:
+      allOf:
+        - $ref: "#/components/schemas/CustomerPortalShipment"
+        - type: object
+          required: [originAddress, destinationAddress, timeline]
+          properties:
+            originAddress: { type: string }
+            destinationAddress: { type: string }
+            recipientName: { type: ["string", "null"] }
+            timeline:
+              type: array
+              items: { $ref: "#/components/schemas/CustomerTrackingMilestone" }
+    CustomerShipmentRequestInput:
+      type: object
+      required: [type, reason]
+      properties:
+        type: { type: string, enum: [return, address_change, date_change, cancellation] }
+        reason: { type: string, minLength: 5, maxLength: 1000 }
+        requestedAddress: { type: string, maxLength: 500 }
+        requestedDate: { type: string, format: date }
+        lineItemIndices:
+          type: array
+          uniqueItems: true
+          items: { type: integer, minimum: 0 }
+    CustomerShipmentRequest:
+      type: object
+      required: [id, deliveryId, trackingNumber, type, status, reason, createdAt, lineItemIndices]
+      properties:
+        id: { type: integer }
+        deliveryId: { type: integer }
+        trackingNumber: { type: string }
+        type: { type: string }
+        status: { type: string }
+        reason: { type: string }
+        requestedAddress: { type: ["string", "null"] }
+        requestedDate: { type: ["string", "null"] }
+        lineItemIndices:
+          type: array
+          items: { type: integer, minimum: 0 }
+        reviewNote: { type: ["string", "null"] }
+        createdAt: { type: string, format: date-time }
+    CustomerAccessRequest:
+      type: object
+      required: [id, email, clientId, clientName, trackingNumber, status, createdAt, requestType]
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        clientId: { type: integer }
+        clientName: { type: string }
+        trackingNumber: { type: string }
+        status: { type: string }
+        requestType: { type: string, enum: [account, client_link] }
+        createdAt: { type: string, format: date-time }
+    CustomerAccessReviewRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        note: { type: string, maxLength: 500 }
+    StaffCustomerShipmentRequest:
+      allOf:
+        - $ref: "#/components/schemas/CustomerShipmentRequest"
+        - type: object
+          required: [clientName, lineItemIndices]
+          properties:
+            clientName: { type: string }
+            lineItemIndices:
+              type: array
+              items: { type: integer, minimum: 0 }
+    CustomerShipmentRequestReview:
+      type: object
+      required: [decision, note]
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        note: { type: string, minLength: 3, maxLength: 500 }
+    DriverUser:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: ["string", "null"], format: email }
+        role: { type: string }
+    DriverWorkspaceShipment:
+      type: object
+      required: [id, trackingNumber, status, statusLabel, scheduledDate, clientName, clientPhone, originAddress, destinationAddress, milestones]
+      properties:
+        id: { type: integer }
+        trackingNumber: { type: string }
+        status: { type: string }
+        statusLabel: { type: string }
+        scheduledDate: { type: string }
+        clientName: { type: string }
+        clientPhone: { type: string }
+        originAddress: { type: string }
+        destinationAddress: { type: string }
+        notes: { type: ["string", "null"] }
+        milestones:
+          type: array
+          items: { $ref: "#/components/schemas/CustomerTrackingMilestone" }
+    DriverWorkspace:
+      type: object
+      required: [shipments]
+      properties:
+        shipments:
+          type: array
+          items: { $ref: "#/components/schemas/DriverWorkspaceShipment" }
+    DriverAssignmentRequest:
+      type: object
+      required: [deliveryId]
+      properties:
+        deliveryId: { type: integer, minimum: 1 }
+        driverUserId: { type: ["string", "null"] }
+    DriverMilestoneRequest:
+      type: object
+      required: [milestoneKey, clientSubmissionId, occurredAt]
+      properties:
+        milestoneKey: { type: string, enum: [picked_up, hub_arrived, hub_departed, out_for_delivery] }
+        notes: { type: string, maxLength: 1000 }
+        occurredAt: { type: string, format: date-time }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        accuracyMeters: { type: number, minimum: 0, maximum: 10000 }
+        gpsOverrideReason: { type: string, minLength: 8, maxLength: 500 }
+        clientSubmissionId: { type: string, format: uuid }
+    DriverFailedDeliveryRequest:
+      type: object
+      required: [reason, clientSubmissionId, occurredAt]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 160 }
+        notes: { type: string, maxLength: 1000 }
+        occurredAt: { type: string, format: date-time }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        accuracyMeters: { type: number, minimum: 0, maximum: 10000 }
+        gpsOverrideReason: { type: string, minLength: 8, maxLength: 500 }
+        clientSubmissionId: { type: string, format: uuid }
+    DriverProofRequest:
+      allOf:
+        - $ref: "#/components/schemas/SaveDeliveryProofRequest"
+        - type: object
+          required: [clientSubmissionId, occurredAt, signatureSource, signatureDataUrl, photoDataUrl]
+          properties:
+            occurredAt: { type: string, format: date-time }
+            signatureSource: { type: string, enum: [drawn, uploaded] }
+            signatureDataUrl: { type: string, maxLength: 1500000 }
+            photoDataUrl: { type: string, maxLength: 4500000 }
+            latitude: { type: number, minimum: -90, maximum: 90 }
+            longitude: { type: number, minimum: -180, maximum: 180 }
+            accuracyMeters: { type: number, minimum: 0, maximum: 10000 }
+            gpsOverrideReason: { type: string, minLength: 8, maxLength: 500 }
+            clientSubmissionId: { type: string, format: uuid }

@@ -36,6 +36,20 @@ import type {
   CreateShipmentReturnInput,
   CreateStaffAccount201,
   CreateStaffAccountRequest,
+  CustomerAccessRequest,
+  CustomerAccessReviewRequest,
+  CustomerPortalAccount,
+  CustomerPortalEmailRequest,
+  CustomerPortalLinkVerifyRequest,
+  CustomerPortalLoginRequest,
+  CustomerPortalSession,
+  CustomerPortalShipment,
+  CustomerPortalShipmentDetail,
+  CustomerShipmentRequest,
+  CustomerShipmentRequestInput,
+  CustomerShipmentRequestReview,
+  CustomerTrackingCodeRequest,
+  CustomerTrackingCodeVerifyRequest,
   DashboardExceptions,
   DashboardOperations,
   DashboardStats,
@@ -46,6 +60,13 @@ import type {
   DeliveryStatusUpdate,
   DeliveryUpdate,
   DismissReconciliationMatch200,
+  DriverAssignmentRequest,
+  DriverFailedDeliveryRequest,
+  DriverMilestoneRequest,
+  DriverProofRequest,
+  DriverUser,
+  DriverWorkspace,
+  DriverWorkspaceShipment,
   ErrorEnvelope,
   ExceptionAcknowledgeInput,
   ExceptionAcknowledgement,
@@ -58,6 +79,7 @@ import type {
   GetDashboardOperationsParams,
   GetDeliveryProof200,
   GetReconciliationSummary200,
+  GuestTrackingView,
   HandleBrowserLoginCallbackParams,
   HealthStatus,
   ImportReconciliationCsv200,
@@ -84,17 +106,22 @@ import type {
   MobileTokenExchangeSuccess,
   MonthlyRevenue,
   PaymobLookupRequest,
+  PortalMessage,
   Receipt,
   ReceiptInput,
   ReceiptRefund,
   ReceiptReturn,
   ReconciliationConfirmRequest,
   ReconciliationImportRequest,
+  RecordDriverMilestone201,
+  ReportDriverDeliveryFailure201,
   ReturnConditionReviewInput,
   SaveDeliveryProof201,
   SaveDeliveryProofRequest,
   ShipmentReturn,
+  StaffCustomerShipmentRequest,
   StripeSyncRequest,
+  SubmitDriverProof201,
   SyncStripeTransactions200,
   UpdateAccessRole200,
   UpdateAccessRoleRequest,
@@ -4734,6 +4761,1764 @@ export const useSaveDeliveryProof = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSaveDeliveryProofMutationOptions(options));
+    }
+
+export const getRequestCustomerTrackingCodeUrl = () => {
+
+
+
+
+  return `/api/customer-portal/tracking/request-code`
+}
+
+/**
+ * @summary Send a one-time code for a tracking number
+ */
+export const requestCustomerTrackingCode = async (customerTrackingCodeRequest: CustomerTrackingCodeRequest, options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getRequestCustomerTrackingCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerTrackingCodeRequest)
+  }
+);}
+
+
+
+
+
+export const getRequestCustomerTrackingCodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCustomerTrackingCode>>, TError,{data: BodyType<CustomerTrackingCodeRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestCustomerTrackingCode>>, TError,{data: BodyType<CustomerTrackingCodeRequest>}, TContext> => {
+
+const mutationKey = ['requestCustomerTrackingCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestCustomerTrackingCode>>, {data: BodyType<CustomerTrackingCodeRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestCustomerTrackingCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestCustomerTrackingCodeMutationResult = NonNullable<Awaited<ReturnType<typeof requestCustomerTrackingCode>>>
+    export type RequestCustomerTrackingCodeMutationBody = BodyType<CustomerTrackingCodeRequest>
+    export type RequestCustomerTrackingCodeMutationError = ErrorType<void>
+
+    /**
+ * @summary Send a one-time code for a tracking number
+ */
+export const useRequestCustomerTrackingCode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCustomerTrackingCode>>, TError,{data: BodyType<CustomerTrackingCodeRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestCustomerTrackingCode>>,
+        TError,
+        {data: BodyType<CustomerTrackingCodeRequest>},
+        TContext
+      > => {
+      return useMutation(getRequestCustomerTrackingCodeMutationOptions(options));
+    }
+
+export const getVerifyCustomerTrackingCodeUrl = () => {
+
+
+
+
+  return `/api/customer-portal/tracking/verify-code`
+}
+
+/**
+ * @summary Verify a tracking code and start a single-shipment guest session
+ */
+export const verifyCustomerTrackingCode = async (customerTrackingCodeVerifyRequest: CustomerTrackingCodeVerifyRequest, options?: RequestInit): Promise<GuestTrackingView> => {
+
+  return customFetch<GuestTrackingView>(getVerifyCustomerTrackingCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerTrackingCodeVerifyRequest)
+  }
+);}
+
+
+
+
+
+export const getVerifyCustomerTrackingCodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerTrackingCode>>, TError,{data: BodyType<CustomerTrackingCodeVerifyRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerTrackingCode>>, TError,{data: BodyType<CustomerTrackingCodeVerifyRequest>}, TContext> => {
+
+const mutationKey = ['verifyCustomerTrackingCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyCustomerTrackingCode>>, {data: BodyType<CustomerTrackingCodeVerifyRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyCustomerTrackingCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyCustomerTrackingCodeMutationResult = NonNullable<Awaited<ReturnType<typeof verifyCustomerTrackingCode>>>
+    export type VerifyCustomerTrackingCodeMutationBody = BodyType<CustomerTrackingCodeVerifyRequest>
+    export type VerifyCustomerTrackingCodeMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify a tracking code and start a single-shipment guest session
+ */
+export const useVerifyCustomerTrackingCode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerTrackingCode>>, TError,{data: BodyType<CustomerTrackingCodeVerifyRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyCustomerTrackingCode>>,
+        TError,
+        {data: BodyType<CustomerTrackingCodeVerifyRequest>},
+        TContext
+      > => {
+      return useMutation(getVerifyCustomerTrackingCodeMutationOptions(options));
+    }
+
+export const getCreateCustomerAccessRequestUrl = () => {
+
+
+
+
+  return `/api/customer-portal/access-requests`
+}
+
+/**
+ * @summary Request approved customer account access for the verified client
+ */
+export const createCustomerAccessRequest = async ( options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getCreateCustomerAccessRequestUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateCustomerAccessRequestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCustomerAccessRequest>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCustomerAccessRequest>>, TError,void, TContext> => {
+
+const mutationKey = ['createCustomerAccessRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCustomerAccessRequest>>, void> = () => {
+
+
+          return  createCustomerAccessRequest(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCustomerAccessRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createCustomerAccessRequest>>>
+
+    export type CreateCustomerAccessRequestMutationError = ErrorType<void>
+
+    /**
+ * @summary Request approved customer account access for the verified client
+ */
+export const useCreateCustomerAccessRequest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCustomerAccessRequest>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCustomerAccessRequest>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getCreateCustomerAccessRequestMutationOptions(options));
+    }
+
+export const getRequestCustomerClientLinkCodeUrl = () => {
+
+
+
+
+  return `/api/customer-portal/client-link/request-code`
+}
+
+/**
+ * @summary Send a verification code before requesting an additional client link
+ */
+export const requestCustomerClientLinkCode = async (customerTrackingCodeRequest: CustomerTrackingCodeRequest, options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getRequestCustomerClientLinkCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerTrackingCodeRequest)
+  }
+);}
+
+
+
+
+
+export const getRequestCustomerClientLinkCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCustomerClientLinkCode>>, TError,{data: BodyType<CustomerTrackingCodeRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestCustomerClientLinkCode>>, TError,{data: BodyType<CustomerTrackingCodeRequest>}, TContext> => {
+
+const mutationKey = ['requestCustomerClientLinkCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestCustomerClientLinkCode>>, {data: BodyType<CustomerTrackingCodeRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestCustomerClientLinkCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestCustomerClientLinkCodeMutationResult = NonNullable<Awaited<ReturnType<typeof requestCustomerClientLinkCode>>>
+    export type RequestCustomerClientLinkCodeMutationBody = BodyType<CustomerTrackingCodeRequest>
+    export type RequestCustomerClientLinkCodeMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Send a verification code before requesting an additional client link
+ */
+export const useRequestCustomerClientLinkCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCustomerClientLinkCode>>, TError,{data: BodyType<CustomerTrackingCodeRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestCustomerClientLinkCode>>,
+        TError,
+        {data: BodyType<CustomerTrackingCodeRequest>},
+        TContext
+      > => {
+      return useMutation(getRequestCustomerClientLinkCodeMutationOptions(options));
+    }
+
+export const getVerifyCustomerClientLinkCodeUrl = () => {
+
+
+
+
+  return `/api/customer-portal/client-link/verify-code`
+}
+
+/**
+ * @summary Request an additional client link after verification
+ */
+export const verifyCustomerClientLinkCode = async (customerTrackingCodeVerifyRequest: CustomerTrackingCodeVerifyRequest, options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getVerifyCustomerClientLinkCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerTrackingCodeVerifyRequest)
+  }
+);}
+
+
+
+
+
+export const getVerifyCustomerClientLinkCodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerClientLinkCode>>, TError,{data: BodyType<CustomerTrackingCodeVerifyRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerClientLinkCode>>, TError,{data: BodyType<CustomerTrackingCodeVerifyRequest>}, TContext> => {
+
+const mutationKey = ['verifyCustomerClientLinkCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyCustomerClientLinkCode>>, {data: BodyType<CustomerTrackingCodeVerifyRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyCustomerClientLinkCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyCustomerClientLinkCodeMutationResult = NonNullable<Awaited<ReturnType<typeof verifyCustomerClientLinkCode>>>
+    export type VerifyCustomerClientLinkCodeMutationBody = BodyType<CustomerTrackingCodeVerifyRequest>
+    export type VerifyCustomerClientLinkCodeMutationError = ErrorType<void>
+
+    /**
+ * @summary Request an additional client link after verification
+ */
+export const useVerifyCustomerClientLinkCode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerClientLinkCode>>, TError,{data: BodyType<CustomerTrackingCodeVerifyRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyCustomerClientLinkCode>>,
+        TError,
+        {data: BodyType<CustomerTrackingCodeVerifyRequest>},
+        TContext
+      > => {
+      return useMutation(getVerifyCustomerClientLinkCodeMutationOptions(options));
+    }
+
+export const getLoginCustomerPortalUrl = () => {
+
+
+
+
+  return `/api/customer-portal/auth/login`
+}
+
+/**
+ * @summary Sign in to an approved customer account with a password
+ */
+export const loginCustomerPortal = async (customerPortalLoginRequest: CustomerPortalLoginRequest, options?: RequestInit): Promise<CustomerPortalSession> => {
+
+  return customFetch<CustomerPortalSession>(getLoginCustomerPortalUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerPortalLoginRequest)
+  }
+);}
+
+
+
+
+
+export const getLoginCustomerPortalMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginCustomerPortal>>, TError,{data: BodyType<CustomerPortalLoginRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof loginCustomerPortal>>, TError,{data: BodyType<CustomerPortalLoginRequest>}, TContext> => {
+
+const mutationKey = ['loginCustomerPortal'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof loginCustomerPortal>>, {data: BodyType<CustomerPortalLoginRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  loginCustomerPortal(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LoginCustomerPortalMutationResult = NonNullable<Awaited<ReturnType<typeof loginCustomerPortal>>>
+    export type LoginCustomerPortalMutationBody = BodyType<CustomerPortalLoginRequest>
+    export type LoginCustomerPortalMutationError = ErrorType<void>
+
+    /**
+ * @summary Sign in to an approved customer account with a password
+ */
+export const useLoginCustomerPortal = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginCustomerPortal>>, TError,{data: BodyType<CustomerPortalLoginRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof loginCustomerPortal>>,
+        TError,
+        {data: BodyType<CustomerPortalLoginRequest>},
+        TContext
+      > => {
+      return useMutation(getLoginCustomerPortalMutationOptions(options));
+    }
+
+export const getRequestCustomerPortalSignInLinkUrl = () => {
+
+
+
+
+  return `/api/customer-portal/auth/request-link`
+}
+
+/**
+ * @summary Email a sign-in or account-activation link
+ */
+export const requestCustomerPortalSignInLink = async (customerPortalEmailRequest: CustomerPortalEmailRequest, options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getRequestCustomerPortalSignInLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerPortalEmailRequest)
+  }
+);}
+
+
+
+
+
+export const getRequestCustomerPortalSignInLinkMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCustomerPortalSignInLink>>, TError,{data: BodyType<CustomerPortalEmailRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestCustomerPortalSignInLink>>, TError,{data: BodyType<CustomerPortalEmailRequest>}, TContext> => {
+
+const mutationKey = ['requestCustomerPortalSignInLink'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestCustomerPortalSignInLink>>, {data: BodyType<CustomerPortalEmailRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestCustomerPortalSignInLink(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestCustomerPortalSignInLinkMutationResult = NonNullable<Awaited<ReturnType<typeof requestCustomerPortalSignInLink>>>
+    export type RequestCustomerPortalSignInLinkMutationBody = BodyType<CustomerPortalEmailRequest>
+    export type RequestCustomerPortalSignInLinkMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Email a sign-in or account-activation link
+ */
+export const useRequestCustomerPortalSignInLink = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestCustomerPortalSignInLink>>, TError,{data: BodyType<CustomerPortalEmailRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestCustomerPortalSignInLink>>,
+        TError,
+        {data: BodyType<CustomerPortalEmailRequest>},
+        TContext
+      > => {
+      return useMutation(getRequestCustomerPortalSignInLinkMutationOptions(options));
+    }
+
+export const getVerifyCustomerPortalSignInLinkUrl = () => {
+
+
+
+
+  return `/api/customer-portal/auth/verify-link`
+}
+
+/**
+ * @summary Verify a customer sign-in or activation link
+ */
+export const verifyCustomerPortalSignInLink = async (customerPortalLinkVerifyRequest: CustomerPortalLinkVerifyRequest, options?: RequestInit): Promise<CustomerPortalSession> => {
+
+  return customFetch<CustomerPortalSession>(getVerifyCustomerPortalSignInLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerPortalLinkVerifyRequest)
+  }
+);}
+
+
+
+
+
+export const getVerifyCustomerPortalSignInLinkMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerPortalSignInLink>>, TError,{data: BodyType<CustomerPortalLinkVerifyRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerPortalSignInLink>>, TError,{data: BodyType<CustomerPortalLinkVerifyRequest>}, TContext> => {
+
+const mutationKey = ['verifyCustomerPortalSignInLink'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyCustomerPortalSignInLink>>, {data: BodyType<CustomerPortalLinkVerifyRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyCustomerPortalSignInLink(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyCustomerPortalSignInLinkMutationResult = NonNullable<Awaited<ReturnType<typeof verifyCustomerPortalSignInLink>>>
+    export type VerifyCustomerPortalSignInLinkMutationBody = BodyType<CustomerPortalLinkVerifyRequest>
+    export type VerifyCustomerPortalSignInLinkMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify a customer sign-in or activation link
+ */
+export const useVerifyCustomerPortalSignInLink = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyCustomerPortalSignInLink>>, TError,{data: BodyType<CustomerPortalLinkVerifyRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyCustomerPortalSignInLink>>,
+        TError,
+        {data: BodyType<CustomerPortalLinkVerifyRequest>},
+        TContext
+      > => {
+      return useMutation(getVerifyCustomerPortalSignInLinkMutationOptions(options));
+    }
+
+export const getLogoutCustomerPortalUrl = () => {
+
+
+
+
+  return `/api/customer-portal/auth/logout`
+}
+
+/**
+ * @summary End customer portal session
+ */
+export const logoutCustomerPortal = async ( options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getLogoutCustomerPortalUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getLogoutCustomerPortalMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutCustomerPortal>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof logoutCustomerPortal>>, TError,void, TContext> => {
+
+const mutationKey = ['logoutCustomerPortal'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof logoutCustomerPortal>>, void> = () => {
+
+
+          return  logoutCustomerPortal(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LogoutCustomerPortalMutationResult = NonNullable<Awaited<ReturnType<typeof logoutCustomerPortal>>>
+
+    export type LogoutCustomerPortalMutationError = ErrorType<unknown>
+
+    /**
+ * @summary End customer portal session
+ */
+export const useLogoutCustomerPortal = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logoutCustomerPortal>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof logoutCustomerPortal>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getLogoutCustomerPortalMutationOptions(options));
+    }
+
+export const getGetCustomerPortalAccountUrl = () => {
+
+
+
+
+  return `/api/customer-portal/me`
+}
+
+/**
+ * @summary Get the signed-in customer account and linked clients
+ */
+export const getCustomerPortalAccount = async ( options?: RequestInit): Promise<CustomerPortalAccount> => {
+
+  return customFetch<CustomerPortalAccount>(getGetCustomerPortalAccountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCustomerPortalAccountQueryKey = () => {
+    return [
+    `/api/customer-portal/me`
+    ] as const;
+    }
+
+
+export const getGetCustomerPortalAccountQueryOptions = <TData = Awaited<ReturnType<typeof getCustomerPortalAccount>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerPortalAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCustomerPortalAccountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCustomerPortalAccount>>> = ({ signal }) => getCustomerPortalAccount({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCustomerPortalAccount>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCustomerPortalAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getCustomerPortalAccount>>>
+export type GetCustomerPortalAccountQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the signed-in customer account and linked clients
+ */
+
+export function useGetCustomerPortalAccount<TData = Awaited<ReturnType<typeof getCustomerPortalAccount>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerPortalAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCustomerPortalAccountQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListCustomerPortalShipmentsUrl = () => {
+
+
+
+
+  return `/api/customer-portal/shipments`
+}
+
+/**
+ * @summary List linked-client shipments from the last 12 months
+ */
+export const listCustomerPortalShipments = async ( options?: RequestInit): Promise<CustomerPortalShipment[]> => {
+
+  return customFetch<CustomerPortalShipment[]>(getListCustomerPortalShipmentsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCustomerPortalShipmentsQueryKey = () => {
+    return [
+    `/api/customer-portal/shipments`
+    ] as const;
+    }
+
+
+export const getListCustomerPortalShipmentsQueryOptions = <TData = Awaited<ReturnType<typeof listCustomerPortalShipments>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCustomerPortalShipments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCustomerPortalShipmentsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCustomerPortalShipments>>> = ({ signal }) => listCustomerPortalShipments({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCustomerPortalShipments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCustomerPortalShipmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listCustomerPortalShipments>>>
+export type ListCustomerPortalShipmentsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List linked-client shipments from the last 12 months
+ */
+
+export function useListCustomerPortalShipments<TData = Awaited<ReturnType<typeof listCustomerPortalShipments>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCustomerPortalShipments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCustomerPortalShipmentsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetCustomerPortalShipmentUrl = (id: number,) => {
+
+
+
+
+  return `/api/customer-portal/shipments/${id}`
+}
+
+/**
+ * @summary Get linked shipment details without proof media
+ */
+export const getCustomerPortalShipment = async (id: number, options?: RequestInit): Promise<CustomerPortalShipmentDetail> => {
+
+  return customFetch<CustomerPortalShipmentDetail>(getGetCustomerPortalShipmentUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCustomerPortalShipmentQueryKey = (id: number,) => {
+    return [
+    `/api/customer-portal/shipments/${id}`
+    ] as const;
+    }
+
+
+export const getGetCustomerPortalShipmentQueryOptions = <TData = Awaited<ReturnType<typeof getCustomerPortalShipment>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerPortalShipment>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCustomerPortalShipmentQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCustomerPortalShipment>>> = ({ signal }) => getCustomerPortalShipment(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCustomerPortalShipment>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCustomerPortalShipmentQueryResult = NonNullable<Awaited<ReturnType<typeof getCustomerPortalShipment>>>
+export type GetCustomerPortalShipmentQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get linked shipment details without proof media
+ */
+
+export function useGetCustomerPortalShipment<TData = Awaited<ReturnType<typeof getCustomerPortalShipment>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerPortalShipment>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCustomerPortalShipmentQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateCustomerShipmentRequestUrl = (id: number,) => {
+
+
+
+
+  return `/api/customer-portal/shipments/${id}/requests`
+}
+
+/**
+ * @summary Submit a return, shipment edit, or cancellation request
+ */
+export const createCustomerShipmentRequest = async (id: number,
+    customerShipmentRequestInput: CustomerShipmentRequestInput, options?: RequestInit): Promise<CustomerShipmentRequest> => {
+
+  return customFetch<CustomerShipmentRequest>(getCreateCustomerShipmentRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerShipmentRequestInput)
+  }
+);}
+
+
+
+
+
+export const getCreateCustomerShipmentRequestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCustomerShipmentRequest>>, TError,{id: number;data: BodyType<CustomerShipmentRequestInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCustomerShipmentRequest>>, TError,{id: number;data: BodyType<CustomerShipmentRequestInput>}, TContext> => {
+
+const mutationKey = ['createCustomerShipmentRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCustomerShipmentRequest>>, {id: number;data: BodyType<CustomerShipmentRequestInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createCustomerShipmentRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCustomerShipmentRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createCustomerShipmentRequest>>>
+    export type CreateCustomerShipmentRequestMutationBody = BodyType<CustomerShipmentRequestInput>
+    export type CreateCustomerShipmentRequestMutationError = ErrorType<void>
+
+    /**
+ * @summary Submit a return, shipment edit, or cancellation request
+ */
+export const useCreateCustomerShipmentRequest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCustomerShipmentRequest>>, TError,{id: number;data: BodyType<CustomerShipmentRequestInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCustomerShipmentRequest>>,
+        TError,
+        {id: number;data: BodyType<CustomerShipmentRequestInput>},
+        TContext
+      > => {
+      return useMutation(getCreateCustomerShipmentRequestMutationOptions(options));
+    }
+
+export const getListCustomerPortalRequestsUrl = () => {
+
+
+
+
+  return `/api/customer-portal/requests`
+}
+
+/**
+ * @summary List customer shipment requests and review status
+ */
+export const listCustomerPortalRequests = async ( options?: RequestInit): Promise<CustomerShipmentRequest[]> => {
+
+  return customFetch<CustomerShipmentRequest[]>(getListCustomerPortalRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCustomerPortalRequestsQueryKey = () => {
+    return [
+    `/api/customer-portal/requests`
+    ] as const;
+    }
+
+
+export const getListCustomerPortalRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listCustomerPortalRequests>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCustomerPortalRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCustomerPortalRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCustomerPortalRequests>>> = ({ signal }) => listCustomerPortalRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCustomerPortalRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCustomerPortalRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listCustomerPortalRequests>>>
+export type ListCustomerPortalRequestsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List customer shipment requests and review status
+ */
+
+export function useListCustomerPortalRequests<TData = Awaited<ReturnType<typeof listCustomerPortalRequests>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCustomerPortalRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCustomerPortalRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListStaffCustomerShipmentRequestsUrl = () => {
+
+
+
+
+  return `/api/customer-shipment-requests`
+}
+
+/**
+ * @summary List pending customer shipment requests for staff review
+ */
+export const listStaffCustomerShipmentRequests = async ( options?: RequestInit): Promise<StaffCustomerShipmentRequest[]> => {
+
+  return customFetch<StaffCustomerShipmentRequest[]>(getListStaffCustomerShipmentRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListStaffCustomerShipmentRequestsQueryKey = () => {
+    return [
+    `/api/customer-shipment-requests`
+    ] as const;
+    }
+
+
+export const getListStaffCustomerShipmentRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listStaffCustomerShipmentRequests>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listStaffCustomerShipmentRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListStaffCustomerShipmentRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listStaffCustomerShipmentRequests>>> = ({ signal }) => listStaffCustomerShipmentRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listStaffCustomerShipmentRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListStaffCustomerShipmentRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listStaffCustomerShipmentRequests>>>
+export type ListStaffCustomerShipmentRequestsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List pending customer shipment requests for staff review
+ */
+
+export function useListStaffCustomerShipmentRequests<TData = Awaited<ReturnType<typeof listStaffCustomerShipmentRequests>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listStaffCustomerShipmentRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListStaffCustomerShipmentRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReviewCustomerShipmentRequestUrl = (id: number,) => {
+
+
+
+
+  return `/api/customer-shipment-requests/${id}/review`
+}
+
+/**
+ * @summary Approve or reject a customer shipment request
+ */
+export const reviewCustomerShipmentRequest = async (id: number,
+    customerShipmentRequestReview: CustomerShipmentRequestReview, options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getReviewCustomerShipmentRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerShipmentRequestReview)
+  }
+);}
+
+
+
+
+
+export const getReviewCustomerShipmentRequestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewCustomerShipmentRequest>>, TError,{id: number;data: BodyType<CustomerShipmentRequestReview>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewCustomerShipmentRequest>>, TError,{id: number;data: BodyType<CustomerShipmentRequestReview>}, TContext> => {
+
+const mutationKey = ['reviewCustomerShipmentRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewCustomerShipmentRequest>>, {id: number;data: BodyType<CustomerShipmentRequestReview>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reviewCustomerShipmentRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewCustomerShipmentRequestMutationResult = NonNullable<Awaited<ReturnType<typeof reviewCustomerShipmentRequest>>>
+    export type ReviewCustomerShipmentRequestMutationBody = BodyType<CustomerShipmentRequestReview>
+    export type ReviewCustomerShipmentRequestMutationError = ErrorType<void>
+
+    /**
+ * @summary Approve or reject a customer shipment request
+ */
+export const useReviewCustomerShipmentRequest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewCustomerShipmentRequest>>, TError,{id: number;data: BodyType<CustomerShipmentRequestReview>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewCustomerShipmentRequest>>,
+        TError,
+        {id: number;data: BodyType<CustomerShipmentRequestReview>},
+        TContext
+      > => {
+      return useMutation(getReviewCustomerShipmentRequestMutationOptions(options));
+    }
+
+export const getListCustomerAccessRequestsUrl = () => {
+
+
+
+
+  return `/api/admin/customer-access-requests`
+}
+
+/**
+ * @summary List pending customer account and client-link requests
+ */
+export const listCustomerAccessRequests = async ( options?: RequestInit): Promise<CustomerAccessRequest[]> => {
+
+  return customFetch<CustomerAccessRequest[]>(getListCustomerAccessRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCustomerAccessRequestsQueryKey = () => {
+    return [
+    `/api/admin/customer-access-requests`
+    ] as const;
+    }
+
+
+export const getListCustomerAccessRequestsQueryOptions = <TData = Awaited<ReturnType<typeof listCustomerAccessRequests>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCustomerAccessRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCustomerAccessRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCustomerAccessRequests>>> = ({ signal }) => listCustomerAccessRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCustomerAccessRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCustomerAccessRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof listCustomerAccessRequests>>>
+export type ListCustomerAccessRequestsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List pending customer account and client-link requests
+ */
+
+export function useListCustomerAccessRequests<TData = Awaited<ReturnType<typeof listCustomerAccessRequests>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCustomerAccessRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCustomerAccessRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReviewCustomerAccessRequestUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/customer-access-requests/${id}/review`
+}
+
+/**
+ * @summary Approve or reject a customer account or client-link request
+ */
+export const reviewCustomerAccessRequest = async (id: number,
+    customerAccessReviewRequest: CustomerAccessReviewRequest, options?: RequestInit): Promise<PortalMessage> => {
+
+  return customFetch<PortalMessage>(getReviewCustomerAccessRequestUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerAccessReviewRequest)
+  }
+);}
+
+
+
+
+
+export const getReviewCustomerAccessRequestMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewCustomerAccessRequest>>, TError,{id: number;data: BodyType<CustomerAccessReviewRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewCustomerAccessRequest>>, TError,{id: number;data: BodyType<CustomerAccessReviewRequest>}, TContext> => {
+
+const mutationKey = ['reviewCustomerAccessRequest'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewCustomerAccessRequest>>, {id: number;data: BodyType<CustomerAccessReviewRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reviewCustomerAccessRequest(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewCustomerAccessRequestMutationResult = NonNullable<Awaited<ReturnType<typeof reviewCustomerAccessRequest>>>
+    export type ReviewCustomerAccessRequestMutationBody = BodyType<CustomerAccessReviewRequest>
+    export type ReviewCustomerAccessRequestMutationError = ErrorType<void>
+
+    /**
+ * @summary Approve or reject a customer account or client-link request
+ */
+export const useReviewCustomerAccessRequest = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewCustomerAccessRequest>>, TError,{id: number;data: BodyType<CustomerAccessReviewRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewCustomerAccessRequest>>,
+        TError,
+        {id: number;data: BodyType<CustomerAccessReviewRequest>},
+        TContext
+      > => {
+      return useMutation(getReviewCustomerAccessRequestMutationOptions(options));
+    }
+
+export const getGetDriverWorkspaceUrl = () => {
+
+
+
+
+  return `/api/driver/workspace`
+}
+
+/**
+ * @summary Get active shipments assigned to the signed-in driver
+ */
+export const getDriverWorkspace = async ( options?: RequestInit): Promise<DriverWorkspace> => {
+
+  return customFetch<DriverWorkspace>(getGetDriverWorkspaceUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDriverWorkspaceQueryKey = () => {
+    return [
+    `/api/driver/workspace`
+    ] as const;
+    }
+
+
+export const getGetDriverWorkspaceQueryOptions = <TData = Awaited<ReturnType<typeof getDriverWorkspace>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDriverWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDriverWorkspaceQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDriverWorkspace>>> = ({ signal }) => getDriverWorkspace({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDriverWorkspace>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDriverWorkspaceQueryResult = NonNullable<Awaited<ReturnType<typeof getDriverWorkspace>>>
+export type GetDriverWorkspaceQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get active shipments assigned to the signed-in driver
+ */
+
+export function useGetDriverWorkspace<TData = Awaited<ReturnType<typeof getDriverWorkspace>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDriverWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDriverWorkspaceQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListEligibleDriversUrl = () => {
+
+
+
+
+  return `/api/driver/eligible-users`
+}
+
+/**
+ * @summary List active staff accounts that can be assigned shipments
+ */
+export const listEligibleDrivers = async ( options?: RequestInit): Promise<DriverUser[]> => {
+
+  return customFetch<DriverUser[]>(getListEligibleDriversUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListEligibleDriversQueryKey = () => {
+    return [
+    `/api/driver/eligible-users`
+    ] as const;
+    }
+
+
+export const getListEligibleDriversQueryOptions = <TData = Awaited<ReturnType<typeof listEligibleDrivers>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listEligibleDrivers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListEligibleDriversQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listEligibleDrivers>>> = ({ signal }) => listEligibleDrivers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listEligibleDrivers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListEligibleDriversQueryResult = NonNullable<Awaited<ReturnType<typeof listEligibleDrivers>>>
+export type ListEligibleDriversQueryError = ErrorType<void>
+
+
+/**
+ * @summary List active staff accounts that can be assigned shipments
+ */
+
+export function useListEligibleDrivers<TData = Awaited<ReturnType<typeof listEligibleDrivers>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listEligibleDrivers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListEligibleDriversQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAssignDeliveryDriverUrl = () => {
+
+
+
+
+  return `/api/driver/assignments`
+}
+
+/**
+ * @summary Assign or unassign a shipment driver
+ */
+export const assignDeliveryDriver = async (driverAssignmentRequest: DriverAssignmentRequest, options?: RequestInit): Promise<DriverWorkspaceShipment> => {
+
+  return customFetch<DriverWorkspaceShipment>(getAssignDeliveryDriverUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(driverAssignmentRequest)
+  }
+);}
+
+
+
+
+
+export const getAssignDeliveryDriverMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignDeliveryDriver>>, TError,{data: BodyType<DriverAssignmentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assignDeliveryDriver>>, TError,{data: BodyType<DriverAssignmentRequest>}, TContext> => {
+
+const mutationKey = ['assignDeliveryDriver'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assignDeliveryDriver>>, {data: BodyType<DriverAssignmentRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  assignDeliveryDriver(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssignDeliveryDriverMutationResult = NonNullable<Awaited<ReturnType<typeof assignDeliveryDriver>>>
+    export type AssignDeliveryDriverMutationBody = BodyType<DriverAssignmentRequest>
+    export type AssignDeliveryDriverMutationError = ErrorType<void>
+
+    /**
+ * @summary Assign or unassign a shipment driver
+ */
+export const useAssignDeliveryDriver = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignDeliveryDriver>>, TError,{data: BodyType<DriverAssignmentRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof assignDeliveryDriver>>,
+        TError,
+        {data: BodyType<DriverAssignmentRequest>},
+        TContext
+      > => {
+      return useMutation(getAssignDeliveryDriverMutationOptions(options));
+    }
+
+export const getRecordDriverMilestoneUrl = (id: number,) => {
+
+
+
+
+  return `/api/driver/shipments/${id}/milestones`
+}
+
+/**
+ * @summary Record an assigned shipment milestone with GPS or override reason
+ */
+export const recordDriverMilestone = async (id: number,
+    driverMilestoneRequest: DriverMilestoneRequest, options?: RequestInit): Promise<RecordDriverMilestone201> => {
+
+  return customFetch<RecordDriverMilestone201>(getRecordDriverMilestoneUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(driverMilestoneRequest)
+  }
+);}
+
+
+
+
+
+export const getRecordDriverMilestoneMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordDriverMilestone>>, TError,{id: number;data: BodyType<DriverMilestoneRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordDriverMilestone>>, TError,{id: number;data: BodyType<DriverMilestoneRequest>}, TContext> => {
+
+const mutationKey = ['recordDriverMilestone'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordDriverMilestone>>, {id: number;data: BodyType<DriverMilestoneRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  recordDriverMilestone(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordDriverMilestoneMutationResult = NonNullable<Awaited<ReturnType<typeof recordDriverMilestone>>>
+    export type RecordDriverMilestoneMutationBody = BodyType<DriverMilestoneRequest>
+    export type RecordDriverMilestoneMutationError = ErrorType<void>
+
+    /**
+ * @summary Record an assigned shipment milestone with GPS or override reason
+ */
+export const useRecordDriverMilestone = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordDriverMilestone>>, TError,{id: number;data: BodyType<DriverMilestoneRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordDriverMilestone>>,
+        TError,
+        {id: number;data: BodyType<DriverMilestoneRequest>},
+        TContext
+      > => {
+      return useMutation(getRecordDriverMilestoneMutationOptions(options));
+    }
+
+export const getSubmitDriverProofUrl = (id: number,) => {
+
+
+
+
+  return `/api/driver/shipments/${id}/proof`
+}
+
+/**
+ * @summary Submit proof of delivery for an assigned shipment
+ */
+export const submitDriverProof = async (id: number,
+    driverProofRequest: DriverProofRequest, options?: RequestInit): Promise<SubmitDriverProof201> => {
+
+  return customFetch<SubmitDriverProof201>(getSubmitDriverProofUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(driverProofRequest)
+  }
+);}
+
+
+
+
+
+export const getSubmitDriverProofMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitDriverProof>>, TError,{id: number;data: BodyType<DriverProofRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitDriverProof>>, TError,{id: number;data: BodyType<DriverProofRequest>}, TContext> => {
+
+const mutationKey = ['submitDriverProof'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitDriverProof>>, {id: number;data: BodyType<DriverProofRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  submitDriverProof(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitDriverProofMutationResult = NonNullable<Awaited<ReturnType<typeof submitDriverProof>>>
+    export type SubmitDriverProofMutationBody = BodyType<DriverProofRequest>
+    export type SubmitDriverProofMutationError = ErrorType<void>
+
+    /**
+ * @summary Submit proof of delivery for an assigned shipment
+ */
+export const useSubmitDriverProof = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitDriverProof>>, TError,{id: number;data: BodyType<DriverProofRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof submitDriverProof>>,
+        TError,
+        {id: number;data: BodyType<DriverProofRequest>},
+        TContext
+      > => {
+      return useMutation(getSubmitDriverProofMutationOptions(options));
+    }
+
+export const getReportDriverDeliveryFailureUrl = (id: number,) => {
+
+
+
+
+  return `/api/driver/shipments/${id}/failed-deliveries`
+}
+
+/**
+ * @summary Report a failed delivery with GPS or override reason
+ */
+export const reportDriverDeliveryFailure = async (id: number,
+    driverFailedDeliveryRequest: DriverFailedDeliveryRequest, options?: RequestInit): Promise<ReportDriverDeliveryFailure201> => {
+
+  return customFetch<ReportDriverDeliveryFailure201>(getReportDriverDeliveryFailureUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(driverFailedDeliveryRequest)
+  }
+);}
+
+
+
+
+
+export const getReportDriverDeliveryFailureMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportDriverDeliveryFailure>>, TError,{id: number;data: BodyType<DriverFailedDeliveryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reportDriverDeliveryFailure>>, TError,{id: number;data: BodyType<DriverFailedDeliveryRequest>}, TContext> => {
+
+const mutationKey = ['reportDriverDeliveryFailure'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reportDriverDeliveryFailure>>, {id: number;data: BodyType<DriverFailedDeliveryRequest>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reportDriverDeliveryFailure(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportDriverDeliveryFailureMutationResult = NonNullable<Awaited<ReturnType<typeof reportDriverDeliveryFailure>>>
+    export type ReportDriverDeliveryFailureMutationBody = BodyType<DriverFailedDeliveryRequest>
+    export type ReportDriverDeliveryFailureMutationError = ErrorType<void>
+
+    /**
+ * @summary Report a failed delivery with GPS or override reason
+ */
+export const useReportDriverDeliveryFailure = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportDriverDeliveryFailure>>, TError,{id: number;data: BodyType<DriverFailedDeliveryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reportDriverDeliveryFailure>>,
+        TError,
+        {id: number;data: BodyType<DriverFailedDeliveryRequest>},
+        TContext
+      > => {
+      return useMutation(getReportDriverDeliveryFailureMutationOptions(options));
     }
 
 export const getGetReconciliationSummaryUrl = () => {

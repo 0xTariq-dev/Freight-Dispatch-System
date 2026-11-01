@@ -2,6 +2,8 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { seedAccessControl } from "./lib/seed";
 import { startReconciliationRetentionJob } from "./lib/reconciliation-retention";
+import { startCustomerDataRetentionJob } from "./lib/customer-data-retention";
+import { startCustomerEmailOutboxWorker } from "./lib/customer-email";
 
 const rawPort = process.env["PORT"];
 
@@ -19,6 +21,8 @@ if (Number.isNaN(port) || port <= 0) {
 
 void seedAccessControl().then(() => {
   startReconciliationRetentionJob();
+  startCustomerDataRetentionJob();
+  startCustomerEmailOutboxWorker();
   app.listen(port, (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");

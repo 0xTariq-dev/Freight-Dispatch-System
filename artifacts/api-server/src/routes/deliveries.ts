@@ -16,6 +16,7 @@ import {
   UpdateDeliveryStatusBody,
 } from "@workspace/api-zod";
 import { buildReceiptValues } from "../lib/receipt-values";
+import { enqueueShipmentCustomerEmail, notificationEventKey } from "../lib/customer-email";
 
 const router: IRouter = Router();
 const returnWriteWindows = new Map<string, { count: number; resetAt: number }>();
@@ -612,6 +613,16 @@ router.patch("/deliveries/:id/status", async (req, res): Promise<void> => {
     if (!delivery) {
       res.status(404).json({ error: "Delivery not found" });
       return;
+    }
+    if (delivery.status === "delivered" && delivery.deliveredAt) {
+      await enqueueShipmentCustomerEmail(
+        delivery.id,
+        notificationEventKey("shipment_delivered", delivery.id, "v1"),
+        "Global Express shipment delivered",
+        "Your shipment has been marked delivered.",
+      ).catch(() => {
+        req.log.error({ deliveryId: delivery.id }, "Delivery notification could not be queued");
+      });
     }
     res.json(formatDelivery(delivery));
   } catch (error) {

@@ -604,7 +604,7 @@ router.post("/reconciliation/providers/paymob/lookup", async (req, res): Promise
       ?? String(transaction.merchant_order_id ?? transaction.order_id ?? "");
     const refundType = transaction.is_refund === true || String(transaction.type ?? "").toLowerCase() === "refund";
     const amount = amountCents / 100;
-    let inserted = await saveTransaction({
+    const insertedTransaction = await saveTransaction({
       source: "paymob",
       externalId,
       reference: reference || null,
@@ -614,6 +614,7 @@ router.post("/reconciliation/providers/paymob/lookup", async (req, res): Promise
       direction: refundType ? "refund" : "payment",
       description: refundType ? "Paymob refund" : "Paymob payment",
     });
+    let inserted = Boolean(insertedTransaction);
     const refundedCents = Number(
       transaction.refunded_amount_cents ??
       transaction.amount_refunded_cents ??

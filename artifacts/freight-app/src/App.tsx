@@ -84,6 +84,14 @@ const AccessControlPage = lazy(() => import('@/pages/AccessControlPage'));
 const ReconciliationPage = lazy(() => import('@/pages/ReconciliationPage'));
 const ExceptionsPage = lazy(() => import('@/pages/ExceptionsPage'));
 const DashboardWidgets = lazy(() => import('@/components/dashboard/DashboardWidgets'));
+const CustomerPortalPage = lazy(() => import('@/pages/CustomerPortalPage'));
+const CustomerAccessPage = lazy(() => import('@/pages/CustomerAccessPage'));
+const DriverWorkspacePage = lazy(() => import('@/pages/DriverWorkspacePage'));
+const CustomerShipmentRequestsPage = lazy(() => import('@/pages/CustomerShipmentRequestsPage'));
+function SuspendedCustomerPortalPage() { return <Suspense fallback={<LoadingBlock/>}><CustomerPortalPage/></Suspense>; }
+function SuspendedCustomerAccessPage() { return <Suspense fallback={<LoadingBlock/>}><CustomerAccessPage/></Suspense>; }
+function SuspendedDriverWorkspacePage({ offlineOnly = false }: { offlineOnly?: boolean }) { return <Suspense fallback={<LoadingBlock/>}><DriverWorkspacePage offlineOnly={offlineOnly}/></Suspense>; }
+function SuspendedCustomerShipmentRequestsPage() { return <Suspense fallback={<LoadingBlock/>}><CustomerShipmentRequestsPage/></Suspense>; }
 function SuspendedReportsPage() {
   return <Suspense fallback={<LoadingBlock />}><ReportsPage /></Suspense>;
 }
@@ -121,7 +129,7 @@ function ReconciliationRoute() {
 const queryClient = new QueryClient();
 type DataGridFeatures = import('@workspace/askolo-design-system/components/reui/data-grid/data-grid').DataGridFeatures;
 type ClientRecord = { id:number; name:string; email:string; phone:string; address:string; company?:string|null; notes?:string|null };
-type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'exceptions' | 'receipts' | 'reports' | 'audit' | 'roles' | 'reconciliation';
+type PageKey = 'dashboard' | 'clients' | 'items' | 'deliveries' | 'exceptions' | 'receipts' | 'reports' | 'audit' | 'roles' | 'reconciliation' | 'driver' | 'customer-access' | 'customer-requests';
 type NoticeAction = { label: string; onClick: () => void };
 type Notice = { message: string; error?: boolean; info?: boolean; action?: NoticeAction } | null;
 const getStatusNames = getDeliveryStatusNames;
@@ -139,7 +147,7 @@ const money = (n?: number, includeCurrency = false) => formatMoney(n, undefined,
 const date = (value?: string) => formatDate(value);
 const getRoutes = (locale: 'ar'|'en', user: AuthUser | null): { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[] => {
   const canView = (module: string) => user?.role === 'admin' || Boolean(user?.permissions?.[module]?.some((action) => action === 'view' || action === 'manage'));
-  return [
+  return ([
     { key: 'dashboard', path: '/', label: translateText('نظرة عامة', locale), icon: LayoutDashboard },
     { key: 'deliveries', path: '/deliveries', label: translateText('الشحنات', locale), icon: Truck },
     { key: 'exceptions', path: '/exceptions', label: locale === 'ar' ? 'مركز الاستثناءات' : 'Exceptions', icon: CircleAlert },
@@ -148,11 +156,14 @@ const getRoutes = (locale: 'ar'|'en', user: AuthUser | null): { key: PageKey; pa
     { key: 'receipts', path: '/receipts', label: translateText('الإيصالات', locale), icon: ReceiptText },
     { key: 'reports', path: '/reports', label: translateText('التقارير', locale), icon: FileSpreadsheet },
     ...(canView('reconciliation') ? [{ key: 'reconciliation' as const, path: '/reconciliation', label: locale === 'ar' ? 'التسوية المالية' : 'Reconciliation', icon: Scale }] : []),
+    ...((user?.role === 'driver' || user?.role === 'admin' || user?.permissions?.deliveries?.some((action) => action === 'edit' || action === 'manage')) ? [{ key: 'driver' as const, path: '/driver', label: locale === 'ar' ? 'مساحة السائق' : 'Driver workspace', icon: Truck }] : []),
+    ...((user?.role === 'admin' || user?.permissions?.deliveries?.some((action) => action === 'edit' || action === 'manage')) ? [{ key: 'customer-requests' as const, path: '/customer-requests', label: locale === 'ar' ? 'طلبات العملاء' : 'Customer requests', icon: ClipboardList }] : []),
     ...(user?.role === 'admin' ? [
       { key: 'audit' as const, path: '/audit', label: locale === 'ar' ? 'سجل التدقيق' : 'Audit history', icon: ClipboardList },
       { key: 'roles' as const, path: '/roles', label: locale === 'ar' ? 'إدارة الصلاحيات' : 'Access control', icon: ShieldCheck },
+      { key: 'customer-access' as const, path: '/customer-access', label: locale === 'ar' ? 'وصول العملاء' : 'Customer access', icon: ShieldCheck },
     ] : []),
-  ].filter((route) => route.key === 'audit' || route.key === 'roles' || canView(route.key === 'items' ? 'inventory' : route.key === 'exceptions' ? 'deliveries' : route.key));
+  ].filter((route) => route.key === 'audit' || route.key === 'roles' || route.key === 'customer-access' || route.key === 'driver' || route.key === 'customer-requests' || canView(route.key === 'items' ? 'inventory' : route.key === 'exceptions' ? 'deliveries' : route.key))) as { key: PageKey; path: string; label: string; icon: typeof LayoutDashboard }[];
 };
 
 type BreadcrumbRegistration = {
@@ -181,6 +192,7 @@ function App() {
     <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <Switch>
         <Route path="/login" component={LoginPage} />
+        <Route path="/portal" component={SuspendedCustomerPortalPage} />
         <Route><AuthenticatedRoutes /></Route>
       </Switch>
     </WouterRouter>
@@ -190,9 +202,11 @@ function App() {
 function AuthenticatedRoutes() {
   const { direction } = useLanguage();
   const auth = useAuth();
+  const [location] = useLocation();
+  if (location === '/driver' && !auth.isLoading && !auth.isAuthenticated) return <SuspendedDriverWorkspacePage offlineOnly />;
   if (auth.isLoading) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>جارٍ تهيئة مساحة العمل</span></div></LocalizedTree>;
   if (!auth.isAuthenticated) return <LoginPage />;
-  const hasModuleAccess = auth.user?.role === 'admin' || Object.values(auth.user?.permissions ?? {}).some((actions) => actions.includes('view') || actions.includes('manage'));
+  const hasModuleAccess = auth.user?.role === 'admin' || auth.user?.role === 'driver' || Object.values(auth.user?.permissions ?? {}).some((actions) => actions.includes('view') || actions.includes('manage')) || Boolean(auth.user?.permissions?.deliveries?.includes('edit'));
   if (!hasModuleAccess) return <LocalizedTree><div className="page-enter audit-access-denied" dir={direction} role="alert">
     <p>{direction === 'rtl' ? 'لم يتم تعيين وحدات لهذا الحساب بعد. اطلب من المسؤول تفعيل الوحدات المناسبة.' : 'No modules have been assigned to this account yet. Ask an administrator to enable the appropriate modules.'}</p>
     <Button type="button" variant="outline" onClick={() => void auth.logout()}>{direction === 'rtl' ? 'تسجيل الخروج' : 'Sign out'}</Button>
@@ -212,6 +226,9 @@ function AuthenticatedRoutes() {
       <Route path="/audit" component={AdminAuditHistoryRoute}/>
       <Route path="/roles" component={AdminAccessControlRoute}/>
       <Route path="/reconciliation" component={ReconciliationRoute}/>
+      <Route path="/driver">{() => <SuspendedDriverWorkspacePage/>}</Route>
+      <Route path="/customer-access" component={SuspendedCustomerAccessPage}/>
+      <Route path="/customer-requests" component={SuspendedCustomerShipmentRequestsPage}/>
       <Route path="/reports" component={SuspendedReportsPage}/>
       <Route component={NotFound}/>
     </Switch>
@@ -277,7 +294,7 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
       return true;
     }
   });
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
   const routes = getRoutes(locale, user);
   const requiredModule = location === '/' ? 'dashboard'
     : location.startsWith('/deliveries') ? 'deliveries'
@@ -286,11 +303,16 @@ function Shell({ children, logout, user }: { children: ReactNode; logout: () => 
         : location.startsWith('/items') ? 'inventory'
           : location.startsWith('/receipts') ? 'receipts'
             : location.startsWith('/reports') ? 'reports'
-              : location.startsWith('/reconciliation') ? 'reconciliation'
+        : location.startsWith('/reconciliation') ? 'reconciliation'
+          : location.startsWith('/driver') ? 'deliveries'
+            : location.startsWith('/customer-access') ? 'customer-access'
+              : location.startsWith('/customer-requests') ? 'customer-requests'
                 : location.startsWith('/audit') ? 'audit'
                   : location.startsWith('/roles') ? 'roles' : null;
-  const isAdminOnlyPath = requiredModule === 'audit' || requiredModule === 'roles';
+  const isAdminOnlyPath = requiredModule === 'audit' || requiredModule === 'roles' || requiredModule === 'customer-access';
   const canOpenCurrentPath = requiredModule === null ||
+    (requiredModule === 'deliveries' && location.startsWith('/driver') && (user?.role === 'driver' || user?.role === 'admin' || user?.permissions?.deliveries?.some((action) => action === 'edit' || action === 'manage'))) ||
+    (requiredModule === 'customer-requests' && (user?.role === 'admin' || Boolean(user?.permissions?.deliveries?.some((action) => action === 'edit' || action === 'manage')))) ||
     (isAdminOnlyPath ? user?.role === 'admin' : user?.role === 'admin' ||
       Boolean(user?.permissions?.[requiredModule]?.some((action) => action === 'view' || action === 'manage')));
   const currentRoute = routes.find(r =>

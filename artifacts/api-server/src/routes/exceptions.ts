@@ -14,6 +14,7 @@ import {
   auditEventsTable,
   db,
   deliveriesTable,
+  deliveryFailuresTable,
   deliveryMilestonesTable,
   exceptionAcknowledgementsTable,
   exceptionSlaRulesTable,
@@ -25,14 +26,16 @@ const router: IRouter = Router();
 const MAX_ACTIVE_SHIPMENTS = 5_000;
 const MAX_PENDING_RETURNS = 5_000;
 const MAX_MILESTONES = 50_000;
+const MAX_DELIVERY_FAILURES = 5_000;
 const SLA_RULE_KEYS = ["due_soon", "stalled_milestone", "return_approval"] as const;
 type SlaRuleKey = (typeof SLA_RULE_KEYS)[number];
 type ExceptionType =
   | "overdue_shipment"
   | "due_soon_shipment"
   | "stalled_milestone"
-  | "return_approval_overdue";
-type ExceptionEntityType = "shipment" | "return";
+  | "return_approval_overdue"
+  | "failed_delivery";
+type ExceptionEntityType = "shipment" | "return" | "delivery_failure";
 type ExceptionRecord = {
   id: string;
   type: ExceptionType;
@@ -268,6 +271,44 @@ async function buildActiveExceptions(today: string): Promise<ExceptionRecord[]> 
     });
   }
 
+  const failures = await db.select({
+    id: deliveryFailuresTable.id,
+    deliveryId: deliveryFailuresTable.deliveryId,
+    reason: deliveryFailuresTable.reason,
+    occurredAt: deliveryFailuresTable.occurredAt,
+    trackingNumber: deliveriesTable.trackingNumber,
+    clientName: deliveriesTable.clientName,
+    scheduledDate: deliveriesTable.scheduledDate,
+  }).from(deliveryFailuresTable)
+    .innerJoin(deliveriesTable, eq(deliveriesTable.id, deliveryFailuresTable.deliveryId))
+    .where(inArray(deliveriesTable.status, ["pending", "in_transit"]))
+    .orderBy(desc(deliveryFailuresTable.occurredAt))
+    .limit(MAX_DELIVERY_FAILURES + 1);
+  if (failures.length > MAX_DELIVERY_FAILURES) throw new ExceptionDataLimitError();
+  for (const failure of failures) {
+    records.push({
+      id: exceptionKey("failed_delivery", "delivery_failure", failure.id, failure.occurredAt),
+      type: "failed_delivery",
+      severity: "urgent",
+      state: "new",
+      entityType: "delivery_failure",
+      entityId: failure.id,
+      deliveryId: failure.deliveryId,
+      entityLabel: `${failure.trackingNumber} · Failed delivery`,
+      clientName: failure.clientName,
+      scheduledDate: failure.scheduledDate ?? null,
+      triggeredAt: failure.occurredAt.toISOString(),
+      ageHours: hoursSince(failure.occurredAt, now),
+      thresholdValue: 0,
+      thresholdUnit: "hours",
+      lastMilestoneKey: "failed_delivery",
+      lastMilestoneAt: failure.occurredAt.toISOString(),
+      itemName: failure.reason,
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+    });
+  }
+
   return records;
 }
 
@@ -278,6 +319,7 @@ function summarize(records: ExceptionRecord[]) {
     dueSoonShipments: records.filter((record) => record.type === "due_soon_shipment").length,
     stalledMilestones: records.filter((record) => record.type === "stalled_milestone").length,
     returnApprovalsOverdue: records.filter((record) => record.type === "return_approval_overdue").length,
+    failedDeliveries: records.filter((record) => record.type === "failed_delivery").length,
     newCount: records.filter((record) => record.state === "new").length,
     acknowledgedCount: records.filter((record) => record.state === "acknowledged").length,
   };
@@ -405,9 +447,9 @@ router.post("/exceptions/:exceptionKey/acknowledge", async (req, res): Promise<v
         entityId: exception.entityId,
         entityKey: exception.id,
         entityLabel: exception.entityLabel,
-        relatedEntityType: exception.entityType === "return" ? "shipment" : null,
-        relatedEntityId: exception.entityType === "return" ? exception.deliveryId : null,
-        relatedEntityLabel: exception.entityType === "return" ? exception.entityLabel.split(" · ")[0] ?? null : null,
+        relatedEntityType: exception.entityType === "return" || exception.entityType === "delivery_failure" ? "shipment" : null,
+        relatedEntityId: exception.entityType === "return" || exception.entityType === "delivery_failure" ? exception.deliveryId : null,
+        relatedEntityLabel: exception.entityType === "return" || exception.entityType === "delivery_failure" ? exception.entityLabel.split(" · ")[0] ?? null : null,
         details: { exceptionType: exception.type },
       });
       return created;

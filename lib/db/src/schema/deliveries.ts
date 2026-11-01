@@ -1,6 +1,7 @@
 import { pgTable, text, serial, timestamp, numeric, integer, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { usersTable } from "./users";
 
 export type DeliveryLineItemRecord = {
   itemId: number;
@@ -16,6 +17,7 @@ export const deliveriesTable = pgTable("deliveries", {
   id: serial("id").primaryKey(),
   trackingNumber: text("tracking_number").notNull().unique(),
   clientId: integer("client_id").notNull(),
+  assignedDriverId: text("assigned_driver_id").references(() => usersTable.id, { onDelete: "set null" }),
   clientName: text("client_name").notNull(),
   originAddress: text("origin_address").notNull(),
   destinationAddress: text("destination_address").notNull(),

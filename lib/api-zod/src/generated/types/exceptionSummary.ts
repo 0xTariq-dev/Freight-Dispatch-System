@@ -12,6 +12,7 @@ export interface ExceptionSummary {
   dueSoonShipments: number;
   stalledMilestones: number;
   returnApprovalsOverdue: number;
+  failedDeliveries: number;
   newCount: number;
   acknowledgedCount: number;
 }

@@ -458,6 +458,7 @@ export const ExceptionType = {
   due_soon_shipment: 'due_soon_shipment',
   stalled_milestone: 'stalled_milestone',
   return_approval_overdue: 'return_approval_overdue',
+  failed_delivery: 'failed_delivery',
 } as const;
 
 export type ExceptionItemSeverity = typeof ExceptionItemSeverity[keyof typeof ExceptionItemSeverity];
@@ -482,6 +483,7 @@ export type ExceptionItemEntityType = typeof ExceptionItemEntityType[keyof typeo
 export const ExceptionItemEntityType = {
   shipment: 'shipment',
   return: 'return',
+  delivery_failure: 'delivery_failure',
 } as const;
 
 export type ExceptionItemThresholdUnit = typeof ExceptionItemThresholdUnit[keyof typeof ExceptionItemThresholdUnit];
@@ -543,6 +545,7 @@ export interface ExceptionSummary {
   dueSoonShipments: number;
   stalledMilestones: number;
   returnApprovalsOverdue: number;
+  failedDeliveries: number;
   newCount: number;
   acknowledgedCount: number;
 }
@@ -874,6 +877,7 @@ export interface SaveDeliveryProofRequest {
      * @maxLength 500
      */
   correctionReason?: string;
+  clientSubmissionId?: string;
 }
 
 export interface ReconciliationConfirmRequest {
@@ -914,6 +918,352 @@ export interface PaymobLookupRequest {
 export interface ErrorEnvelope {
   error: string;
 }
+
+export interface PortalMessage {
+  message: string;
+}
+
+export interface CustomerTrackingCodeRequest {
+  /**
+     * @minLength 4
+     * @maxLength 80
+     */
+  trackingNumber: string;
+}
+
+export interface CustomerTrackingCodeVerifyRequest {
+  /**
+     * @minLength 4
+     * @maxLength 80
+     */
+  trackingNumber: string;
+  /** @pattern ^[0-9]{6}$ */
+  code: string;
+}
+
+export interface CustomerTrackingMilestone {
+  milestoneKey: string;
+  label: string;
+  occurredAt: string;
+  /** @nullable */
+  notes?: string | null;
+}
+
+export interface GuestTrackingView {
+  trackingNumber: string;
+  status: string;
+  statusLabel: string;
+  scheduledDate: string;
+  /** @nullable */
+  deliveredAt?: string | null;
+  /** @nullable */
+  recipientName?: string | null;
+  timeline: CustomerTrackingMilestone[];
+}
+
+export interface CustomerPortalLoginRequest {
+  /** @maxLength 254 */
+  email: string;
+  /**
+     * @minLength 1
+     * @maxLength 128
+     */
+  password: string;
+}
+
+export interface CustomerPortalEmailRequest {
+  /** @maxLength 254 */
+  email: string;
+}
+
+export interface CustomerPortalLinkVerifyRequest {
+  /**
+     * @minLength 32
+     * @maxLength 256
+     */
+  token: string;
+  /**
+     * @minLength 12
+     * @maxLength 128
+     */
+  password?: string;
+}
+
+export interface CustomerPortalClient {
+  id: number;
+  name: string;
+}
+
+export interface CustomerPortalAccount {
+  email: string;
+  clients: CustomerPortalClient[];
+}
+
+export interface CustomerPortalSession {
+  account: CustomerPortalAccount;
+}
+
+export interface CustomerPortalShipment {
+  id: number;
+  trackingNumber: string;
+  status: string;
+  statusLabel: string;
+  scheduledDate: string;
+  createdAt: string;
+  /** @nullable */
+  deliveredAt?: string | null;
+  clientName: string;
+  receiptStatuses?: string[];
+  openRequestCount?: number;
+}
+
+export type CustomerPortalShipmentDetail = CustomerPortalShipment & ({
+  originAddress: string;
+  destinationAddress: string;
+  /** @nullable */
+  recipientName?: string | null;
+  timeline: CustomerTrackingMilestone[];
+});
+
+export type CustomerShipmentRequestInputType = typeof CustomerShipmentRequestInputType[keyof typeof CustomerShipmentRequestInputType];
+
+
+export const CustomerShipmentRequestInputType = {
+  return: 'return',
+  address_change: 'address_change',
+  date_change: 'date_change',
+  cancellation: 'cancellation',
+} as const;
+
+export interface CustomerShipmentRequestInput {
+  type: CustomerShipmentRequestInputType;
+  /**
+     * @minLength 5
+     * @maxLength 1000
+     */
+  reason: string;
+  /** @maxLength 500 */
+  requestedAddress?: string;
+  requestedDate?: string;
+  /** @items.minimum 0 */
+  lineItemIndices?: number[];
+}
+
+export interface CustomerShipmentRequest {
+  id: number;
+  deliveryId: number;
+  trackingNumber: string;
+  type: string;
+  status: string;
+  reason: string;
+  /** @nullable */
+  requestedAddress?: string | null;
+  /** @nullable */
+  requestedDate?: string | null;
+  /** @items.minimum 0 */
+  lineItemIndices: number[];
+  /** @nullable */
+  reviewNote?: string | null;
+  createdAt: string;
+}
+
+export type CustomerAccessRequestRequestType = typeof CustomerAccessRequestRequestType[keyof typeof CustomerAccessRequestRequestType];
+
+
+export const CustomerAccessRequestRequestType = {
+  account: 'account',
+  client_link: 'client_link',
+} as const;
+
+export interface CustomerAccessRequest {
+  id: number;
+  email: string;
+  clientId: number;
+  clientName: string;
+  trackingNumber: string;
+  status: string;
+  requestType: CustomerAccessRequestRequestType;
+  createdAt: string;
+}
+
+export type CustomerAccessReviewRequestDecision = typeof CustomerAccessReviewRequestDecision[keyof typeof CustomerAccessReviewRequestDecision];
+
+
+export const CustomerAccessReviewRequestDecision = {
+  approve: 'approve',
+  reject: 'reject',
+} as const;
+
+export interface CustomerAccessReviewRequest {
+  decision: CustomerAccessReviewRequestDecision;
+  /** @maxLength 500 */
+  note?: string;
+}
+
+export type StaffCustomerShipmentRequest = CustomerShipmentRequest & {
+  clientName: string;
+  /** @items.minimum 0 */
+  lineItemIndices: number[];
+};
+
+export type CustomerShipmentRequestReviewDecision = typeof CustomerShipmentRequestReviewDecision[keyof typeof CustomerShipmentRequestReviewDecision];
+
+
+export const CustomerShipmentRequestReviewDecision = {
+  approve: 'approve',
+  reject: 'reject',
+} as const;
+
+export interface CustomerShipmentRequestReview {
+  decision: CustomerShipmentRequestReviewDecision;
+  /**
+     * @minLength 3
+     * @maxLength 500
+     */
+  note: string;
+}
+
+export interface DriverUser {
+  id: string;
+  name: string;
+  /** @nullable */
+  email?: string | null;
+  role: string;
+}
+
+export interface DriverWorkspaceShipment {
+  id: number;
+  trackingNumber: string;
+  status: string;
+  statusLabel: string;
+  scheduledDate: string;
+  clientName: string;
+  clientPhone: string;
+  originAddress: string;
+  destinationAddress: string;
+  /** @nullable */
+  notes?: string | null;
+  milestones: CustomerTrackingMilestone[];
+}
+
+export interface DriverWorkspace {
+  shipments: DriverWorkspaceShipment[];
+}
+
+export interface DriverAssignmentRequest {
+  /** @minimum 1 */
+  deliveryId: number;
+  /** @nullable */
+  driverUserId?: string | null;
+}
+
+export type DriverMilestoneRequestMilestoneKey = typeof DriverMilestoneRequestMilestoneKey[keyof typeof DriverMilestoneRequestMilestoneKey];
+
+
+export const DriverMilestoneRequestMilestoneKey = {
+  picked_up: 'picked_up',
+  hub_arrived: 'hub_arrived',
+  hub_departed: 'hub_departed',
+  out_for_delivery: 'out_for_delivery',
+} as const;
+
+export interface DriverMilestoneRequest {
+  milestoneKey: DriverMilestoneRequestMilestoneKey;
+  /** @maxLength 1000 */
+  notes?: string;
+  occurredAt: string;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude?: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude?: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  accuracyMeters?: number;
+  /**
+     * @minLength 8
+     * @maxLength 500
+     */
+  gpsOverrideReason?: string;
+  clientSubmissionId: string;
+}
+
+export interface DriverFailedDeliveryRequest {
+  /**
+     * @minLength 3
+     * @maxLength 160
+     */
+  reason: string;
+  /** @maxLength 1000 */
+  notes?: string;
+  occurredAt: string;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude?: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude?: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  accuracyMeters?: number;
+  /**
+     * @minLength 8
+     * @maxLength 500
+     */
+  gpsOverrideReason?: string;
+  clientSubmissionId: string;
+}
+
+export type DriverProofRequestSignatureSource = typeof DriverProofRequestSignatureSource[keyof typeof DriverProofRequestSignatureSource];
+
+
+export const DriverProofRequestSignatureSource = {
+  drawn: 'drawn',
+  uploaded: 'uploaded',
+} as const;
+
+export type DriverProofRequest = SaveDeliveryProofRequest & {
+  occurredAt: string;
+  signatureSource: DriverProofRequestSignatureSource;
+  /** @maxLength 1500000 */
+  signatureDataUrl: string;
+  /** @maxLength 4500000 */
+  photoDataUrl: string;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude?: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude?: number;
+  /**
+     * @minimum 0
+     * @maximum 10000
+     */
+  accuracyMeters?: number;
+  /**
+     * @minLength 8
+     * @maxLength 500
+     */
+  gpsOverrideReason?: string;
+  clientSubmissionId: string;
+};
 
 /**
  * Opaque session token — `Bearer <sid>`.
@@ -1071,6 +1421,12 @@ export type CreateDeliveryMilestone201 = { [key: string]: unknown };
 export type GetDeliveryProof200 = { [key: string]: unknown };
 
 export type SaveDeliveryProof201 = { [key: string]: unknown };
+
+export type RecordDriverMilestone201 = { [key: string]: unknown };
+
+export type SubmitDriverProof201 = { [key: string]: unknown };
+
+export type ReportDriverDeliveryFailure201 = { [key: string]: unknown };
 
 export type GetReconciliationSummary200 = { [key: string]: unknown };
 

@@ -8,6 +8,7 @@ import {
   deliveryMilestonesTable,
   deliveryProofsTable,
 } from "@workspace/db";
+import { enqueueShipmentCustomerEmail, notificationEventKey } from "../lib/customer-email";
 
 const router: IRouter = Router();
 const idSchema = z.coerce.number().int().positive();
@@ -143,6 +144,14 @@ router.post("/deliveries/:id/milestones", async (req, res): Promise<void> => {
     res.status(409).json({ error: "Record pickup before later milestones" });
     return;
   }
+  await enqueueShipmentCustomerEmail(
+    result.milestone.deliveryId,
+    notificationEventKey("shipment_milestone", result.milestone.deliveryId, result.milestone.id),
+    "Global Express shipment milestone update",
+    `${result.milestone.milestoneKey.replaceAll("_", " ")} was recorded.`,
+  ).catch(() => {
+    req.log.error({ deliveryId: result.milestone.deliveryId }, "Shipment notification could not be queued");
+  });
   res.status(201).json(result.milestone);
 });
 

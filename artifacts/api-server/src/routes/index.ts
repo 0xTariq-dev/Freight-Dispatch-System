@@ -18,6 +18,8 @@ import rolesRouter from "./roles";
 import deliveryOperationsRouter from "./delivery-operations";
 import reconciliationRouter from "./reconciliation";
 import exceptionsRouter from "./exceptions";
+import customerPortalRouter from "./customer-portal";
+import driverWorkspaceRouter from "./driver-workspace";
 import { userHasPermission, type AccessAction, type AccessModule } from "../lib/access-control";
 
 const router: IRouter = Router();
@@ -25,6 +27,7 @@ const router: IRouter = Router();
 // Public — no auth required
 router.use(authRouter);
 router.use(healthRouter);
+router.use(customerPortalRouter);
 
 // Auth guard
 router.use((req: Request, res: Response, next: NextFunction): void => {
@@ -57,6 +60,13 @@ router.use(async (req: Request, res: Response, next: NextFunction): Promise<void
     requirement = { module: "dashboard", action: "view" };
   } else if (path.startsWith("/exceptions")) {
     requirement = { module: "deliveries", action: method === "GET" ? "view" : "edit" };
+  } else if (path.startsWith("/customer-shipment-requests")) {
+    requirement = { module: "deliveries", action: method === "GET" ? "view" : "edit" };
+  } else if (path.startsWith("/driver")) {
+    requirement = {
+      module: "deliveries",
+      action: path === "/driver/assignments" || path === "/driver/eligible-users" ? "manage" : "edit",
+    };
   } else if (path.startsWith("/deliveries")) {
     const isConditionReview = path.includes("/condition");
     const isDeliveryRecord = path.includes("/milestones") || path.includes("/proof");
@@ -118,6 +128,7 @@ router.use(async (req: Request, res: Response, next: NextFunction): Promise<void
 
 // Protected routes
 router.use(rolesRouter);
+router.use(driverWorkspaceRouter);
 router.use(deliveryOperationsRouter);
 router.use(reconciliationRouter);
 router.use(exceptionsRouter);

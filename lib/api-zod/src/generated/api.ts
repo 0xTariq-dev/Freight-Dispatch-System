@@ -1229,7 +1229,7 @@ export const listExceptionsQueryOffsetMax = 10000;
 
 export const ListExceptionsQueryParams = zod.object({
   "today": zod.coerce.string().regex(listExceptionsQueryTodayRegExp),
-  "type": zod.enum(['overdue_shipment', 'due_soon_shipment', 'stalled_milestone', 'return_approval_overdue']).optional(),
+  "type": zod.enum(['overdue_shipment', 'due_soon_shipment', 'stalled_milestone', 'return_approval_overdue', 'failed_delivery']).optional(),
   "state": zod.enum(['new', 'acknowledged']).optional(),
   "search": zod.coerce.string().max(listExceptionsQuerySearchMax).optional(),
   "limit": zod.coerce.number().min(1).max(listExceptionsQueryLimitMax).default(listExceptionsQueryLimitDefault),
@@ -1257,10 +1257,10 @@ export const listExceptionsResponseItemsItemAcknowledgedByMax = 160;
 export const ListExceptionsResponse = zod.object({
   "items": zod.array(zod.object({
   "id": zod.string().max(listExceptionsResponseItemsItemIdMax),
-  "type": zod.enum(['overdue_shipment', 'due_soon_shipment', 'stalled_milestone', 'return_approval_overdue']),
+  "type": zod.enum(['overdue_shipment', 'due_soon_shipment', 'stalled_milestone', 'return_approval_overdue', 'failed_delivery']),
   "severity": zod.enum(['warning', 'urgent']),
   "state": zod.enum(['new', 'acknowledged']),
-  "entityType": zod.enum(['shipment', 'return']),
+  "entityType": zod.enum(['shipment', 'return', 'delivery_failure']),
   "entityId": zod.number(),
   "deliveryId": zod.number(),
   "entityLabel": zod.string().max(listExceptionsResponseItemsItemEntityLabelMax),
@@ -1282,6 +1282,7 @@ export const ListExceptionsResponse = zod.object({
   "dueSoonShipments": zod.number(),
   "stalledMilestones": zod.number(),
   "returnApprovalsOverdue": zod.number(),
+  "failedDeliveries": zod.number(),
   "newCount": zod.number(),
   "acknowledgedCount": zod.number()
 }),
@@ -1743,10 +1744,618 @@ export const SaveDeliveryProofBody = zod.object({
   "signatureSource": zod.enum(['drawn', 'uploaded']).optional(),
   "signatureDataUrl": zod.string().max(saveDeliveryProofBodySignatureDataUrlMax).optional(),
   "photoDataUrl": zod.string().max(saveDeliveryProofBodyPhotoDataUrlMax).optional(),
-  "correctionReason": zod.string().min(saveDeliveryProofBodyCorrectionReasonMin).max(saveDeliveryProofBodyCorrectionReasonMax).optional()
+  "correctionReason": zod.string().min(saveDeliveryProofBodyCorrectionReasonMin).max(saveDeliveryProofBodyCorrectionReasonMax).optional(),
+  "clientSubmissionId": zod.uuid().optional()
 })
 
 export const SaveDeliveryProofResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Send a one-time code for a tracking number
+ */
+export const requestCustomerTrackingCodeBodyTrackingNumberMin = 4;
+export const requestCustomerTrackingCodeBodyTrackingNumberMax = 80;
+
+
+
+export const RequestCustomerTrackingCodeBody = zod.object({
+  "trackingNumber": zod.string().min(requestCustomerTrackingCodeBodyTrackingNumberMin).max(requestCustomerTrackingCodeBodyTrackingNumberMax)
+})
+
+export const RequestCustomerTrackingCodeResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Verify a tracking code and start a single-shipment guest session
+ */
+export const verifyCustomerTrackingCodeBodyTrackingNumberMin = 4;
+export const verifyCustomerTrackingCodeBodyTrackingNumberMax = 80;
+
+export const verifyCustomerTrackingCodeBodyCodeRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const VerifyCustomerTrackingCodeBody = zod.object({
+  "trackingNumber": zod.string().min(verifyCustomerTrackingCodeBodyTrackingNumberMin).max(verifyCustomerTrackingCodeBodyTrackingNumberMax),
+  "code": zod.string().regex(verifyCustomerTrackingCodeBodyCodeRegExp)
+})
+
+export const VerifyCustomerTrackingCodeResponse = zod.object({
+  "trackingNumber": zod.string(),
+  "status": zod.string(),
+  "statusLabel": zod.string(),
+  "scheduledDate": zod.string(),
+  "deliveredAt": zod.coerce.date().nullish(),
+  "recipientName": zod.string().nullish(),
+  "timeline": zod.array(zod.object({
+  "milestoneKey": zod.string(),
+  "label": zod.string(),
+  "occurredAt": zod.coerce.date(),
+  "notes": zod.string().nullish()
+}))
+})
+
+
+/**
+ * @summary Request approved customer account access for the verified client
+ */
+export const CreateCustomerAccessRequestResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Send a verification code before requesting an additional client link
+ */
+export const requestCustomerClientLinkCodeBodyTrackingNumberMin = 4;
+export const requestCustomerClientLinkCodeBodyTrackingNumberMax = 80;
+
+
+
+export const RequestCustomerClientLinkCodeBody = zod.object({
+  "trackingNumber": zod.string().min(requestCustomerClientLinkCodeBodyTrackingNumberMin).max(requestCustomerClientLinkCodeBodyTrackingNumberMax)
+})
+
+export const RequestCustomerClientLinkCodeResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Request an additional client link after verification
+ */
+export const verifyCustomerClientLinkCodeBodyTrackingNumberMin = 4;
+export const verifyCustomerClientLinkCodeBodyTrackingNumberMax = 80;
+
+export const verifyCustomerClientLinkCodeBodyCodeRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const VerifyCustomerClientLinkCodeBody = zod.object({
+  "trackingNumber": zod.string().min(verifyCustomerClientLinkCodeBodyTrackingNumberMin).max(verifyCustomerClientLinkCodeBodyTrackingNumberMax),
+  "code": zod.string().regex(verifyCustomerClientLinkCodeBodyCodeRegExp)
+})
+
+export const VerifyCustomerClientLinkCodeResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Sign in to an approved customer account with a password
+ */
+export const loginCustomerPortalBodyEmailMax = 254;
+
+export const loginCustomerPortalBodyPasswordMax = 128;
+
+
+
+export const LoginCustomerPortalBody = zod.object({
+  "email": zod.email().max(loginCustomerPortalBodyEmailMax),
+  "password": zod.string().min(1).max(loginCustomerPortalBodyPasswordMax)
+})
+
+export const LoginCustomerPortalResponse = zod.object({
+  "account": zod.object({
+  "email": zod.email(),
+  "clients": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}))
+})
+})
+
+
+/**
+ * @summary Email a sign-in or account-activation link
+ */
+export const requestCustomerPortalSignInLinkBodyEmailMax = 254;
+
+
+
+export const RequestCustomerPortalSignInLinkBody = zod.object({
+  "email": zod.email().max(requestCustomerPortalSignInLinkBodyEmailMax)
+})
+
+export const RequestCustomerPortalSignInLinkResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Verify a customer sign-in or activation link
+ */
+export const verifyCustomerPortalSignInLinkBodyTokenMin = 32;
+export const verifyCustomerPortalSignInLinkBodyTokenMax = 256;
+
+export const verifyCustomerPortalSignInLinkBodyPasswordMin = 12;
+export const verifyCustomerPortalSignInLinkBodyPasswordMax = 128;
+
+
+
+export const VerifyCustomerPortalSignInLinkBody = zod.object({
+  "token": zod.string().min(verifyCustomerPortalSignInLinkBodyTokenMin).max(verifyCustomerPortalSignInLinkBodyTokenMax),
+  "password": zod.string().min(verifyCustomerPortalSignInLinkBodyPasswordMin).max(verifyCustomerPortalSignInLinkBodyPasswordMax).optional()
+})
+
+export const VerifyCustomerPortalSignInLinkResponse = zod.object({
+  "account": zod.object({
+  "email": zod.email(),
+  "clients": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}))
+})
+})
+
+
+/**
+ * @summary End customer portal session
+ */
+export const LogoutCustomerPortalResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Get the signed-in customer account and linked clients
+ */
+export const GetCustomerPortalAccountResponse = zod.object({
+  "email": zod.email(),
+  "clients": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+}))
+})
+
+
+/**
+ * @summary List linked-client shipments from the last 12 months
+ */
+export const ListCustomerPortalShipmentsResponseItem = zod.object({
+  "id": zod.number(),
+  "trackingNumber": zod.string(),
+  "status": zod.string(),
+  "statusLabel": zod.string(),
+  "scheduledDate": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "deliveredAt": zod.coerce.date().nullish(),
+  "clientName": zod.string(),
+  "receiptStatuses": zod.array(zod.string()).optional(),
+  "openRequestCount": zod.number().optional()
+})
+export const ListCustomerPortalShipmentsResponse = zod.array(ListCustomerPortalShipmentsResponseItem)
+
+
+/**
+ * @summary Get linked shipment details without proof media
+ */
+
+
+
+export const GetCustomerPortalShipmentParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const GetCustomerPortalShipmentResponse = zod.object({
+  "id": zod.number(),
+  "trackingNumber": zod.string(),
+  "status": zod.string(),
+  "statusLabel": zod.string(),
+  "scheduledDate": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "deliveredAt": zod.coerce.date().nullish(),
+  "clientName": zod.string(),
+  "receiptStatuses": zod.array(zod.string()).optional(),
+  "openRequestCount": zod.number().optional()
+}).and(zod.object({
+  "originAddress": zod.string(),
+  "destinationAddress": zod.string(),
+  "recipientName": zod.string().nullish(),
+  "timeline": zod.array(zod.object({
+  "milestoneKey": zod.string(),
+  "label": zod.string(),
+  "occurredAt": zod.coerce.date(),
+  "notes": zod.string().nullish()
+}))
+}))
+
+
+/**
+ * @summary Submit a return, shipment edit, or cancellation request
+ */
+
+
+
+export const CreateCustomerShipmentRequestParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const createCustomerShipmentRequestBodyReasonMin = 5;
+export const createCustomerShipmentRequestBodyReasonMax = 1000;
+
+export const createCustomerShipmentRequestBodyRequestedAddressMax = 500;
+
+export const createCustomerShipmentRequestBodyLineItemIndicesItemMin = 0;
+
+
+
+export const CreateCustomerShipmentRequestBody = zod.object({
+  "type": zod.enum(['return', 'address_change', 'date_change', 'cancellation']),
+  "reason": zod.string().min(createCustomerShipmentRequestBodyReasonMin).max(createCustomerShipmentRequestBodyReasonMax),
+  "requestedAddress": zod.string().max(createCustomerShipmentRequestBodyRequestedAddressMax).optional(),
+  "requestedDate": zod.coerce.date().optional(),
+  "lineItemIndices": zod.array(zod.number().min(createCustomerShipmentRequestBodyLineItemIndicesItemMin)).optional()
+})
+
+export const createCustomerShipmentRequestResponseLineItemIndicesItemMin = 0;
+
+
+
+export const CreateCustomerShipmentRequestResponse = zod.object({
+  "id": zod.number(),
+  "deliveryId": zod.number(),
+  "trackingNumber": zod.string(),
+  "type": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "requestedAddress": zod.string().nullish(),
+  "requestedDate": zod.string().nullish(),
+  "lineItemIndices": zod.array(zod.number().min(createCustomerShipmentRequestResponseLineItemIndicesItemMin)),
+  "reviewNote": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List customer shipment requests and review status
+ */
+export const listCustomerPortalRequestsResponseLineItemIndicesItemMin = 0;
+
+
+
+export const ListCustomerPortalRequestsResponseItem = zod.object({
+  "id": zod.number(),
+  "deliveryId": zod.number(),
+  "trackingNumber": zod.string(),
+  "type": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "requestedAddress": zod.string().nullish(),
+  "requestedDate": zod.string().nullish(),
+  "lineItemIndices": zod.array(zod.number().min(listCustomerPortalRequestsResponseLineItemIndicesItemMin)),
+  "reviewNote": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+export const ListCustomerPortalRequestsResponse = zod.array(ListCustomerPortalRequestsResponseItem)
+
+
+/**
+ * @summary List pending customer shipment requests for staff review
+ */
+export const listStaffCustomerShipmentRequestsResponseOneLineItemIndicesItemMin = 0;
+
+export const listStaffCustomerShipmentRequestsResponseTwoLineItemIndicesItemMin = 0;
+
+
+
+export const ListStaffCustomerShipmentRequestsResponseItem = zod.object({
+  "id": zod.number(),
+  "deliveryId": zod.number(),
+  "trackingNumber": zod.string(),
+  "type": zod.string(),
+  "status": zod.string(),
+  "reason": zod.string(),
+  "requestedAddress": zod.string().nullish(),
+  "requestedDate": zod.string().nullish(),
+  "lineItemIndices": zod.array(zod.number().min(listStaffCustomerShipmentRequestsResponseOneLineItemIndicesItemMin)),
+  "reviewNote": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+}).and(zod.object({
+  "clientName": zod.string(),
+  "lineItemIndices": zod.array(zod.number().min(listStaffCustomerShipmentRequestsResponseTwoLineItemIndicesItemMin))
+}))
+export const ListStaffCustomerShipmentRequestsResponse = zod.array(ListStaffCustomerShipmentRequestsResponseItem)
+
+
+/**
+ * @summary Approve or reject a customer shipment request
+ */
+
+
+
+export const ReviewCustomerShipmentRequestParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const reviewCustomerShipmentRequestBodyNoteMin = 3;
+export const reviewCustomerShipmentRequestBodyNoteMax = 500;
+
+
+
+export const ReviewCustomerShipmentRequestBody = zod.object({
+  "decision": zod.enum(['approve', 'reject']),
+  "note": zod.string().min(reviewCustomerShipmentRequestBodyNoteMin).max(reviewCustomerShipmentRequestBodyNoteMax)
+})
+
+export const ReviewCustomerShipmentRequestResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary List pending customer account and client-link requests
+ */
+export const ListCustomerAccessRequestsResponseItem = zod.object({
+  "id": zod.number(),
+  "email": zod.email(),
+  "clientId": zod.number(),
+  "clientName": zod.string(),
+  "trackingNumber": zod.string(),
+  "status": zod.string(),
+  "requestType": zod.enum(['account', 'client_link']),
+  "createdAt": zod.coerce.date()
+})
+export const ListCustomerAccessRequestsResponse = zod.array(ListCustomerAccessRequestsResponseItem)
+
+
+/**
+ * @summary Approve or reject a customer account or client-link request
+ */
+
+
+
+export const ReviewCustomerAccessRequestParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const reviewCustomerAccessRequestBodyNoteMax = 500;
+
+
+
+export const ReviewCustomerAccessRequestBody = zod.object({
+  "decision": zod.enum(['approve', 'reject']),
+  "note": zod.string().max(reviewCustomerAccessRequestBodyNoteMax).optional()
+})
+
+export const ReviewCustomerAccessRequestResponse = zod.object({
+  "message": zod.string()
+})
+
+
+/**
+ * @summary Get active shipments assigned to the signed-in driver
+ */
+export const GetDriverWorkspaceResponse = zod.object({
+  "shipments": zod.array(zod.object({
+  "id": zod.number(),
+  "trackingNumber": zod.string(),
+  "status": zod.string(),
+  "statusLabel": zod.string(),
+  "scheduledDate": zod.string(),
+  "clientName": zod.string(),
+  "clientPhone": zod.string(),
+  "originAddress": zod.string(),
+  "destinationAddress": zod.string(),
+  "notes": zod.string().nullish(),
+  "milestones": zod.array(zod.object({
+  "milestoneKey": zod.string(),
+  "label": zod.string(),
+  "occurredAt": zod.coerce.date(),
+  "notes": zod.string().nullish()
+}))
+}))
+})
+
+
+/**
+ * @summary List active staff accounts that can be assigned shipments
+ */
+export const ListEligibleDriversResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.email().nullish(),
+  "role": zod.string()
+})
+export const ListEligibleDriversResponse = zod.array(ListEligibleDriversResponseItem)
+
+
+/**
+ * @summary Assign or unassign a shipment driver
+ */
+
+
+
+export const AssignDeliveryDriverBody = zod.object({
+  "deliveryId": zod.number().min(1),
+  "driverUserId": zod.string().nullish()
+})
+
+export const AssignDeliveryDriverResponse = zod.object({
+  "id": zod.number(),
+  "trackingNumber": zod.string(),
+  "status": zod.string(),
+  "statusLabel": zod.string(),
+  "scheduledDate": zod.string(),
+  "clientName": zod.string(),
+  "clientPhone": zod.string(),
+  "originAddress": zod.string(),
+  "destinationAddress": zod.string(),
+  "notes": zod.string().nullish(),
+  "milestones": zod.array(zod.object({
+  "milestoneKey": zod.string(),
+  "label": zod.string(),
+  "occurredAt": zod.coerce.date(),
+  "notes": zod.string().nullish()
+}))
+})
+
+
+/**
+ * @summary Record an assigned shipment milestone with GPS or override reason
+ */
+
+
+
+export const RecordDriverMilestoneParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const recordDriverMilestoneBodyNotesMax = 1000;
+
+export const recordDriverMilestoneBodyLatitudeMin = -90;
+export const recordDriverMilestoneBodyLatitudeMax = 90;
+
+export const recordDriverMilestoneBodyLongitudeMin = -180;
+export const recordDriverMilestoneBodyLongitudeMax = 180;
+
+export const recordDriverMilestoneBodyAccuracyMetersMin = 0;
+export const recordDriverMilestoneBodyAccuracyMetersMax = 10000;
+
+export const recordDriverMilestoneBodyGpsOverrideReasonMin = 8;
+export const recordDriverMilestoneBodyGpsOverrideReasonMax = 500;
+
+
+
+export const RecordDriverMilestoneBody = zod.object({
+  "milestoneKey": zod.enum(['picked_up', 'hub_arrived', 'hub_departed', 'out_for_delivery']),
+  "notes": zod.string().max(recordDriverMilestoneBodyNotesMax).optional(),
+  "occurredAt": zod.coerce.date(),
+  "latitude": zod.number().min(recordDriverMilestoneBodyLatitudeMin).max(recordDriverMilestoneBodyLatitudeMax).optional(),
+  "longitude": zod.number().min(recordDriverMilestoneBodyLongitudeMin).max(recordDriverMilestoneBodyLongitudeMax).optional(),
+  "accuracyMeters": zod.number().min(recordDriverMilestoneBodyAccuracyMetersMin).max(recordDriverMilestoneBodyAccuracyMetersMax).optional(),
+  "gpsOverrideReason": zod.string().min(recordDriverMilestoneBodyGpsOverrideReasonMin).max(recordDriverMilestoneBodyGpsOverrideReasonMax).optional(),
+  "clientSubmissionId": zod.uuid()
+})
+
+export const RecordDriverMilestoneResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Submit proof of delivery for an assigned shipment
+ */
+
+
+
+export const SubmitDriverProofParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const submitDriverProofBodyOneRecipientNameMin = 2;
+export const submitDriverProofBodyOneRecipientNameMax = 100;
+
+export const submitDriverProofBodyOneNotesMax = 1000;
+
+export const submitDriverProofBodyOneSignatureDataUrlMax = 1500000;
+
+export const submitDriverProofBodyOnePhotoDataUrlMax = 4500000;
+
+export const submitDriverProofBodyOneCorrectionReasonMin = 8;
+export const submitDriverProofBodyOneCorrectionReasonMax = 500;
+
+export const submitDriverProofBodyTwoSignatureDataUrlMax = 1500000;
+
+export const submitDriverProofBodyTwoPhotoDataUrlMax = 4500000;
+
+export const submitDriverProofBodyTwoLatitudeMin = -90;
+export const submitDriverProofBodyTwoLatitudeMax = 90;
+
+export const submitDriverProofBodyTwoLongitudeMin = -180;
+export const submitDriverProofBodyTwoLongitudeMax = 180;
+
+export const submitDriverProofBodyTwoAccuracyMetersMin = 0;
+export const submitDriverProofBodyTwoAccuracyMetersMax = 10000;
+
+export const submitDriverProofBodyTwoGpsOverrideReasonMin = 8;
+export const submitDriverProofBodyTwoGpsOverrideReasonMax = 500;
+
+
+
+export const SubmitDriverProofBody = zod.object({
+  "recipientName": zod.string().min(submitDriverProofBodyOneRecipientNameMin).max(submitDriverProofBodyOneRecipientNameMax),
+  "notes": zod.string().max(submitDriverProofBodyOneNotesMax).optional(),
+  "signatureSource": zod.enum(['drawn', 'uploaded']),
+  "signatureDataUrl": zod.string().max(submitDriverProofBodyOneSignatureDataUrlMax),
+  "photoDataUrl": zod.string().max(submitDriverProofBodyOnePhotoDataUrlMax),
+  "correctionReason": zod.string().min(submitDriverProofBodyOneCorrectionReasonMin).max(submitDriverProofBodyOneCorrectionReasonMax).optional(),
+  "clientSubmissionId": zod.uuid()
+}).and(zod.object({
+  "occurredAt": zod.coerce.date(),
+  "signatureSource": zod.enum(['drawn', 'uploaded']),
+  "signatureDataUrl": zod.string().max(submitDriverProofBodyTwoSignatureDataUrlMax),
+  "photoDataUrl": zod.string().max(submitDriverProofBodyTwoPhotoDataUrlMax),
+  "latitude": zod.number().min(submitDriverProofBodyTwoLatitudeMin).max(submitDriverProofBodyTwoLatitudeMax).optional(),
+  "longitude": zod.number().min(submitDriverProofBodyTwoLongitudeMin).max(submitDriverProofBodyTwoLongitudeMax).optional(),
+  "accuracyMeters": zod.number().min(submitDriverProofBodyTwoAccuracyMetersMin).max(submitDriverProofBodyTwoAccuracyMetersMax).optional(),
+  "gpsOverrideReason": zod.string().min(submitDriverProofBodyTwoGpsOverrideReasonMin).max(submitDriverProofBodyTwoGpsOverrideReasonMax).optional(),
+  "clientSubmissionId": zod.uuid()
+}))
+
+export const SubmitDriverProofResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Report a failed delivery with GPS or override reason
+ */
+
+
+
+export const ReportDriverDeliveryFailureParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
+
+export const reportDriverDeliveryFailureBodyReasonMin = 3;
+export const reportDriverDeliveryFailureBodyReasonMax = 160;
+
+export const reportDriverDeliveryFailureBodyNotesMax = 1000;
+
+export const reportDriverDeliveryFailureBodyLatitudeMin = -90;
+export const reportDriverDeliveryFailureBodyLatitudeMax = 90;
+
+export const reportDriverDeliveryFailureBodyLongitudeMin = -180;
+export const reportDriverDeliveryFailureBodyLongitudeMax = 180;
+
+export const reportDriverDeliveryFailureBodyAccuracyMetersMin = 0;
+export const reportDriverDeliveryFailureBodyAccuracyMetersMax = 10000;
+
+export const reportDriverDeliveryFailureBodyGpsOverrideReasonMin = 8;
+export const reportDriverDeliveryFailureBodyGpsOverrideReasonMax = 500;
+
+
+
+export const ReportDriverDeliveryFailureBody = zod.object({
+  "reason": zod.string().min(reportDriverDeliveryFailureBodyReasonMin).max(reportDriverDeliveryFailureBodyReasonMax),
+  "notes": zod.string().max(reportDriverDeliveryFailureBodyNotesMax).optional(),
+  "occurredAt": zod.coerce.date(),
+  "latitude": zod.number().min(reportDriverDeliveryFailureBodyLatitudeMin).max(reportDriverDeliveryFailureBodyLatitudeMax).optional(),
+  "longitude": zod.number().min(reportDriverDeliveryFailureBodyLongitudeMin).max(reportDriverDeliveryFailureBodyLongitudeMax).optional(),
+  "accuracyMeters": zod.number().min(reportDriverDeliveryFailureBodyAccuracyMetersMin).max(reportDriverDeliveryFailureBodyAccuracyMetersMax).optional(),
+  "gpsOverrideReason": zod.string().min(reportDriverDeliveryFailureBodyGpsOverrideReasonMin).max(reportDriverDeliveryFailureBodyGpsOverrideReasonMax).optional(),
+  "clientSubmissionId": zod.uuid()
+})
+
+export const ReportDriverDeliveryFailureResponse = zod.record(zod.string(), zod.unknown())
 
 
 /**

@@ -10,6 +10,7 @@ import {
   GetReceiptParams,
 } from "@workspace/api-zod";
 import { buildReceiptValues } from "../lib/receipt-values";
+import { enqueueReceiptCustomerEmail, notificationEventKey } from "../lib/customer-email";
 import { calculateRefundCents, formatReceiptRefund } from "../lib/receipt-refunds";
 
 const router: IRouter = Router();
@@ -148,7 +149,16 @@ router.post("/receipts", receiptIssuanceLimit, async (req, res): Promise<void> =
       res.status(409).json({ error: "A receipt already exists for this shipment" });
       return;
     }
-    res.status(201).json(formatReceipt(result.receipts[0]!));
+    const issuedReceipt = result.receipts[0]!;
+    await enqueueReceiptCustomerEmail(
+      issuedReceipt.id,
+      notificationEventKey("receipt_issued", issuedReceipt.id, issuedReceipt.issuedAt.getTime()),
+      "Global Express receipt issued",
+      `Receipt ${issuedReceipt.receiptNumber} has been issued.`,
+    ).catch(() => {
+      req.log.error({ receiptId: issuedReceipt.id }, "Receipt notification could not be queued");
+    });
+    res.status(201).json(formatReceipt(issuedReceipt));
   } catch (error) {
     const status = error instanceof ReceiptIssuanceError ? error.status : 500;
     req.log.error({ err: error, deliveryId: parsed.data.deliveryId }, "Receipt issuance failed");
@@ -178,6 +188,14 @@ router.post("/receipts/bulk", receiptIssuanceLimit, async (req, res): Promise<vo
       parsed.data.taxRate,
       req.user?.id ?? null,
     );
+    await Promise.all(result.receipts.map((receipt) => enqueueReceiptCustomerEmail(
+      receipt.id,
+      notificationEventKey("receipt_issued", receipt.id, receipt.issuedAt.getTime()),
+      "Global Express receipt issued",
+      `Receipt ${receipt.receiptNumber} has been issued.`,
+    ).catch(() => {
+      req.log.error({ receiptId: receipt.id }, "Receipt notification could not be queued");
+    })));
     res.status(201).json({
       receipts: result.receipts.map(formatReceipt),
       skippedDeliveryIds: result.skippedDeliveryIds,
@@ -373,6 +391,14 @@ router.post("/receipts/:id/mark-paid", receiptIssuanceLimit, async (req, res): P
       });
       return updated;
     });
+    await enqueueReceiptCustomerEmail(
+      receipt.id,
+      notificationEventKey("receipt_paid", receipt.id, receipt.paidAt?.getTime() ?? Date.now()),
+      "Global Express receipt payment update",
+      `Receipt ${receipt.receiptNumber} is marked paid.`,
+    ).catch(() => {
+      req.log.error({ receiptId: receipt.id }, "Receipt payment notification could not be queued");
+    });
     res.json(formatReceipt(receipt));
   } catch (error) {
     const status = error instanceof ReceiptActionError ? error.status : 500;
@@ -479,6 +505,14 @@ router.post("/receipts/:id/refunds", receiptIssuanceLimit, async (req, res): Pro
         },
       });
       return created;
+    });
+    await enqueueReceiptCustomerEmail(
+      refund.receiptId,
+      notificationEventKey("receipt_refund", refund.receiptId, refund.id),
+      "Global Express refund update",
+      "A refund has been recorded for your receipt. Sign in to the customer portal to review its status.",
+    ).catch(() => {
+      req.log.error({ receiptId: refund.receiptId }, "Receipt refund notification could not be queued");
     });
     res.status(201).json(formatReceiptRefund(refund));
   } catch (error) {

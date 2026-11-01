@@ -25,4 +25,5 @@ export interface SaveDeliveryProofRequest {
      * @maxLength 500
      */
   correctionReason?: string;
+  clientSubmissionId?: string;
 }

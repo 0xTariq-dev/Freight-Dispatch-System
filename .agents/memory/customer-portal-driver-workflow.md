@@ -6,6 +6,7 @@ description: Confirmed product choices for customer shipment visibility and driv
 # Confirmed concept decisions
 
 - Customer access starts with a tracking number plus verification. Customers may request account access, which requires approval.
+- Verified guest tracking is limited to one shipment's status and timeline; only admins approve customer-account access requests.
 - Support multiple customer logins for one client and allow one account to link to multiple clients.
 - Customer visibility includes shipment status/timeline, recipient and delivery time, receipt/refund status, and return or change requests. Do not expose signature or photo proof media.
 - Show up to 12 months of shipment history and send customer updates by email.
@@ -18,6 +19,7 @@ description: Confirmed product choices for customer shipment visibility and driv
 - Route failed-delivery reports to both the shipment timeline and exception queue.
 - Keep GPS coordinates staff-only for 30 days. If GPS is unavailable, allow a reasoned override.
 - Cache assigned active shipments only, auto-sync queued actions when online, and remove offline proof files after successful sync.
+- Protect reopening offline driver data with an app PIN.
 
 **Why:** The user selected these behaviors while scoping the customer portal and driver workflow.
 

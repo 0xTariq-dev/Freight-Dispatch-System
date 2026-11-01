@@ -12,4 +12,5 @@ export type ExceptionItemEntityType = typeof ExceptionItemEntityType[keyof typeo
 export const ExceptionItemEntityType = {
   shipment: 'shipment',
   return: 'return',
+  delivery_failure: 'delivery_failure',
 } as const;
