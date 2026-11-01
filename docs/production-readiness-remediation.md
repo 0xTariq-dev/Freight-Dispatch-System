@@ -13,17 +13,22 @@ This is an initial, non-exhaustive list based on a brief browse. Add newly disco
 | Decision | Agreed direction |
 | --- | --- |
 | Application structure | Distinct staff, driver, and customer shells in one application/deployment, sharing the backend and reusable design components. |
-| Portal URLs | Separate subdomains for staff, driver, and customer experiences. Exact hostnames and domain/deployment mapping remain to be confirmed. |
-| Sign-in destination | Send users to the home screen for their role. |
-| Staff/driver switching | Only admins may switch between the staff and driver portals. Switching does not impersonate a customer. |
+| Portal URLs | Use `app`, `drivers`, and `customers` subdomains. The root domain and domain/deployment mapping remain to be confirmed. |
+| Sign-in destination | Send users to the home screen for their role. Custom staff roles land in the staff app by default. |
+| Staff/driver access | Drivers sign in to the driver portal; admins may switch from the staff app to the driver portal. Custom staff roles remain in the staff app by default. |
+| Work ownership | Staff assign shipments from the staff app. Drivers record delivery proof in the driver portal. |
+| Staff/driver sign-in | Use the shared staff/driver sign-in identity and session experience. Customer access remains separate. |
 | Navigation | Each portal has its own navigation, limited to its workflows and the user's permissions. |
 | Existing routes | Replace old routes without redirects. Existing bookmarks and direct links to old paths will no longer work after cutover. |
+| Offline-data cutover | Require queued driver work to sync before cutover; drivers then initialize the offline workspace again from the new origin. |
 
 ### Preserve existing access rules
 
 - Keep the customer guest tracking and approved-account access flows already defined. Guest tracking remains limited to one verified shipment's status and timeline; customers use their own approved account access for broader capabilities.
 - Keep staff and driver authorization enforced by the server, not only by portal navigation or hidden UI.
 - Keep the driver workspace installable and offline-capable for assigned active shipments only. Its offline actions and proof files sync when connectivity returns.
+- Keep delivery-proof capture in the driver portal. Preserve audited, reason-required admin corrections from the staff app.
+- Keep shipment assignment in the staff app; staff should not have to enter the driver portal to assign work.
 - Do not expose customer identities, credentials, or records through a staff/driver portal switch.
 
 ### Rollout constraints to resolve
@@ -31,8 +36,9 @@ This is an initial, non-exhaustive list based on a brief browse. Add newly disco
 - Confirm the domain and deployment can route the chosen subdomains to the shared application, and decide the exact hostnames.
 - Define sign-in, session-cookie, callback, CORS, and CSRF behavior across the portal origins without broadening access unnecessarily.
 - Browser local storage, service workers, installed PWAs, and the driver's offline vault are origin-specific. Existing offline data will not automatically follow users to a new driver subdomain; plan a safe resync/reinitialization notice before cutover.
+- Before removing staff-side proof capture, confirm the driver portal supports all required proof fields and reliably syncs proof before a shipment can be marked delivered. Retain the staff-side admin correction path with its reason and audit record.
 - Inventory internal links, saved bookmarks, and user guidance that depend on current routes. Because redirects were declined, update them before removing the old paths.
-- Define a role-to-home mapping for custom roles and users with multiple module permissions before implementation.
+- Confirm the landing behavior for accounts that carry more than one built-in portal role. Custom staff roles land in the staff app by default; only driver-role accounts enter the driver portal directly.
 
 ## Working rules
 
@@ -108,6 +114,7 @@ Make the existing staff, driver, and customer experiences feel like parts of one
 
 - [ ] **Implement the agreed portal separation baseline.** Create separate staff, driver, and customer shells on the agreed subdomains in the shared application; route users to role-based home screens; allow only admins to switch between staff and driver portals; use portal-specific navigation; replace current routes without redirects.
 - [ ] **Resolve portal-origin rollout constraints before cutover.** Confirm domain/deployment routing, authentication and session boundaries, API origin protections, role-to-home behavior, and safe handling of existing driver PWA/offline data.
+- [ ] **Keep shipment assignment in the staff app and move proof capture to drivers.** Staff can assign shipments from the staff portal; drivers capture and sync proof of delivery in the driver portal; preserve the audited admin-correction flow in staff.
 - [ ] **Driver workspace, customer requests, access control, and customer access use inconsistent design language.** Align layout, navigation, typography, components, responsive behavior, and interaction feedback with the established app design.
 - [ ] **Staff, driver, and customer boundaries must remain enforced.** Verify server-side permissions and customer data isolation independently of portal shell and navigation.
 - [ ] **Repeated icon usage is confusing.** Inventory duplicated or ambiguous icons, establish consistent meanings, and use the same icon for the same action or module across portals.
@@ -116,6 +123,7 @@ Make the existing staff, driver, and customer experiences feel like parts of one
 
 - Users land in the correct portal and can reach only the modules appropriate to their access.
 - Staff, driver, and customer portal subdomains serve their intended shells; old routes are removed only after affected links and offline-data users are accounted for.
+- Staff can assign shipments without entering driver mode; drivers can submit required proof from their own portal; admin corrections remain auditable.
 - The three portals share the app's visual and interaction language while preserving role-specific navigation.
 - Icon meaning is consistent and does not rely on context to distinguish unrelated actions.
 
@@ -140,3 +148,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | --- | --- |
 | 2026-11-01 | Created from the latest user review. All stages are not started; root causes are not yet confirmed. |
 | 2026-11-01 | Added the agreed portal separation baseline and rollout constraints: shared app with distinct shells, separate subdomains, role-based landing, admin-only staff/driver switching, portal-specific navigation, and no redirects from old routes. |
+| 2026-11-01 | Confirmed `app`, `drivers`, and `customers` host labels; staff-default landing for custom roles; shared staff/driver sign-in; sync-before-reinitialize offline cutover; staff-owned shipment assignment; and driver-owned proof capture. |
