@@ -12,7 +12,8 @@ import {
   type SessionData,
 } from "../lib/auth";
 import { getEffectivePermissions } from "../lib/access-control";
-import { getPortalHost, getTrustedOrigin } from "../lib/auth-redirects";
+import { getTrustedOrigin } from "../lib/auth-redirects";
+import { shouldUseStaffSession } from "../lib/portal-security";
 
 declare global {
   namespace Express {
@@ -68,7 +69,7 @@ export async function authMiddleware(
 
   try {
     const hostname = new URL(getTrustedOrigin(req.headers)).hostname;
-    if (getPortalHost(hostname) === "customers") {
+    if (!shouldUseStaffSession(hostname)) {
       next();
       return;
     }

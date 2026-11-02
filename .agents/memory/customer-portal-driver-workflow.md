@@ -22,8 +22,9 @@ description: Confirmed product choices for customer shipment visibility and driv
 - Cache assigned active shipments only, auto-sync queued actions when online, and remove offline proof files after successful sync.
 - Protect reopening offline driver data with an app PIN.
 - Before moving the driver PWA to its new origin, require queued work to sync; drivers must initialize offline access again because browser storage is origin-specific.
-- Staff sessions may be shared by the `app` and `drivers` portals, but the customer portal must ignore staff sessions and reject staff-only API routes; customer authentication remains separate.
+- Staff sessions may be shared by the `app` and `drivers` portals, but the customer portal must ignore staff sessions and reject staff-only API routes, including general staff auth endpoints; customer authentication remains separate.
+- Reject API requests from unconfigured hosts instead of letting them bypass portal routing.
 
-**Why:** The user selected distinct customer and staff/driver trust boundaries. A root-domain cookie used to share staff and driver sessions is sent to sibling subdomains, so the customer host must not treat it as an authenticated staff session.
+**Why:** The user selected distinct customer and staff/driver trust boundaries. A root-domain cookie used to share staff and driver sessions is sent to sibling subdomains, so the customer host must not treat it as an authenticated staff session. Unknown hosts must not get a permissive fallback around those boundaries.
 
 **How to apply:** Enforce customer access at the client/shipment relationship boundary and driver access at the assigned-shipment boundary. At each portal host, allow only that portal's APIs and skip staff-session middleware on the customer host. Keep proof media hidden from customers, leave shipment assignment in staff, capture proof in the driver portal, and make GPS capture specific to milestone updates rather than continuous tracking.

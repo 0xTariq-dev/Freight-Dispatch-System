@@ -23,6 +23,10 @@ import {
 } from "@workspace/db";
 import { userHasPermission } from "../lib/access-control";
 import {
+  CUSTOMER_PORTAL_COOKIE,
+  getCustomerPortalCookieOptions,
+} from "../lib/customer-portal-session";
+import {
   enqueueCustomerNotification,
   getCustomerPortalUrl,
   hasCustomerEmailConfiguration,
@@ -31,7 +35,6 @@ import {
 } from "../lib/customer-email";
 
 const router: IRouter = Router();
-const PORTAL_COOKIE = "global_express_customer_session";
 const GUEST_SESSION_MS = 30 * 60_000;
 const ACCOUNT_SESSION_MS = 14 * 24 * 60 * 60_000;
 const CODE_TTL_MS = 10 * 60_000;
@@ -145,16 +148,6 @@ function allowRequest(key: string, maxCount: number): boolean {
   return true;
 }
 
-function cookieOptions(expiresAt: Date) {
-  return {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
-    path: "/api/customer-portal",
-    expires: expiresAt,
-  };
-}
-
 async function createPortalSession(
   res: Response,
   values: { accountId?: string; guestDeliveryId?: number; guestClientId?: number },
@@ -169,11 +162,11 @@ async function createPortalSession(
     guestClientId: values.guestClientId ?? null,
     expiresAt,
   });
-  res.cookie(PORTAL_COOKIE, token, cookieOptions(expiresAt));
+  res.cookie(CUSTOMER_PORTAL_COOKIE, token, getCustomerPortalCookieOptions(expiresAt));
 }
 
 async function getPortalSession(req: Request) {
-  const rawToken = req.cookies?.[PORTAL_COOKIE];
+  const rawToken = req.cookies?.[CUSTOMER_PORTAL_COOKIE];
   if (typeof rawToken !== "string" || rawToken.length < 32 || rawToken.length > 128) return null;
   const [session] = await db.select().from(customerPortalSessionsTable)
     .where(and(
@@ -620,12 +613,15 @@ router.post("/customer-portal/auth/verify-link", async (req, res): Promise<void>
 });
 
 router.post("/customer-portal/auth/logout", async (req, res): Promise<void> => {
-  const token = req.cookies?.[PORTAL_COOKIE];
+  const token = req.cookies?.[CUSTOMER_PORTAL_COOKIE];
   if (typeof token === "string") {
     await db.delete(customerPortalSessionsTable)
       .where(eq(customerPortalSessionsTable.tokenHash, hashToken(token)));
   }
-  res.clearCookie(PORTAL_COOKIE, { ...cookieOptions(new Date(0)), expires: new Date(0) });
+  res.clearCookie(CUSTOMER_PORTAL_COOKIE, {
+    ...getCustomerPortalCookieOptions(new Date(0)),
+    expires: new Date(0),
+  });
   res.json({ message: "Signed out" });
 });
 

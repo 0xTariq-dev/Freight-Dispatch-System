@@ -6,6 +6,10 @@ import { authMiddleware } from "./middlewares/authMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { getPortalHost, getTrustedOrigin, isTrustedWebOrigin } from "./lib/auth-redirects";
+import {
+  isPortalApiPathAllowed,
+  shouldRejectUntrustedUnsafeApiRequest,
+} from "./lib/portal-security";
 
 const app: Express = express();
 
@@ -42,9 +46,8 @@ app.use(cors({
   },
 }));
 app.use((req, res, next) => {
-  const hasUnsafeMethod = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase());
   const origin = req.get("Origin");
-  if (req.path.startsWith("/api/") && hasUnsafeMethod && origin && !isTrustedWebOrigin(origin)) {
+  if (shouldRejectUntrustedUnsafeApiRequest(req.method, req.path, origin)) {
     res.status(403).json({ error: "Untrusted request origin" });
     return;
   }
@@ -55,20 +58,11 @@ app.use("/api", (req, res, next) => {
   try {
     portal = getPortalHost(new URL(getTrustedOrigin(req.headers)).hostname);
   } catch {
-    next();
+    res.status(400).json({ error: "Untrusted request host" });
     return;
   }
   const path = req.path.replace(/\/+$/, "") || "/";
-  const isAuth = path === "/login" || path === "/callback" || path === "/logout"
-    || path.startsWith("/auth/") || path.startsWith("/mobile-auth/");
-  const isDriverAssignment = path === "/driver/assignments" || path === "/driver/eligible-users";
-  const isHealth = path === "/healthz";
-  const allowed = portal === null || isHealth
-    || (portal === "customers" && path.startsWith("/customer-portal"))
-    || (portal === "drivers" && (path.startsWith("/driver/") || isAuth))
-    || (portal === "app" && !path.startsWith("/customer-portal")
-      && (!path.startsWith("/driver/") || isDriverAssignment));
-  if (!allowed) {
+  if (!isPortalApiPathAllowed(portal, path)) {
     res.status(403).json({ error: "This portal cannot access that API route" });
     return;
   }
