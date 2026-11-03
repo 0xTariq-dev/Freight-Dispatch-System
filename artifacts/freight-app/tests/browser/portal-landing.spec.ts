@@ -102,6 +102,31 @@ test("administrator and custom operations staff land in the app; only admin open
   await expect(page.getByText("You do not have access to this module.")).toBeVisible();
 });
 
+test("operational pages load only after staff opens their route", async ({ page }) => {
+  await stubApi(page, "admin");
+  const requestedModules = new Set<string>();
+  page.on("request", request => {
+    const match = request.url().match(/\/src\/pages\/(ClientsPages|ItemsPages|DeliveriesPages|ReceiptsPages)\.tsx/);
+    if (match) requestedModules.add(match[1]);
+  });
+
+  await signInStaff(page, "admin");
+  await expect(page.locator(".app-shell")).toBeVisible();
+  expect([...requestedModules]).toEqual([]);
+
+  for (const [path, moduleName] of [
+    ["/clients", "ClientsPages"],
+    ["/items", "ItemsPages"],
+    ["/deliveries", "DeliveriesPages"],
+    ["/receipts", "ReceiptsPages"],
+  ]) {
+    await page.goto(path);
+    await expect(page.locator(".app-shell")).toBeVisible();
+    await expect(page.locator(".page-enter")).toBeVisible();
+    await expect.poll(() => requestedModules.has(moduleName)).toBe(true);
+  }
+});
+
 test("driver sign-in moves to the driver portal and cannot enter staff routes", async ({ page }) => {
   await stubApi(page, "driver");
   await signInStaff(page, "driver");
