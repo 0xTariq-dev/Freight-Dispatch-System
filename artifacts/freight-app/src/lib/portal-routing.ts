@@ -29,6 +29,17 @@ export function getPortalHref(target: PortalTarget, location = window.location):
   return '/';
 }
 
+export function getDriverCutoverHref(location = window.location): string | null {
+  const rootDomain = import.meta.env.VITE_PORTAL_ROOT_DOMAIN?.trim().replace(/^\.+|\.+$/g, '');
+  if (rootDomain) {
+    const target = new URL(`${location.protocol}//drivers.${rootDomain}${location.port ? `:${location.port}` : ''}/`);
+    if (target.origin !== location.origin) return target.href;
+  }
+
+  const fallback = new URL(getPortalHref('drivers', location), location.href);
+  return fallback.origin !== location.origin ? fallback.href : null;
+}
+
 export function getRoleLandingHref(role: string | undefined, location = window.location): string {
   return getPortalHref(role === 'driver' ? 'drivers' : 'app', location);
 }

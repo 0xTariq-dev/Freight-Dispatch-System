@@ -29,6 +29,9 @@ if (!basePath) {
 
 export default defineConfig({
   base: basePath,
+  define: {
+    'import.meta.env.VITE_PORTAL_ROOT_DOMAIN': JSON.stringify(process.env.PORTAL_ROOT_DOMAIN ?? ''),
+  },
   plugins: [
     react(),
     tailwindcss(),

@@ -716,6 +716,27 @@
 
 .driver-warning svg { width: 17px; flex: 0 0 auto; }
 
+.origin-vault-warning { margin: 0 0 12px; }
+.origin-vault-confirm { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 9px; padding: 10px; color: var(--driver-ink); background: var(--driver-subtle); border: 1px solid var(--driver-line); border-radius: var(--radius-md); font-size: .74rem; line-height: 1.5; }
+.origin-vault-confirm input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--color-primary); }
+
+.origin-cutover {
+  width: min(100%, 1200px);
+  margin: 0 auto 14px;
+  padding: 15px 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: color-mix(in oklab, var(--driver-warning) 7%, var(--driver-surface));
+  border: 1px solid color-mix(in oklab, var(--driver-warning) 30%, var(--driver-line));
+  border-radius: var(--radius-lg);
+}
+.origin-cutover h2 { margin: 5px 0; color: var(--driver-ink); font-size: .95rem; }
+.origin-cutover p { max-width: 78ch; margin: 0; color: var(--driver-muted); font-size: .76rem; line-height: 1.55; }
+.origin-cutover-link { min-height: 42px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 13px; text-decoration: none; }
+.origin-cutover-link.is-disabled { opacity: .58; cursor: not-allowed; pointer-events: none; }
+
 @keyframes driver-pulse { to { opacity: .48; } }
 
 @media (max-width: 750px) {
@@ -728,6 +749,8 @@
   .driver-actions-grid { grid-template-columns: 1fr; }
   .driver-foot { align-items: flex-start; flex-direction: column; }
   .driver-connectivity span { display: none; }
+  .origin-cutover { align-items: stretch; flex-direction: column; padding: 13px; }
+  .origin-cutover-link { width: 100%; }
 }
 
 @media (max-width: 480px) {
