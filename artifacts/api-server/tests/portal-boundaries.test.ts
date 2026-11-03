@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import { after, before, test } from "node:test";
 import express, { type Request } from "express";
 import {
+  auditEventsTable,
   clientsTable,
   customerPortalAccountsTable,
   customerPortalClientLinksTable,
@@ -11,9 +12,13 @@ import {
   customerShipmentRequestsTable,
   db,
   deliveriesTable,
+  deliveryFailuresTable,
+  deliveryMilestonesTable,
+  deliveryProofsTable,
   receiptsTable,
+  usersTable,
 } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   getOidcCallbackUrl,
   getPortalCookieDomainForHost,
@@ -65,7 +70,7 @@ before(async () => {
     };
     if (role && role !== "guest") {
       typedRequest.user = {
-        id: `test-${role}`,
+        id: req.get("x-test-user-id") ?? `test-${role}`,
         role,
         permissions: {},
       };
@@ -75,6 +80,7 @@ before(async () => {
     };
     next();
   });
+  roleProbeApp.use(express.json());
   roleProbeApp.use(router);
   roleProbeServer = roleProbeApp.listen(0, "127.0.0.1");
   await new Promise<void>((resolve, reject) => {
@@ -105,9 +111,18 @@ after(async () => {
 function request(
   host: string,
   path: string,
-  options: { method?: string; origin?: string; cookie?: string; roleProbe?: boolean; role?: string } = {},
+  options: {
+    method?: string;
+    origin?: string;
+    cookie?: string;
+    roleProbe?: boolean;
+    role?: string;
+    userId?: string;
+    body?: unknown;
+  } = {},
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
   return new Promise((resolve, reject) => {
+    const body = options.body === undefined ? undefined : JSON.stringify(options.body);
     const req = http.request({
       hostname: "127.0.0.1",
       port: options.roleProbe ? roleProbePort : port,
@@ -118,6 +133,8 @@ function request(
         ...(options.origin ? { origin: options.origin } : {}),
         ...(options.cookie ? { cookie: options.cookie } : {}),
         ...(options.role ? { "x-test-role": options.role } : {}),
+        ...(options.userId ? { "x-test-user-id": options.userId } : {}),
+        ...(body ? { "content-type": "application/json", "content-length": Buffer.byteLength(body) } : {}),
       },
     }, (res) => {
       const chunks: Buffer[] = [];
@@ -129,7 +146,7 @@ function request(
       }));
     });
     req.on("error", reject);
-    req.end();
+    req.end(body);
   });
 }
 
@@ -594,6 +611,218 @@ test("customer reads stay within currently linked clients", async () => {
     const unlinkedRequests = await request("customers.example.test", "/api/customer-portal/requests", { cookie: cookieB });
     assert.equal(unlinkedRequests.status, 200);
     assert.deepEqual(JSON.parse(unlinkedRequests.body), []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("driver shipments and actions are restricted to the authenticated driver's assignments", async () => {
+  const suffix = randomBytes(8).toString("hex");
+  const driverAId = `boundary-driver-a-${suffix}`;
+  const driverBId = `boundary-driver-b-${suffix}`;
+  let clientId: number | undefined;
+  const deliveryIds: number[] = [];
+  const cleanup = async () => {
+    for (const deliveryId of deliveryIds) {
+      await db.delete(auditEventsTable).where(and(
+        eq(auditEventsTable.entityType, "shipment"),
+        eq(auditEventsTable.entityId, deliveryId),
+      ));
+      await db.delete(deliveriesTable).where(eq(deliveriesTable.id, deliveryId));
+    }
+    if (clientId !== undefined) {
+      await db.delete(clientsTable).where(eq(clientsTable.id, clientId));
+    }
+    await db.delete(usersTable).where(eq(usersTable.id, driverAId));
+    await db.delete(usersTable).where(eq(usersTable.id, driverBId));
+  };
+
+  try {
+    await db.insert(usersTable).values([
+      { id: driverAId, role: "driver", username: `boundary-a-${suffix}` },
+      { id: driverBId, role: "driver", username: `boundary-b-${suffix}` },
+    ]);
+    const [client] = await db.insert(clientsTable).values({
+      name: `Driver boundary client ${suffix}`,
+      email: "not-an-email",
+      phone: "5550100",
+      address: "100 Test Street",
+    }).returning({ id: clientsTable.id });
+    assert.ok(client);
+    clientId = client.id;
+
+    const [deliveryA] = await db.insert(deliveriesTable).values({
+      trackingNumber: `DRIVER-A-${suffix}`,
+      clientId,
+      assignedDriverId: driverAId,
+      clientName: `Driver A ${suffix}`,
+      originAddress: "1 Origin Street",
+      destinationAddress: "2 Destination Street",
+      status: "pending",
+      scheduledDate: "2026-11-10",
+    }).returning({ id: deliveriesTable.id });
+    assert.ok(deliveryA);
+    deliveryIds.push(deliveryA.id);
+
+    const [deliveryB] = await db.insert(deliveriesTable).values({
+      trackingNumber: `DRIVER-B-${suffix}`,
+      clientId,
+      assignedDriverId: driverBId,
+      clientName: `Driver B ${suffix}`,
+      originAddress: "3 Origin Street",
+      destinationAddress: "4 Destination Street",
+      status: "in_transit",
+      scheduledDate: "2026-11-11",
+    }).returning({ id: deliveriesTable.id });
+    assert.ok(deliveryB);
+    deliveryIds.push(deliveryB.id);
+
+    const pickupSubmissionId = randomUUID();
+    const failedSubmissionId = randomUUID();
+    const proofSubmissionId = randomUUID();
+    const occurredAt = new Date().toISOString();
+    await db.insert(deliveryMilestonesTable).values({
+      deliveryId: deliveryB.id,
+      milestoneKey: "picked_up",
+      clientSubmissionId: randomUUID(),
+      actorUserId: driverBId,
+      occurredAt: new Date(Date.now() - 60_000),
+    });
+    await db.insert(deliveryProofsTable).values({
+      deliveryId: deliveryB.id,
+      version: 1,
+      recipientName: "Synthetic Recipient",
+      signatureSource: "drawn",
+      signatureMimeType: "image/png",
+      signatureObjectKey: `test/${suffix}/signature`,
+      photoMimeType: "image/png",
+      photoObjectKey: `test/${suffix}/photo`,
+      submittedBy: driverBId,
+      clientSubmissionId: proofSubmissionId,
+    });
+    const driverRequest = (
+      userId: string,
+      path: string,
+      options: { method?: string; body?: unknown } = {},
+    ) => request("drivers.example.test", path, {
+      roleProbe: true,
+      role: "driver",
+      userId,
+      ...options,
+    });
+    const milestoneBody = (clientSubmissionId: string) => ({
+      milestoneKey: "picked_up",
+      occurredAt,
+      gpsOverrideReason: "GPS unavailable in the test environment",
+      clientSubmissionId,
+    });
+    const proofBody = {
+      recipientName: "Synthetic Recipient",
+      signatureSource: "drawn",
+      signatureDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+      photoDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+      occurredAt,
+      gpsOverrideReason: "GPS unavailable in the test environment",
+      clientSubmissionId: proofSubmissionId,
+    };
+
+    const workspaceA = await driverRequest(driverAId, "/driver/workspace");
+    assert.equal(workspaceA.status, 200);
+    assert.deepEqual(
+      JSON.parse(workspaceA.body).shipments.map((shipment: { id: number }) => shipment.id),
+      [deliveryA.id],
+    );
+    const workspaceB = await driverRequest(driverBId, "/driver/workspace");
+    assert.equal(workspaceB.status, 200);
+    assert.deepEqual(
+      JSON.parse(workspaceB.body).shipments.map((shipment: { id: number }) => shipment.id),
+      [deliveryB.id],
+    );
+
+    const beforeRejectedActions = {
+      delivery: await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryB.id)),
+      milestones: await db.select().from(deliveryMilestonesTable)
+        .where(eq(deliveryMilestonesTable.deliveryId, deliveryB.id)),
+      proofs: await db.select().from(deliveryProofsTable)
+        .where(eq(deliveryProofsTable.deliveryId, deliveryB.id)),
+      failures: await db.select().from(deliveryFailuresTable)
+        .where(eq(deliveryFailuresTable.deliveryId, deliveryB.id)),
+    };
+
+    const rejectedMilestone = await driverRequest(
+      driverAId,
+      `/driver/shipments/${deliveryB.id}/milestones`,
+      { method: "POST", body: milestoneBody(randomUUID()) },
+    );
+    assert.equal(rejectedMilestone.status, 409);
+    const rejectedProof = await driverRequest(
+      driverAId,
+      `/driver/shipments/${deliveryB.id}/proof`,
+      { method: "POST", body: proofBody },
+    );
+    assert.equal(rejectedProof.status, 409);
+    const rejectedFailure = await driverRequest(
+      driverAId,
+      `/driver/shipments/${deliveryB.id}/failed-deliveries`,
+      {
+        method: "POST",
+        body: {
+          reason: "Recipient unavailable",
+          occurredAt,
+          gpsOverrideReason: "GPS unavailable in the test environment",
+          clientSubmissionId: failedSubmissionId,
+        },
+      },
+    );
+    assert.equal(rejectedFailure.status, 409);
+
+    const afterRejectedActions = {
+      delivery: await db.select().from(deliveriesTable).where(eq(deliveriesTable.id, deliveryB.id)),
+      milestones: await db.select().from(deliveryMilestonesTable)
+        .where(eq(deliveryMilestonesTable.deliveryId, deliveryB.id)),
+      proofs: await db.select().from(deliveryProofsTable)
+        .where(eq(deliveryProofsTable.deliveryId, deliveryB.id)),
+      failures: await db.select().from(deliveryFailuresTable)
+        .where(eq(deliveryFailuresTable.deliveryId, deliveryB.id)),
+    };
+    assert.deepEqual(afterRejectedActions, beforeRejectedActions);
+
+    const assignedMilestone = await driverRequest(
+      driverAId,
+      `/driver/shipments/${deliveryA.id}/milestones`,
+      { method: "POST", body: milestoneBody(pickupSubmissionId) },
+    );
+    assert.equal(assignedMilestone.status, 201, assignedMilestone.body);
+    const [updatedDeliveryA] = await db.select().from(deliveriesTable)
+      .where(eq(deliveriesTable.id, deliveryA.id));
+    assert.equal(updatedDeliveryA?.status, "in_transit");
+
+    const assignedProofReplay = await driverRequest(
+      driverBId,
+      `/driver/shipments/${deliveryB.id}/proof`,
+      { method: "POST", body: proofBody },
+    );
+    assert.equal(assignedProofReplay.status, 201, assignedProofReplay.body);
+    assert.equal(JSON.parse(assignedProofReplay.body).deliveryId, deliveryB.id);
+
+    const assignedFailure = await driverRequest(
+      driverBId,
+      `/driver/shipments/${deliveryB.id}/failed-deliveries`,
+      {
+        method: "POST",
+        body: {
+          reason: "Recipient unavailable",
+          occurredAt,
+          gpsOverrideReason: "GPS unavailable in the test environment",
+          clientSubmissionId: failedSubmissionId,
+        },
+      },
+    );
+    assert.equal(assignedFailure.status, 201, assignedFailure.body);
+    const savedFailures = await db.select().from(deliveryFailuresTable)
+      .where(eq(deliveryFailuresTable.deliveryId, deliveryB.id));
+    assert.equal(savedFailures.length, 1);
+    assert.equal(savedFailures[0]?.actorUserId, driverBId);
   } finally {
     await cleanup();
   }
