@@ -5,8 +5,9 @@ import cookieParser from "cookie-parser";
 import { authMiddleware } from "./middlewares/authMiddleware";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { getPortalHost, getTrustedOrigin, isTrustedWebOrigin } from "./lib/auth-redirects";
+import { getTrustedOrigin, isTrustedWebOrigin } from "./lib/auth-redirects";
 import {
+  getApiRequestPortal,
   isPortalApiPathAllowed,
   shouldRejectUntrustedUnsafeApiRequest,
 } from "./lib/portal-security";
@@ -54,9 +55,10 @@ app.use((req, res, next) => {
   next();
 });
 app.use("/api", (req, res, next) => {
-  let portal: ReturnType<typeof getPortalHost>;
+  let portal: ReturnType<typeof getApiRequestPortal>;
   try {
-    portal = getPortalHost(new URL(getTrustedOrigin(req.headers)).hostname);
+    const hostname = new URL(getTrustedOrigin(req.headers)).hostname;
+    portal = getApiRequestPortal(hostname, req.path);
   } catch {
     res.status(400).json({ error: "Untrusted request host" });
     return;

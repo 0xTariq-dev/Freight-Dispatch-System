@@ -25,18 +25,21 @@ externalPort = 8080
 
 [[ports]]
 localPort = 8081
-externalPort = 80
+externalPort = 8081
 
 [[ports]]
 localPort = 26230
-externalPort = 3000
+externalPort = 80
 
 [nix]
 channel = "stable-25_05"
-packages = ["glib", "libxkbcommon", "nss", "nspr", "atk", "at-spi2-atk", "at-spi2-core", "dbus", "cups", "libdrm", "xorg.libXcomposite", "xorg.libXdamage", "xorg.libXfixes", "xorg.libXrandr", "mesa", "libgbm", "pango", "cairo", "alsa-lib", "xorg.libxcb", "xorg.libX11", "xorg.libXext", "xorg.libXrender", "xorg.libXi", "xorg.libXtst", "xorg.libXcursor", "xorg.libXinerama"]
+packages = ["glib", "libxkbcommon", "nss", "nspr", "atk", "at-spi2-atk", "at-spi2-core", "dbus", "cups", "libdrm", "xorg.libXcomposite", "xorg.libXdamage", "xorg.libXfixes", "xorg.libXrandr", "mesa", "libgbm", "pango", "cairo", "alsa-lib", "xorg.libxcb", "xorg.libX11", "xorg.libXext", "xorg.libXrender", "xorg.libXi", "xorg.libXtst", "xorg.libXcursor", "xorg.libXinerama", "vim-full", "sudo", "nano"]
 
 [userenv]
 
 [userenv.shared]
 CLOUDFLARE_R2_ACCOUNT_ID = "e9197d5aaba1b5a387bd14fab64620b7"
 CLOUDFLARE_R2_BUCKET = "global-express-private-uploads"
+
+[userenv.production]
+PORTAL_ROOT_DOMAIN = "globalship.qd.je"

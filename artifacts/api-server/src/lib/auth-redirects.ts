@@ -2,6 +2,7 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 export type PortalName = "app" | "drivers" | "customers";
+export const STAFF_SESSION_COOKIE_PATH = "/api";
 
 function parseHost(value: string): URL | null {
   const candidate = value.trim();
@@ -63,16 +64,51 @@ export function getPortalOrigin(
   return rootDomain ? `https://${portal}.${rootDomain}` : null;
 }
 
+export function getOidcCallbackUrl(origin: string): string {
+  return new URL("/api/callback", origin).href;
+}
+
+export function getRoleLandingPortal(role: string): PortalName {
+  return role === "driver" ? "drivers" : "app";
+}
+
+export function getRoleLandingPath(
+  role: string,
+  hostname: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  if (getPortalHost(hostname, env) !== null) return "/";
+  return role === "driver" ? "/driver" : "/";
+}
+
+export function getStaffSessionCookieOptions(
+  hostname: string,
+  maxAge: number,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  const domain = getPortalCookieDomainForHost(hostname, env);
+  return {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax" as const,
+    path: STAFF_SESSION_COOKIE_PATH,
+    maxAge,
+    ...(domain ? { domain } : {}),
+  };
+}
+
 export function getSiblingPortalOrigin(
   portal: PortalName,
   currentOrigin: string,
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
+  const current = parseHost(currentOrigin);
+  if (!current || current.protocol !== "https:") return null;
+  if (getPortalHost(current.hostname, env) === null) return null;
+
   const configuredOrigin = getPortalOrigin(portal, env);
   if (configuredOrigin) return configuredOrigin;
 
-  const current = parseHost(currentOrigin);
-  if (!current || current.protocol !== "https:") return null;
   const labels = current.hostname.toLowerCase().split(".");
   if (!["app", "drivers", "customers"].includes(labels[0] ?? "")) return null;
   labels[0] = portal;

@@ -23,8 +23,11 @@ import {
 } from "../lib/auth";
 import {
   getTrustedOrigin,
-  getPortalCookieDomainForHost,
   getPortalHost,
+  getRoleLandingPath,
+  getStaffSessionCookieOptions,
+  getOidcCallbackUrl,
+  getRoleLandingPortal,
   getSiblingPortalOrigin,
   getValidatedOidcRedirect,
 } from "../lib/auth-redirects";
@@ -47,15 +50,7 @@ function getRequestOrigin(req: Request, res: Response): string | null {
 }
 
 function setSessionCookie(res: Response, sid: string, hostname: string) {
-  const domain = getPortalCookieDomainForHost(hostname);
-  res.cookie(SESSION_COOKIE, sid, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_TTL,
-    ...(domain ? { domain } : {}),
-  });
+  res.cookie(SESSION_COOKIE, sid, getStaffSessionCookieOptions(hostname, SESSION_TTL));
 }
 
 function setOidcCookie(res: Response, name: string, value: string) {
@@ -63,7 +58,7 @@ function setOidcCookie(res: Response, name: string, value: string) {
     httpOnly: true,
     secure: true,
     sameSite: "lax",
-    path: "/",
+    path: "/api",
     maxAge: OIDC_COOKIE_TTL,
   });
 }
@@ -147,7 +142,7 @@ router.get("/login", async (req: Request, res: Response) => {
   if (!origin) return;
 
   const config = await getOidcConfig();
-  const callbackUrl = `${origin}/api/callback`;
+  const callbackUrl = getOidcCallbackUrl(origin);
 
   const state = oidc.randomState();
   const nonce = oidc.randomNonce();
@@ -183,7 +178,7 @@ router.get("/callback", async (req: Request, res: Response) => {
   if (!origin) return;
 
   const config = await getOidcConfig();
-  const callbackUrl = `${origin}/api/callback`;
+  const callbackUrl = getOidcCallbackUrl(origin);
 
   const codeVerifier = req.cookies?.code_verifier;
   const nonce = req.cookies?.nonce;
@@ -210,9 +205,9 @@ router.get("/callback", async (req: Request, res: Response) => {
     return;
   }
 
-  res.clearCookie("code_verifier", { path: "/" });
-  res.clearCookie("nonce", { path: "/" });
-  res.clearCookie("state", { path: "/" });
+  res.clearCookie("code_verifier", { path: "/api" });
+  res.clearCookie("nonce", { path: "/api" });
+  res.clearCookie("state", { path: "/api" });
 
   const claims = tokens.claims();
   if (!claims) {
@@ -248,12 +243,12 @@ router.get("/callback", async (req: Request, res: Response) => {
   const sid = await createSession(sessionData);
   setSessionCookie(res, sid, new URL(origin).hostname);
   const currentPortal = getPortalHost(new URL(origin).hostname);
-  const landingPortal = dbUser.role === "driver" ? "drivers" : "app";
+  const landingPortal = getRoleLandingPortal(dbUser.role);
   const landingOrigin = getSiblingPortalOrigin(landingPortal, origin);
   if (landingOrigin && currentPortal && currentPortal !== landingPortal) {
     res.redirect(303, `${landingOrigin}/`);
   } else {
-    res.redirect(303, "/");
+    res.redirect(303, getRoleLandingPath(dbUser.role, new URL(origin).hostname));
   }
 });
 

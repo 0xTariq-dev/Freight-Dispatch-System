@@ -4,7 +4,11 @@ import { type Request, type Response } from "express";
 import { db, sessionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import type { AuthUser } from "@workspace/api-zod";
-import { getPortalCookieDomainForHost, getTrustedOrigin } from "./auth-redirects";
+import {
+  getPortalCookieDomainForHost,
+  getTrustedOrigin,
+  STAFF_SESSION_COOKIE_PATH,
+} from "./auth-redirects";
 
 export const ISSUER_URL = process.env.ISSUER_URL ?? "https://replit.com/oidc";
 export const SESSION_COOKIE = "sid";
@@ -84,7 +88,10 @@ export async function clearSession(
       domain = undefined;
     }
   }
-  res.clearCookie(SESSION_COOKIE, { path: "/", ...(domain ? { domain } : {}) });
+  res.clearCookie(SESSION_COOKIE, {
+    path: STAFF_SESSION_COOKIE_PATH,
+    ...(domain ? { domain } : {}),
+  });
 }
 
 export function getSessionId(req: Request): string | undefined {

@@ -69,7 +69,7 @@ export async function authMiddleware(
 
   try {
     const hostname = new URL(getTrustedOrigin(req.headers)).hostname;
-    if (!shouldUseStaffSession(hostname)) {
+    if (!shouldUseStaffSession(hostname, process.env, req.path)) {
       next();
       return;
     }

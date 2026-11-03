@@ -3,16 +3,25 @@ import http from "node:http";
 import { after, before, test } from "node:test";
 import express, { type Request } from "express";
 import {
+  getOidcCallbackUrl,
   getPortalCookieDomainForHost,
   getPortalHost,
+  getRoleLandingPath,
+  getPortalOrigin,
+  getRoleLandingPortal,
+  getSiblingPortalOrigin,
+  getStaffSessionCookieOptions,
+  STAFF_SESSION_COOKIE_PATH,
   getTrustedOrigin,
   isTrustedWebOrigin,
+  getValidatedOidcRedirect,
 } from "../src/lib/auth-redirects";
 import {
   CUSTOMER_PORTAL_COOKIE,
   getCustomerPortalCookieOptions,
 } from "../src/lib/customer-portal-session";
 import {
+  getApiRequestPortal,
   isPortalApiPathAllowed,
   shouldRejectUntrustedUnsafeApiRequest,
   shouldUseStaffSession,
@@ -21,7 +30,7 @@ import {
 const testEnv: NodeJS.ProcessEnv = {
   NODE_ENV: "test",
   PORTAL_ROOT_DOMAIN: "example.test",
-  REPLIT_DOMAINS: "app.example.test,drivers.example.test,customers.example.test",
+  REPLIT_DOMAINS: "global-express.replit.app,app.example.test,drivers.example.test,customers.example.test",
 };
 
 Object.assign(process.env, testEnv);
@@ -121,6 +130,94 @@ test("host selection accepts only configured portal hosts and derives safe origi
   assert.throws(() => getTrustedOrigin({ host: "attacker.test" }, testEnv), /not an allowed application domain/);
 });
 
+test("selected production root derives the three portal origins and shared cookie scope", () => {
+  const productionEnv: NodeJS.ProcessEnv = {
+    NODE_ENV: "production",
+    PORTAL_ROOT_DOMAIN: "globalship.qd.je",
+  };
+
+  for (const portal of ["app", "drivers", "customers"] as const) {
+    const host = `${portal}.globalship.qd.je`;
+    const origin = `https://${host}`;
+    assert.equal(getPortalHost(host, productionEnv), portal);
+    assert.equal(getTrustedOrigin({ host }, productionEnv), origin);
+    assert.equal(getPortalOrigin(portal, productionEnv), origin);
+    assert.equal(getOidcCallbackUrl(origin), `${origin}/api/callback`);
+    assert.equal(isTrustedWebOrigin(origin, productionEnv), true);
+  }
+
+  assert.equal(
+    getPortalCookieDomainForHost("app.globalship.qd.je", productionEnv),
+    ".globalship.qd.je",
+  );
+  assert.equal(
+    getPortalCookieDomainForHost("drivers.globalship.qd.je", productionEnv),
+    ".globalship.qd.je",
+  );
+  assert.equal(
+    getPortalCookieDomainForHost("customers.globalship.qd.je", productionEnv),
+    undefined,
+  );
+  assert.equal(
+    getSiblingPortalOrigin(
+      "drivers",
+      "https://app.globalship.qd.je",
+      productionEnv,
+    ),
+    "https://drivers.globalship.qd.je",
+  );
+});
+
+test("OIDC callbacks and role landing stay on the expected portal origins", () => {
+  for (const portal of ["app", "drivers", "customers"] as const) {
+    const origin = getTrustedOrigin({ host: `${portal}.example.test` }, testEnv);
+    assert.equal(
+      getOidcCallbackUrl(origin),
+      `https://${portal}.example.test/api/callback`,
+    );
+  }
+
+  const localOrigin = getTrustedOrigin({ host: "localhost:5000" }, testEnv);
+  assert.equal(getOidcCallbackUrl(localOrigin), "http://localhost:5000/api/callback");
+
+  assert.equal(getRoleLandingPortal("driver"), "drivers");
+  assert.equal(
+    getOidcCallbackUrl(getTrustedOrigin({ host: "global-express.replit.app" }, testEnv)),
+    "https://global-express.replit.app/api/callback",
+  );
+  assert.equal(getRoleLandingPath("driver", "global-express.replit.app", testEnv), "/driver");
+  assert.equal(getRoleLandingPath("operations", "global-express.replit.app", testEnv), "/");
+  assert.equal(getRoleLandingPath("driver", "drivers.example.test", testEnv), "/");
+  for (const role of ["admin", "operations", "custom_staff"]) {
+    assert.equal(getRoleLandingPortal(role), "app");
+  }
+
+  assert.equal(
+    getSiblingPortalOrigin("drivers", "https://app.example.test", testEnv),
+    "https://drivers.example.test",
+  );
+  assert.equal(
+    getSiblingPortalOrigin("app", "https://drivers.example.test", testEnv),
+    "https://app.example.test",
+  );
+  assert.equal(
+    getSiblingPortalOrigin("drivers", "https://global-express.replit.app", testEnv),
+    null,
+  );
+});
+
+test("OIDC authorization redirects remain bound to the advertised endpoint", () => {
+  const redirect = new URL("https://issuer.example/authorize?client_id=app");
+  assert.equal(
+    getValidatedOidcRedirect(redirect, "https://issuer.example/authorize"),
+    redirect.href,
+  );
+  assert.throws(
+    () => getValidatedOidcRedirect(redirect, "https://attacker.example/authorize"),
+    /did not match the provider endpoint/,
+  );
+});
+
 test("API allowlists isolate staff, driver, and customer routes", () => {
   const allowed: Array<[ "app" | "drivers" | "customers", string ]> = [
     ["app", "/clients"],
@@ -152,6 +249,16 @@ test("API allowlists isolate staff, driver, and customer routes", () => {
   for (const portal of ["app", "drivers", "customers"] as const) {
     assert.equal(isPortalApiPathAllowed(portal, "/healthz"), true);
   }
+  assert.equal(isPortalApiPathAllowed(null, "/healthz"), true);
+  assert.equal(isPortalApiPathAllowed(null, "/clients"), false);
+});
+
+test("managed single-host paths resolve to explicit API portal boundaries", () => {
+  assert.equal(getApiRequestPortal("global-express.replit.app", "/customer-portal/me", testEnv), "customers");
+  assert.equal(getApiRequestPortal("global-express.replit.app", "/driver/workspace", testEnv), "drivers");
+  assert.equal(getApiRequestPortal("global-express.replit.app", "/clients", testEnv), "app");
+  assert.equal(shouldUseStaffSession("global-express.replit.app", testEnv, "/api/customer-portal/me"), false);
+  assert.equal(shouldUseStaffSession("global-express.replit.app", testEnv, "/api/auth/user"), true);
 });
 
 test("staff cookie sharing is limited to app and driver; customer auth uses a separate cookie", () => {
@@ -161,6 +268,16 @@ test("staff cookie sharing is limited to app and driver; customer auth uses a se
   assert.equal(shouldUseStaffSession("app.example.test", testEnv), true);
   assert.equal(shouldUseStaffSession("drivers.example.test", testEnv), true);
   assert.equal(shouldUseStaffSession("customers.example.test", testEnv), false);
+  assert.equal(STAFF_SESSION_COOKIE_PATH, "/api");
+  const managedStaffCookie = getStaffSessionCookieOptions("global-express.replit.app", 60_000, testEnv);
+  assert.equal(managedStaffCookie.path, "/api");
+  assert.equal(managedStaffCookie.httpOnly, true);
+  assert.equal(managedStaffCookie.secure, true);
+  assert.equal("domain" in managedStaffCookie, false);
+  assert.equal(
+    getStaffSessionCookieOptions("app.example.test", 60_000, testEnv).domain,
+    ".example.test",
+  );
 
   assert.equal(CUSTOMER_PORTAL_COOKIE, "global_express_customer_session");
   const customerCookie = getCustomerPortalCookieOptions(new Date(0), {
@@ -210,6 +327,9 @@ test("actual API host boundary rejects cross-portal and unknown-host access", as
     ["customers.example.test", "/api/customer-portal/me", 401],
     ["customers.example.test", "/api/auth/user", 403],
     ["drivers.example.test", "/api/auth/user", 200],
+    ["global-express.replit.app", "/api/clients", 401],
+    ["global-express.replit.app", "/api/driver/workspace", 401],
+    ["global-express.replit.app", "/api/customer-portal/me", 401],
   ];
   for (const [host, path, expectedStatus] of checks) {
     const response = await request(host, path);
@@ -222,6 +342,13 @@ test("actual API host boundary rejects cross-portal and unknown-host access", as
     { cookie: "sid=staff-session-cookie" },
   );
   assert.equal(customerWithOnlyStaffCookie.status, 401);
+
+  const managedCustomerWithOnlyStaffCookie = await request(
+    "global-express.replit.app",
+    "/api/customer-portal/me",
+    { cookie: "sid=staff-session-cookie" },
+  );
+  assert.equal(managedCustomerWithOnlyStaffCookie.status, 401);
 
   const unknownHost = await request("attacker.test", "/api/healthz");
   assert.equal(unknownHost.status, 400);
