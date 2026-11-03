@@ -38,3 +38,5 @@ packages = ["glib", "libxkbcommon", "nss", "nspr", "atk", "at-spi2-atk", "at-spi
 [userenv]
 
 [userenv.shared]
+CLOUDFLARE_R2_ACCOUNT_ID = "e9197d5aaba1b5a387bd14fab64620b7"
+CLOUDFLARE_R2_BUCKET = "global-express-private-uploads"

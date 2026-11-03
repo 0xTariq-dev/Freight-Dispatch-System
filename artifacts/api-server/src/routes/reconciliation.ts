@@ -3,6 +3,12 @@ import { and, desc, eq } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import { z } from "zod/v4";
 import {
+  deletePrivateR2Object,
+  getPrivateR2Object,
+  putPrivateR2Object,
+  R2StorageNotConfiguredError,
+} from "@workspace/cloudflare-r2";
+import {
   auditEventsTable,
   db,
   receiptsTable,
@@ -272,11 +278,27 @@ router.get("/reconciliation/imports/:id/file", async (req, res): Promise<void> =
     originalFileName: reconciliationImportsTable.originalFileName,
     mimeType: reconciliationImportsTable.mimeType,
     fileBytes: reconciliationImportsTable.fileBytes,
+    fileObjectKey: reconciliationImportsTable.fileObjectKey,
     expiresAt: reconciliationImportsTable.expiresAt,
   }).from(reconciliationImportsTable)
     .where(eq(reconciliationImportsTable.id, id.data)).limit(1);
   if (!record || record.expiresAt <= new Date()) {
     res.status(404).json({ error: "The retained statement was not found or has expired" });
+    return;
+  }
+  let fileBytes = record.fileBytes;
+  try {
+    if (record.fileObjectKey) {
+      fileBytes = await getPrivateR2Object(record.fileObjectKey) ?? fileBytes;
+    }
+  } catch (error) {
+    req.log.error({ err: error, importId: id.data }, "Could not load private reconciliation file");
+    res.status(error instanceof R2StorageNotConfiguredError ? 503 : 502)
+      .json({ error: "The retained statement is temporarily unavailable" });
+    return;
+  }
+  if (!fileBytes) {
+    res.status(404).json({ error: "The retained statement file was not found" });
     return;
   }
   const safeName = record.originalFileName.replace(/[^\x20-\x7E"\\]/g, "_").replace(/["\\]/g, "_");
@@ -287,7 +309,7 @@ router.get("/reconciliation/imports/:id/file", async (req, res): Promise<void> =
   res.setHeader("Content-Type", record.mimeType);
   res.setHeader("Content-Disposition", `attachment; filename="${safeName}"; filename*=UTF-8''${encodedName}`);
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.send(record.fileBytes);
+  res.send(fileBytes);
 });
 
 router.post("/reconciliation/imports", async (req, res): Promise<void> => {
@@ -326,52 +348,65 @@ router.post("/reconciliation/imports", async (req, res): Promise<void> => {
     return;
   }
   const receiptCandidates = await loadReceiptCandidates();
+  const fileObjectKey = `reconciliation/statements/${sha256}.csv`;
+  try {
+    await putPrivateR2Object(fileObjectKey, bytes, parsed.data.mimeType);
+  } catch (error) {
+    req.log.error({ err: error, userId }, "Could not store private reconciliation file");
+    res.status(error instanceof R2StorageNotConfiguredError ? 503 : 502)
+      .json({ error: "Could not store the statement file" });
+    return;
+  }
   const created = await db.transaction(async (tx) => {
-    const [statement] = await tx.insert(reconciliationImportsTable).values({
-      source: "bank_csv",
-      originalFileName: parsed.data.originalFileName,
-      mimeType: parsed.data.mimeType,
-      fileSizeBytes: bytes.byteLength,
-      sha256,
-      fileBytes: bytes,
-      rowCount: rows.length,
-      uploadedBy: req.user?.id ?? null,
-      expiresAt: new Date(Date.now() + YEAR_MS),
-    }).returning();
-    if (!statement) throw new Error("Statement import insert failed");
-    let insertedCount = 0;
-    for (const row of rows) {
-      const suggestedReceiptId = suggestReceiptFromCandidates(
-        receiptCandidates,
-        row.reference,
-        Number(row.amount),
-        row.currency,
-      );
-      const [inserted] = await tx.insert(reconciliationTransactionsTable).values({
+      const [statement] = await tx.insert(reconciliationImportsTable).values({
         source: "bank_csv",
-        externalId: `bank:${sha256}:${row.rowIndex}`,
-        reference: row.reference,
-        occurredAt: row.occurredAt,
-        amount: row.amount,
-        currency: row.currency,
-        direction: row.direction,
-        description: row.description,
-        importId: statement.id,
-        suggestedReceiptId,
-        matchStatus: suggestedReceiptId ? "suggested" : "unmatched",
-      }).onConflictDoNothing().returning({ id: reconciliationTransactionsTable.id });
-      if (inserted) insertedCount += 1;
-    }
-    await tx.insert(auditEventsTable).values({
-      actorUserId: req.user?.id ?? null,
-      action: "reconciliation.statement_imported",
-      entityType: "reconciliation_import",
-      entityId: statement.id,
-      entityLabel: parsed.data.originalFileName,
-      details: { rowCount: insertedCount, bytes: bytes.byteLength },
+        originalFileName: parsed.data.originalFileName,
+        mimeType: parsed.data.mimeType,
+        fileSizeBytes: bytes.byteLength,
+        sha256,
+        fileBytes: null,
+        fileObjectKey,
+        rowCount: rows.length,
+        uploadedBy: req.user?.id ?? null,
+        expiresAt: new Date(Date.now() + YEAR_MS),
+      }).returning();
+      if (!statement) throw new Error("Statement import insert failed");
+      let insertedCount = 0;
+      for (const row of rows) {
+        const suggestedReceiptId = suggestReceiptFromCandidates(
+          receiptCandidates,
+          row.reference,
+          Number(row.amount),
+          row.currency,
+        );
+        const [inserted] = await tx.insert(reconciliationTransactionsTable).values({
+          source: "bank_csv",
+          externalId: `bank:${sha256}:${row.rowIndex}`,
+          reference: row.reference,
+          occurredAt: row.occurredAt,
+          amount: row.amount,
+          currency: row.currency,
+          direction: row.direction,
+          description: row.description,
+          importId: statement.id,
+          suggestedReceiptId,
+          matchStatus: suggestedReceiptId ? "suggested" : "unmatched",
+        }).onConflictDoNothing().returning({ id: reconciliationTransactionsTable.id });
+        if (inserted) insertedCount += 1;
+      }
+      await tx.insert(auditEventsTable).values({
+        actorUserId: req.user?.id ?? null,
+        action: "reconciliation.statement_imported",
+        entityType: "reconciliation_import",
+        entityId: statement.id,
+        entityLabel: parsed.data.originalFileName,
+        details: { rowCount: insertedCount, bytes: bytes.byteLength },
+      });
+      return { statement, insertedCount };
+    }).catch(async (error) => {
+      await Promise.allSettled([deletePrivateR2Object(fileObjectKey)]);
+      throw error;
     });
-    return { statement, insertedCount };
-  });
   res.status(201).json({
     duplicate: false,
     importId: created.statement.id,

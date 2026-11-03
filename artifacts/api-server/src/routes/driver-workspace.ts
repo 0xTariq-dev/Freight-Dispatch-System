@@ -1,6 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { z } from "zod/v4";
+import {
+  deletePrivateR2Object,
+  putPrivateR2Object,
+  R2StorageNotConfiguredError,
+} from "@workspace/cloudflare-r2";
 import {
   auditEventsTable,
   clientsTable,
@@ -452,6 +458,65 @@ router.post("/driver/shipments/:id/proof", async (req, res): Promise<void> => {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid proof image" });
     return;
   }
+  const [preflightDelivery] = await db.select({
+    status: deliveriesTable.status,
+  }).from(deliveriesTable)
+    .where(and(
+      eq(deliveriesTable.id, id.data),
+      eq(deliveriesTable.assignedDriverId, req.user.id),
+    )).limit(1);
+  if (!preflightDelivery) {
+    res.status(409).json({ error: "This shipment is not assigned to your account" });
+    return;
+  }
+  if (preflightDelivery.status !== "in_transit") {
+    res.status(409).json({ error: "Record pickup before submitting proof of delivery" });
+    return;
+  }
+  const [existingSubmission] = await db.select().from(deliveryProofsTable)
+    .where(eq(deliveryProofsTable.clientSubmissionId, parsed.data.clientSubmissionId)).limit(1);
+  if (existingSubmission) {
+    if (existingSubmission.deliveryId !== id.data) {
+      res.status(409).json({ error: "This offline update id was already used for another shipment" });
+      return;
+    }
+    res.status(201).json({
+      id: existingSubmission.id,
+      deliveryId: existingSubmission.deliveryId,
+      version: existingSubmission.version,
+      recipientName: existingSubmission.recipientName,
+      notes: existingSubmission.notes,
+      createdAt: existingSubmission.createdAt,
+    });
+    return;
+  }
+  const [existingProof] = await db.select({ id: deliveryProofsTable.id })
+    .from(deliveryProofsTable)
+    .where(eq(deliveryProofsTable.deliveryId, id.data))
+    .limit(1);
+  if (existingProof) {
+    res.status(409).json({ error: "Proof of delivery has already been recorded" });
+    return;
+  }
+  const signatureObjectKey = `proofs/${id.data}/1/${randomUUID()}-signature`;
+  const photoObjectKey = `proofs/${id.data}/1/${randomUUID()}-photo`;
+  try {
+    if (!signature || !photo) {
+      res.status(400).json({ error: "A recipient signature and delivery photo are required" });
+      return;
+    }
+    await putPrivateR2Object(signatureObjectKey, signature.bytes, signature.mimeType);
+    await putPrivateR2Object(photoObjectKey, photo.bytes, photo.mimeType);
+  } catch (error) {
+    await Promise.allSettled([
+      deletePrivateR2Object(signatureObjectKey),
+      deletePrivateR2Object(photoObjectKey),
+    ]);
+    req.log.error({ err: error, deliveryId: id.data }, "Could not store driver proof media");
+    res.status(error instanceof R2StorageNotConfiguredError ? 503 : 502)
+      .json({ error: "Could not store delivery proof media" });
+    return;
+  }
   const result = await db.transaction(async (tx) => {
     const [delivery] = await tx.select().from(deliveriesTable)
       .where(and(eq(deliveriesTable.id, id.data), eq(deliveriesTable.assignedDriverId, req.user!.id)))
@@ -475,9 +540,11 @@ router.post("/driver/shipments/:id/proof", async (req, res): Promise<void> => {
       notes: parsed.data.notes ?? null,
       signatureSource: signature ? parsed.data.signatureSource : null,
       signatureMimeType: signature?.mimeType ?? null,
-      signatureBytes: signature?.bytes ?? null,
+      signatureBytes: null,
+      signatureObjectKey,
       photoMimeType: photo?.mimeType ?? null,
-      photoBytes: photo?.bytes ?? null,
+      photoBytes: null,
+      photoObjectKey,
       submittedBy: req.user!.id,
       clientSubmissionId: parsed.data.clientSubmissionId,
     }).returning();
@@ -509,7 +576,22 @@ router.post("/driver/shipments/:id/proof", async (req, res): Promise<void> => {
       details: { hasSignature: Boolean(signature), hasPhoto: Boolean(photo) },
     });
     return { kind: "created" as const, proof, delivery };
+  }).catch(async (error: unknown) => {
+    await Promise.allSettled([
+      deletePrivateR2Object(signatureObjectKey),
+      deletePrivateR2Object(photoObjectKey),
+    ]);
+    req.log.error({ err: error, deliveryId: id.data }, "Could not save driver proof metadata");
+    res.status(500).json({ error: "Unable to save proof of delivery" });
+    return null;
   });
+  if (!result) return;
+  if (result.kind !== "created") {
+    await Promise.allSettled([
+      deletePrivateR2Object(signatureObjectKey),
+      deletePrivateR2Object(photoObjectKey),
+    ]);
+  }
   if (result.kind === "not-assigned") {
     res.status(409).json({ error: "This shipment is not assigned to your account" });
     return;

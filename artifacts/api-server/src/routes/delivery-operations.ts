@@ -1,6 +1,13 @@
 import { desc, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { z } from "zod/v4";
+import {
+  deletePrivateR2Object,
+  getPrivateR2Object,
+  putPrivateR2Object,
+  R2StorageNotConfiguredError,
+} from "@workspace/cloudflare-r2";
 import {
   auditEventsTable,
   db,
@@ -87,6 +94,21 @@ router.get("/deliveries/:id/proof", async (req, res): Promise<void> => {
     res.json(null);
     return;
   }
+  let signatureBytes = proof.signatureBytes;
+  let photoBytes = proof.photoBytes;
+  try {
+    if (proof.signatureObjectKey) {
+      signatureBytes = await getPrivateR2Object(proof.signatureObjectKey) ?? signatureBytes;
+    }
+    if (proof.photoObjectKey) {
+      photoBytes = await getPrivateR2Object(proof.photoObjectKey) ?? photoBytes;
+    }
+  } catch (error) {
+    req.log.error({ err: error, deliveryId: id.data }, "Could not load private delivery proof media");
+    res.status(error instanceof R2StorageNotConfiguredError ? 503 : 502)
+      .json({ error: "Delivery proof media is temporarily unavailable" });
+    return;
+  }
   res.json({
     id: proof.id,
     deliveryId: proof.deliveryId,
@@ -94,11 +116,11 @@ router.get("/deliveries/:id/proof", async (req, res): Promise<void> => {
     recipientName: proof.recipientName,
     notes: proof.notes,
     signatureSource: proof.signatureSource,
-    signatureDataUrl: proof.signatureBytes && proof.signatureMimeType
-      ? `data:${proof.signatureMimeType};base64,${proof.signatureBytes.toString("base64")}`
+    signatureDataUrl: signatureBytes && proof.signatureMimeType
+      ? `data:${proof.signatureMimeType};base64,${signatureBytes.toString("base64")}`
       : null,
-    photoDataUrl: proof.photoBytes && proof.photoMimeType
-      ? `data:${proof.photoMimeType};base64,${proof.photoBytes.toString("base64")}`
+    photoDataUrl: photoBytes && proof.photoMimeType
+      ? `data:${proof.photoMimeType};base64,${photoBytes.toString("base64")}`
       : null,
     correctionReason: proof.correctionReason,
     createdAt: proof.createdAt,
@@ -158,20 +180,56 @@ router.post("/deliveries/:id/proof", async (req, res): Promise<void> => {
     return;
   }
 
-  const [proof] = await db.insert(deliveryProofsTable).values({
-    deliveryId: delivery.id,
-    version: (latest?.version ?? 0) + 1,
-    recipientName: input.data.recipientName,
-    notes: input.data.notes || null,
-    signatureSource: signature ? input.data.signatureSource ?? "uploaded" : null,
-    signatureMimeType: signature?.mimeType ?? null,
-    signatureBytes: signature?.bytes ?? null,
-    photoMimeType: photo?.mimeType ?? null,
-    photoBytes: photo?.bytes ?? null,
-    submittedBy: req.user?.id ?? null,
-    correctionReason: input.data.correctionReason ?? null,
-  }).returning();
+  const version = (latest?.version ?? 0) + 1;
+  const signatureObjectKey = signature
+    ? `proofs/${delivery.id}/${version}/${randomUUID()}-signature`
+    : latest?.signatureObjectKey ?? null;
+  const photoObjectKey = photo
+    ? `proofs/${delivery.id}/${version}/${randomUUID()}-photo`
+    : latest?.photoObjectKey ?? null;
+  const uploadedKeys: string[] = [];
+  try {
+    if (signature && signatureObjectKey) {
+      await putPrivateR2Object(signatureObjectKey, signature.bytes, signature.mimeType);
+      uploadedKeys.push(signatureObjectKey);
+    }
+    if (photo && photoObjectKey) {
+      await putPrivateR2Object(photoObjectKey, photo.bytes, photo.mimeType);
+      uploadedKeys.push(photoObjectKey);
+    }
+  } catch (error) {
+    await Promise.allSettled(uploadedKeys.map(deletePrivateR2Object));
+    req.log.error({ err: error, deliveryId: delivery.id }, "Could not store private delivery proof media");
+    res.status(error instanceof R2StorageNotConfiguredError ? 503 : 502)
+      .json({ error: "Could not store delivery proof media" });
+    return;
+  }
+
+  let proof: typeof deliveryProofsTable.$inferSelect | undefined;
+  try {
+    [proof] = await db.insert(deliveryProofsTable).values({
+      deliveryId: delivery.id,
+      version,
+      recipientName: input.data.recipientName,
+      notes: input.data.notes || null,
+      signatureSource: signature ? input.data.signatureSource ?? "uploaded" : latest?.signatureSource ?? null,
+      signatureMimeType: signature?.mimeType ?? latest?.signatureMimeType ?? null,
+      signatureBytes: signature ? null : latest?.signatureBytes ?? null,
+      signatureObjectKey,
+      photoMimeType: photo?.mimeType ?? latest?.photoMimeType ?? null,
+      photoBytes: photo ? null : latest?.photoBytes ?? null,
+      photoObjectKey,
+      submittedBy: req.user?.id ?? null,
+      correctionReason: input.data.correctionReason ?? null,
+    }).returning();
+  } catch (error) {
+    await Promise.allSettled(uploadedKeys.map(deletePrivateR2Object));
+    req.log.error({ err: error, deliveryId: delivery.id }, "Could not save delivery proof metadata");
+    res.status(500).json({ error: "Unable to save proof of delivery" });
+    return;
+  }
   if (!proof) {
+    await Promise.allSettled(uploadedKeys.map(deletePrivateR2Object));
     res.status(500).json({ error: "Unable to save proof of delivery" });
     return;
   }
