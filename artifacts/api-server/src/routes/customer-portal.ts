@@ -690,6 +690,7 @@ router.get("/customer-portal/shipments", async (req, res): Promise<void> => {
   }).from(customerShipmentRequestsTable)
     .where(and(
       eq(customerShipmentRequestsTable.accountId, portal.account.id),
+      inArray(customerShipmentRequestsTable.clientId, clientIds),
       eq(customerShipmentRequestsTable.status, "pending"),
     ));
   const requestCounts = new Map<number, number>();
@@ -877,12 +878,22 @@ router.get("/customer-portal/requests", async (req, res): Promise<void> => {
     res.status(401).json({ error: "Sign in to view your requests" });
     return;
   }
+  const clientIds = await getLinkedClientIds(portal.account.id);
+  if (!clientIds.length) {
+    res.json([]);
+    return;
+  }
   const requests = await db.select({
     request: customerShipmentRequestsTable,
     trackingNumber: deliveriesTable.trackingNumber,
   }).from(customerShipmentRequestsTable)
     .innerJoin(deliveriesTable, eq(customerShipmentRequestsTable.deliveryId, deliveriesTable.id))
-    .where(eq(customerShipmentRequestsTable.accountId, portal.account.id))
+    .where(and(
+      eq(customerShipmentRequestsTable.accountId, portal.account.id),
+      eq(customerShipmentRequestsTable.clientId, deliveriesTable.clientId),
+      inArray(customerShipmentRequestsTable.clientId, clientIds),
+      inArray(deliveriesTable.clientId, clientIds),
+    ))
     .orderBy(desc(customerShipmentRequestsTable.createdAt))
     .limit(200);
   res.json(requests.map(({ request, trackingNumber }) => ({

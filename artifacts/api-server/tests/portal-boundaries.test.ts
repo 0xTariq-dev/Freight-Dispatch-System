@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import { after, before, test } from "node:test";
 import express, { type Request } from "express";
+import {
+  clientsTable,
+  customerPortalAccountsTable,
+  customerPortalClientLinksTable,
+  customerPortalSessionsTable,
+  customerShipmentRequestsTable,
+  db,
+  deliveriesTable,
+  receiptsTable,
+} from "@workspace/db";
+import { eq } from "drizzle-orm";
 import {
   getOidcCallbackUrl,
   getPortalCookieDomainForHost,
@@ -354,6 +366,237 @@ test("actual API host boundary rejects cross-portal and unknown-host access", as
   assert.equal(unknownHost.status, 400);
   const customerHealth = await request("customers.example.test", "/api/healthz");
   assert.equal(customerHealth.status, 200);
+});
+
+test("customer reads stay within currently linked clients", async () => {
+  const suffix = randomBytes(8).toString("hex");
+  const accountIds: string[] = [];
+  const clientIds: number[] = [];
+  const deliveryIds: number[] = [];
+  const receiptIds: number[] = [];
+  const sessionTokens: string[] = [];
+
+  const cleanup = async () => {
+    for (const token of sessionTokens) {
+      await db.delete(customerPortalSessionsTable)
+        .where(eq(customerPortalSessionsTable.tokenHash, createHash("sha256").update(token).digest("hex")));
+    }
+    for (const accountId of accountIds) {
+      await db.delete(customerPortalAccountsTable)
+        .where(eq(customerPortalAccountsTable.id, accountId));
+    }
+    for (const receiptId of receiptIds) {
+      await db.delete(receiptsTable).where(eq(receiptsTable.id, receiptId));
+    }
+    for (const deliveryId of deliveryIds) {
+      await db.delete(deliveriesTable).where(eq(deliveriesTable.id, deliveryId));
+    }
+    for (const clientId of clientIds) {
+      await db.delete(clientsTable).where(eq(clientsTable.id, clientId));
+    }
+  };
+
+  try {
+    const [clientA] = await db.insert(clientsTable).values({
+      name: `Portal boundary client A ${suffix}`,
+      email: `boundary-a-${suffix}@example.test`,
+      phone: "5550101",
+      address: "100 Test Street",
+    }).returning({ id: clientsTable.id });
+    assert.ok(clientA);
+    clientIds.push(clientA.id);
+    const [clientB] = await db.insert(clientsTable).values({
+      name: `Portal boundary client B ${suffix}`,
+      email: `boundary-b-${suffix}@example.test`,
+      phone: "5550102",
+      address: "200 Test Street",
+    }).returning({ id: clientsTable.id });
+    assert.ok(clientB);
+    clientIds.push(clientB.id);
+
+    const [accountA] = await db.insert(customerPortalAccountsTable).values({
+      email: `portal-a-${suffix}@example.test`,
+      emailVerifiedAt: new Date(),
+    }).returning({ id: customerPortalAccountsTable.id });
+    assert.ok(accountA);
+    accountIds.push(accountA.id);
+    const [accountB] = await db.insert(customerPortalAccountsTable).values({
+      email: `portal-b-${suffix}@example.test`,
+      emailVerifiedAt: new Date(),
+    }).returning({ id: customerPortalAccountsTable.id });
+    assert.ok(accountB);
+    accountIds.push(accountB.id);
+
+    await db.insert(customerPortalClientLinksTable).values([
+      { accountId: accountA.id, clientId: clientA.id },
+      { accountId: accountB.id, clientId: clientB.id },
+    ]);
+
+    const [deliveryA] = await db.insert(deliveriesTable).values({
+      trackingNumber: `BOUNDARY-A-${suffix}`,
+      clientId: clientA.id,
+      clientName: `Portal boundary client A ${suffix}`,
+      originAddress: "1 Origin Street",
+      destinationAddress: "2 Destination Street",
+      scheduledDate: "2026-11-10",
+    }).returning({ id: deliveriesTable.id });
+    assert.ok(deliveryA);
+    deliveryIds.push(deliveryA.id);
+    const [deliveryB] = await db.insert(deliveriesTable).values({
+      trackingNumber: `BOUNDARY-B-${suffix}`,
+      clientId: clientB.id,
+      clientName: `Portal boundary client B ${suffix}`,
+      originAddress: "3 Private Origin Street",
+      destinationAddress: "4 Private Destination Street",
+      scheduledDate: "2026-11-11",
+    }).returning({ id: deliveriesTable.id });
+    assert.ok(deliveryB);
+    deliveryIds.push(deliveryB.id);
+
+    const [receiptA] = await db.insert(receiptsTable).values({
+      receiptNumber: `RECEIPT-BOUNDARY-A-${suffix}`,
+      deliveryId: deliveryA.id,
+      deliveryIds: [deliveryA.id],
+      trackingNumber: `BOUNDARY-A-${suffix}`,
+      clientId: clientA.id,
+      clientName: `Portal boundary client A ${suffix}`,
+      clientEmail: `boundary-a-${suffix}@example.test`,
+      clientPhone: "5550101",
+      clientAddress: "100 Test Street",
+      subtotal: "10.00",
+      totalAmount: "10.00",
+    }).returning({ id: receiptsTable.id });
+    assert.ok(receiptA);
+    receiptIds.push(receiptA.id);
+    const [receiptB] = await db.insert(receiptsTable).values({
+      receiptNumber: `RECEIPT-BOUNDARY-B-${suffix}`,
+      deliveryId: deliveryB.id,
+      deliveryIds: [deliveryB.id],
+      trackingNumber: `BOUNDARY-B-${suffix}`,
+      clientId: clientB.id,
+      clientName: `Portal boundary client B ${suffix}`,
+      clientEmail: `boundary-b-${suffix}@example.test`,
+      clientPhone: "5550102",
+      clientAddress: "200 Test Street",
+      subtotal: "99.00",
+      totalAmount: "99.00",
+      status: "refund_full",
+    }).returning({ id: receiptsTable.id });
+    assert.ok(receiptB);
+    receiptIds.push(receiptB.id);
+
+    await db.insert(customerShipmentRequestsTable).values([
+      {
+        accountId: accountA.id,
+        clientId: clientA.id,
+        deliveryId: deliveryA.id,
+        type: "cancellation",
+        reason: "Customer A request",
+      },
+      {
+        accountId: accountB.id,
+        clientId: clientB.id,
+        deliveryId: deliveryB.id,
+        type: "cancellation",
+        reason: "Customer B private request",
+      },
+      {
+        accountId: accountA.id,
+        clientId: clientB.id,
+        deliveryId: deliveryB.id,
+        type: "address_change",
+        reason: "Stale request after client access was removed",
+      },
+    ]);
+
+    const makeSession = async (accountId: string) => {
+      const token = randomBytes(32).toString("hex");
+      sessionTokens.push(token);
+      await db.insert(customerPortalSessionsTable).values({
+        tokenHash: createHash("sha256").update(token).digest("hex"),
+        accountId,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      return `global_express_customer_session=${token}`;
+    };
+    const cookieA = await makeSession(accountA.id);
+    const cookieB = await makeSession(accountB.id);
+
+    const profileA = await request("customers.example.test", "/api/customer-portal/me", { cookie: cookieA });
+    assert.equal(profileA.status, 200);
+    assert.deepEqual(JSON.parse(profileA.body).clients.map((client: { id: number }) => client.id), [clientA.id]);
+
+    const shipmentsA = await request("customers.example.test", "/api/customer-portal/shipments", { cookie: cookieA });
+    assert.equal(shipmentsA.status, 200);
+    const visibleShipmentsA = JSON.parse(shipmentsA.body);
+    assert.deepEqual(visibleShipmentsA.map((shipment: { id: number }) => shipment.id), [deliveryA.id]);
+    assert.equal(visibleShipmentsA[0].clientName, `Portal boundary client A ${suffix}`);
+    assert.deepEqual(visibleShipmentsA[0].receiptStatuses, ["Issued"]);
+    assert.equal(visibleShipmentsA[0].openRequestCount, 1);
+    assert.equal(shipmentsA.body.includes(`BOUNDARY-B-${suffix}`), false);
+    assert.equal(shipmentsA.body.includes(`RECEIPT-BOUNDARY-B-${suffix}`), false);
+    assert.equal(shipmentsA.body.includes("Fully refunded"), false);
+
+    const shipmentDetailA = await request(
+      "customers.example.test",
+      `/api/customer-portal/shipments/${deliveryA.id}`,
+      { cookie: cookieA },
+    );
+    assert.equal(shipmentDetailA.status, 200);
+    assert.deepEqual(JSON.parse(shipmentDetailA.body).receiptStatuses, ["Issued"]);
+    const forbiddenShipmentDetail = await request(
+      "customers.example.test",
+      `/api/customer-portal/shipments/${deliveryB.id}`,
+      { cookie: cookieA },
+    );
+    assert.equal(forbiddenShipmentDetail.status, 404);
+    assert.equal(forbiddenShipmentDetail.body.includes(`BOUNDARY-B-${suffix}`), false);
+    assert.equal(forbiddenShipmentDetail.body.includes("Private Destination Street"), false);
+    assert.equal(forbiddenShipmentDetail.body.includes("Fully refunded"), false);
+
+    const requestsA = await request("customers.example.test", "/api/customer-portal/requests", { cookie: cookieA });
+    assert.equal(requestsA.status, 200);
+    const visibleRequestsA = JSON.parse(requestsA.body);
+    assert.equal(visibleRequestsA.length, 1);
+    assert.equal(visibleRequestsA[0].deliveryId, deliveryA.id);
+    assert.equal(visibleRequestsA[0].reason, "Customer A request");
+    assert.equal(requestsA.body.includes("Customer B private request"), false);
+    assert.equal(requestsA.body.includes("Stale request after client access was removed"), false);
+    assert.equal(requestsA.body.includes(`BOUNDARY-B-${suffix}`), false);
+
+    const shipmentsB = await request("customers.example.test", "/api/customer-portal/shipments", { cookie: cookieB });
+    assert.equal(shipmentsB.status, 200);
+    const visibleShipmentsB = JSON.parse(shipmentsB.body);
+    assert.deepEqual(visibleShipmentsB.map((shipment: { id: number }) => shipment.id), [deliveryB.id]);
+    assert.deepEqual(visibleShipmentsB[0].receiptStatuses, ["Fully refunded"]);
+    const foreignShipmentDetail = await request(
+      "customers.example.test",
+      `/api/customer-portal/shipments/${deliveryA.id}`,
+      { cookie: cookieB },
+    );
+    assert.equal(foreignShipmentDetail.status, 404);
+    assert.equal(foreignShipmentDetail.body.includes(`BOUNDARY-A-${suffix}`), false);
+    assert.equal(foreignShipmentDetail.body.includes("Destination Street"), false);
+    assert.equal(foreignShipmentDetail.body.includes("Issued"), false);
+
+    const requestsB = await request("customers.example.test", "/api/customer-portal/requests", { cookie: cookieB });
+    assert.equal(requestsB.status, 200);
+    const visibleRequestsB = JSON.parse(requestsB.body);
+    assert.equal(visibleRequestsB.length, 1);
+    assert.equal(visibleRequestsB[0].deliveryId, deliveryB.id);
+    assert.equal(visibleRequestsB[0].reason, "Customer B private request");
+
+    await db.delete(customerPortalClientLinksTable)
+      .where(eq(customerPortalClientLinksTable.accountId, accountB.id));
+    const unlinkedShipments = await request("customers.example.test", "/api/customer-portal/shipments", { cookie: cookieB });
+    assert.equal(unlinkedShipments.status, 200);
+    assert.deepEqual(JSON.parse(unlinkedShipments.body), []);
+    const unlinkedRequests = await request("customers.example.test", "/api/customer-portal/requests", { cookie: cookieB });
+    assert.equal(unlinkedRequests.status, 200);
+    assert.deepEqual(JSON.parse(unlinkedRequests.body), []);
+  } finally {
+    await cleanup();
+  }
 });
 
 test("API role guards reject staff and drivers from each other's protected routes", async () => {
