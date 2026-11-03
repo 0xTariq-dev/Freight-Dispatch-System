@@ -6,6 +6,7 @@ import {
   deletePrivateR2Object,
   getPrivateR2Object,
   putPrivateR2Object,
+  R2ObjectNotFoundError,
   R2StorageNotConfiguredError,
 } from "@workspace/cloudflare-r2";
 import {
@@ -98,10 +99,14 @@ router.get("/deliveries/:id/proof", async (req, res): Promise<void> => {
   let photoBytes = proof.photoBytes;
   try {
     if (proof.signatureObjectKey) {
-      signatureBytes = await getPrivateR2Object(proof.signatureObjectKey) ?? signatureBytes;
+      const storedSignature = await getPrivateR2Object(proof.signatureObjectKey);
+      if (storedSignature) signatureBytes = storedSignature;
+      else if (!signatureBytes) throw new R2ObjectNotFoundError();
     }
     if (proof.photoObjectKey) {
-      photoBytes = await getPrivateR2Object(proof.photoObjectKey) ?? photoBytes;
+      const storedPhoto = await getPrivateR2Object(proof.photoObjectKey);
+      if (storedPhoto) photoBytes = storedPhoto;
+      else if (!photoBytes) throw new R2ObjectNotFoundError();
     }
   } catch (error) {
     req.log.error({ err: error, deliveryId: id.data }, "Could not load private delivery proof media");
