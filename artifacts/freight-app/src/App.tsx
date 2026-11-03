@@ -6,8 +6,6 @@ import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } f
 import { useAuth } from '@workspace/replit-auth-web';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { DeliveryOperationsPanel } from '@/components/deliveries/DeliveryOperationsPanel';
-import { ReceiptIssueDialog } from '@/components/receipts/ReceiptIssueDialog';
-import { ReceiptStatusBoard } from '@/components/receipts/ReceiptStatusBoard';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, Box, CalendarDays, ChevronDown, ClipboardList,
   CircleAlert, Download, FileSpreadsheet, FileText, TrendingUp, Trash2,
@@ -87,6 +85,8 @@ const AccessControlPage = lazy(() => import('@/pages/AccessControlPage'));
 const ReconciliationPage = lazy(() => import('@/pages/ReconciliationPage'));
 const ExceptionsPage = lazy(() => import('@/pages/ExceptionsPage'));
 const DashboardWidgets = lazy(() => import('@/components/dashboard/DashboardWidgets'));
+const ReceiptIssueDialog = lazy(() => import('@/components/receipts/ReceiptIssueDialog').then(({ ReceiptIssueDialog }) => ({ default: ReceiptIssueDialog })));
+const ReceiptStatusBoard = lazy(() => import('@/components/receipts/ReceiptStatusBoard').then(({ ReceiptStatusBoard }) => ({ default: ReceiptStatusBoard })));
 const CustomerPortalPage = lazy(() => import('@/pages/CustomerPortalPage'));
 const CustomerAccessPage = lazy(() => import('@/pages/CustomerAccessPage'));
 const DriverWorkspacePage = lazy(() => import('@/pages/DriverWorkspacePage'));
@@ -1341,9 +1341,9 @@ function ReceiptsPage() {
     <QueryState loading={query.isLoading} error={query.isError} retry={()=>query.refetch()} empty={!query.isLoading&&list.length===0}>
       {view==='list'
         ? <ReUiDataGrid title={locale==='ar'?'سجل الإيصالات':'Receipt register'} description={locale==='ar'?'افتح الإيصال لمراجعة تفاصيله وحركاته المالية.':'Open a receipt to review its details and financial activity.'} data={filtered} columns={columns} emptyMessage={locale==='ar'?'لا توجد إيصالات مطابقة.':'No matching receipts.'} getRowActions={(receipt)=>({href:`/receipts/${receipt.id}`})}/>
-        : <ReceiptStatusBoard receipts={filtered} onOpenReceipt={receipt=>setLocation(`/receipts/${receipt.id}`)}/>}
+        : <Suspense fallback={<LoadingBlock/>}><ReceiptStatusBoard receipts={filtered} onOpenReceipt={receipt=>setLocation(`/receipts/${receipt.id}`)}/></Suspense>}
     </QueryState>
-    <ReceiptIssueDialog open={receiptDialogOpen} onOpenChange={setReceiptDialogOpen} eligibleDeliveries={availableDeliveries} clients={clients.data||[]} onIssued={issuedReceipts}/>
+     <Suspense fallback={null}><ReceiptIssueDialog open={receiptDialogOpen} onOpenChange={setReceiptDialogOpen} eligibleDeliveries={availableDeliveries} clients={clients.data||[]} onIssued={issuedReceipts}/></Suspense>
     <ConfirmFinancialActionDialog open={Boolean(markPaidTarget)} busy={listPaid.isPending} title={locale==='ar'?'تسجيل الإيصال كمدفوع؟':'Mark receipt as paid?'} description={markPaidTarget?(locale==='ar'?`سيتم تسجيل الإيصال ${markPaidTarget.receiptNumber} كمدفوع يدوياً. لن تتم معالجة أي دفعة.`:`Receipt ${markPaidTarget.receiptNumber} will be marked paid manually. No payment will be processed.`):''} confirmLabel={locale==='ar'?'تأكيد تسجيل السداد':'Confirm payment record'} onCancel={()=>setMarkPaidTarget(null)} onConfirm={confirmListPayment}/>
   </div></LocalizedTree>;
 }
