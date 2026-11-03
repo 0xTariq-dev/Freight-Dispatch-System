@@ -13,26 +13,8 @@ The API server and migration script use these settings:
 
 Create an R2 API token restricted to this bucket with Object Read and Write permissions. Add its Access Key ID and Secret Access Key through Replit Secrets; never put either credential in source code or chat. The app uses the S3-compatible R2 API from the server.
 
-## Move existing file data from PostgreSQL
+## File metadata and retention
 
-First preview the migration counts:
-
-```sh
-NODE_ENV=development pnpm --filter @workspace/scripts run migrate:legacy-uploads
-```
-
-Copy files to R2 and record their private object keys while keeping database copies:
-
-```sh
-NODE_ENV=development pnpm --filter @workspace/scripts run migrate:legacy-uploads -- --apply
-```
-
-After confirming the copied files are available, remove the legacy database copies. The script checks that each R2 object exists before clearing its matching database bytes:
-
-```sh
-NODE_ENV=development pnpm --filter @workspace/scripts run migrate:legacy-uploads -- --apply --prune
-```
-
-The migration is idempotent. It only operates against the development database and does not alter production data. Existing records continue to use their database copy until they have an R2 key; new uploads go directly to R2.
+The legacy PostgreSQL file-byte columns have been removed after verifying existing uploads in R2. PostgreSQL retains file metadata and private object keys; file contents are read from and written to R2 through authenticated API routes.
 
 Retained bank statements keep their existing 12-month expiry. Expiry cleanup removes the private R2 object before deleting its database record; if object deletion fails, the record remains for a later retry.

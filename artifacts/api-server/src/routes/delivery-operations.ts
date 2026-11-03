@@ -95,18 +95,16 @@ router.get("/deliveries/:id/proof", async (req, res): Promise<void> => {
     res.json(null);
     return;
   }
-  let signatureBytes = proof.signatureBytes;
-  let photoBytes = proof.photoBytes;
+  let signatureBytes: Buffer | null = null;
+  let photoBytes: Buffer | null = null;
   try {
     if (proof.signatureObjectKey) {
-      const storedSignature = await getPrivateR2Object(proof.signatureObjectKey);
-      if (storedSignature) signatureBytes = storedSignature;
-      else if (!signatureBytes) throw new R2ObjectNotFoundError();
+      signatureBytes = await getPrivateR2Object(proof.signatureObjectKey);
+      if (!signatureBytes) throw new R2ObjectNotFoundError();
     }
     if (proof.photoObjectKey) {
-      const storedPhoto = await getPrivateR2Object(proof.photoObjectKey);
-      if (storedPhoto) photoBytes = storedPhoto;
-      else if (!photoBytes) throw new R2ObjectNotFoundError();
+      photoBytes = await getPrivateR2Object(proof.photoObjectKey);
+      if (!photoBytes) throw new R2ObjectNotFoundError();
     }
   } catch (error) {
     req.log.error({ err: error, deliveryId: id.data }, "Could not load private delivery proof media");
@@ -219,10 +217,8 @@ router.post("/deliveries/:id/proof", async (req, res): Promise<void> => {
       notes: input.data.notes || null,
       signatureSource: signature ? input.data.signatureSource ?? "uploaded" : latest?.signatureSource ?? null,
       signatureMimeType: signature?.mimeType ?? latest?.signatureMimeType ?? null,
-      signatureBytes: signature ? null : latest?.signatureBytes ?? null,
       signatureObjectKey,
       photoMimeType: photo?.mimeType ?? latest?.photoMimeType ?? null,
-      photoBytes: photo ? null : latest?.photoBytes ?? null,
       photoObjectKey,
       submittedBy: req.user?.id ?? null,
       correctionReason: input.data.correctionReason ?? null,

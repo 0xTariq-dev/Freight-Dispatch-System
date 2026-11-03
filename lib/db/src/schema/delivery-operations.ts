@@ -1,13 +1,9 @@
-import { customType, doublePrecision, index, integer, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { doublePrecision, index, integer, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { deliveriesTable } from "./deliveries";
 import { usersTable } from "./users";
-
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-  dataType: () => "bytea",
-});
 
 export const deliveryMilestonesTable = pgTable("delivery_milestones", {
   id: serial("id").primaryKey(),
@@ -44,10 +40,8 @@ export const deliveryProofsTable = pgTable("delivery_proofs", {
   notes: text("notes"),
   signatureSource: text("signature_source"),
   signatureMimeType: text("signature_mime_type"),
-  signatureBytes: bytea("signature_bytes"),
   signatureObjectKey: text("signature_object_key"),
   photoMimeType: text("photo_mime_type"),
-  photoBytes: bytea("photo_bytes"),
   photoObjectKey: text("photo_object_key"),
   submittedBy: text("submitted_by").references(() => usersTable.id, { onDelete: "set null" }),
   correctionReason: text("correction_reason"),

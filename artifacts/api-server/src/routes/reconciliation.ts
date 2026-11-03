@@ -277,7 +277,6 @@ router.get("/reconciliation/imports/:id/file", async (req, res): Promise<void> =
   const [record] = await db.select({
     originalFileName: reconciliationImportsTable.originalFileName,
     mimeType: reconciliationImportsTable.mimeType,
-    fileBytes: reconciliationImportsTable.fileBytes,
     fileObjectKey: reconciliationImportsTable.fileObjectKey,
     expiresAt: reconciliationImportsTable.expiresAt,
   }).from(reconciliationImportsTable)
@@ -286,10 +285,10 @@ router.get("/reconciliation/imports/:id/file", async (req, res): Promise<void> =
     res.status(404).json({ error: "The retained statement was not found or has expired" });
     return;
   }
-  let fileBytes = record.fileBytes;
+  let fileBytes: Buffer | null = null;
   try {
     if (record.fileObjectKey) {
-      fileBytes = await getPrivateR2Object(record.fileObjectKey) ?? fileBytes;
+      fileBytes = await getPrivateR2Object(record.fileObjectKey);
     }
   } catch (error) {
     req.log.error({ err: error, importId: id.data }, "Could not load private reconciliation file");
@@ -364,7 +363,6 @@ router.post("/reconciliation/imports", async (req, res): Promise<void> => {
         mimeType: parsed.data.mimeType,
         fileSizeBytes: bytes.byteLength,
         sha256,
-        fileBytes: null,
         fileObjectKey,
         rowCount: rows.length,
         uploadedBy: req.user?.id ?? null,

@@ -1,12 +1,8 @@
-import { customType, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { receiptsTable } from "./receipts";
 import { usersTable } from "./users";
-
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-  dataType: () => "bytea",
-});
 
 export const reconciliationImportsTable = pgTable("reconciliation_imports", {
   id: serial("id").primaryKey(),
@@ -15,7 +11,6 @@ export const reconciliationImportsTable = pgTable("reconciliation_imports", {
   mimeType: text("mime_type").notNull(),
   fileSizeBytes: integer("file_size_bytes").notNull(),
   sha256: text("sha256").notNull().unique(),
-  fileBytes: bytea("file_bytes"),
   fileObjectKey: text("file_object_key"),
   rowCount: integer("row_count").notNull().default(0),
   uploadedBy: text("uploaded_by").references(() => usersTable.id, { onDelete: "set null" }),

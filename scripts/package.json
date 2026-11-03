@@ -6,7 +6,6 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "seed:synthetic": "tsx ./src/seed-synthetic-data.ts",
-    "migrate:legacy-uploads": "tsx ./src/migrate-legacy-uploads-to-r2.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
