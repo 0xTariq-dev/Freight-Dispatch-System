@@ -214,6 +214,19 @@ export default function ReconciliationPage() {
       <article className="reconciliation-source-card">
         <h2>{t("استيراد كشف بنكي", "Import bank statement")}</h2>
         <p>{t("CSV حتى 5 ميجابايت. يُحتفظ بالملف الأصلي لمدة 12 شهراً ثم يُحذف تلقائياً.", "CSV up to 5 MB. Original files are retained for 12 months and then purged.")}</p>
+        <div className="muted" role="note">
+          <p><strong>{t("الأعمدة المطلوبة", "Required columns")}:</strong> <code>date</code>, <code>amount</code>, <code>reference</code></p>
+          <p>{t(
+            "تُقبل أيضاً أسماء مثل timestamp أو transaction_date للتاريخ، وvalue أو transaction_amount للمبلغ، وtransaction_id أو order_id للمرجع.",
+            "Accepted aliases include timestamp or transaction_date for date, value or transaction_amount for amount, and transaction_id or order_id for reference.",
+          )}</p>
+          <p>{t(
+            "العملة والوصف والنوع اختيارية؛ العملة الافتراضية EGP. تُصنّف المبالغ السالبة أو الأنواع refund وreversal وchargeback وdebit كاسترداد.",
+            "Currency, description, and type are optional; currency defaults to EGP. Negative amounts and refund, reversal, chargeback, or debit types are treated as refunds.",
+          )}</p>
+          <p><strong>{t("مثال لرأس الملف", "Example header row")}:</strong> <code>date,amount,reference,currency,description,type</code></p>
+          <p>{t("من 1 إلى 5000 معاملة في الملف.", "Include 1–5,000 transaction rows.")}</p>
+        </div>
         <label className="file-picker">{t("اختيار ملف CSV", "Choose CSV file")}<input type="file" accept=".csv,text/csv,text/plain" disabled={busy} onChange={(event) => { void importCsv(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>
         <ul className="import-history">{imports.map((item) => <li key={item.id}>
           <span><strong>{item.originalFileName}</strong><small>{item.rowCount} {t("معاملة", "rows")} · {t("ينتهي", "expires")} {new Date(item.expiresAt).toLocaleDateString(ar ? "ar-EG" : "en-US")}</small></span>

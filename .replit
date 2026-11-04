@@ -42,4 +42,4 @@ CLOUDFLARE_R2_ACCOUNT_ID = "e9197d5aaba1b5a387bd14fab64620b7"
 CLOUDFLARE_R2_BUCKET = "global-express-private-uploads"
 
 [userenv.production]
-PORTAL_CANONICAL_HOST = "globalship.qd.je"
+PORTAL_CANONICAL_HOST = "global-express.replit.app"

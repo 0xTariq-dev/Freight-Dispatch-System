@@ -13,7 +13,7 @@ This is an initial, non-exhaustive list based on a brief browse. Add newly disco
 | Decision | Agreed direction |
 | --- | --- |
 | Application structure | Distinct staff, driver, and customer shells in one application/deployment, sharing the backend and reusable design components. |
-| Portal URLs | Use staff `/`, drivers `/driver`, and customers `/portal` on every Replit-managed or custom domain connected to the app. `https://global-express.replit.app` is the published host. A custom domain is optional; `globalship.qd.je` is currently staged as the driver cutover target. |
+| Portal URLs | Use staff `/`, drivers `/driver`, and customers `/portal` on every connected domain. `https://global-express.replit.app` is the published and configured canonical host. A custom domain is optional. |
 | Sign-in destination | Send users to the home screen for their role. Custom staff roles land in the staff app by default. |
 | Staff/driver access | Drivers sign in to the driver portal; admins may switch from the staff app to the driver portal. Custom staff roles remain in the staff app by default. |
 | Work ownership | Staff assign shipments from the staff app. Drivers record delivery proof in the driver portal. |
@@ -73,12 +73,13 @@ The portals may have different workflows and navigation, but they must still loo
 
 ### Stage 1 — Stabilize permissions, audit history, and server-backed actions
 
-**Status: In progress — path-based shells and API boundaries are implemented; permission, audit, assignment, and real-device PWA checks remain.**
+**Status: In progress — cache, assignment-recovery, and audit-query mitigations are implemented; authenticated-flow verification remains.**
 
 Resolve issues that can deny access incorrectly, hide or lose operational changes, or make administrative history unreliable.
 
-- [ ] **Permission state intermittently denies module access to an admin.** Trace role/permission loading, caching, and route transitions; ensure admin access is consistent without reloads or revisits.
-- [ ] **Audit history is slow and fails to load.** Diagnose the failing request and data compatibility, improve the loading path, and provide useful error handling. Verify that existing history remains accessible.
+- [ ] **Permission state intermittently denies module access to an admin.** The auth-user request now bypasses browser caching and returns `Cache-Control: no-store`; verify the signed-in admin path no longer sees stale role/permission state.
+- [ ] **Audit history is slow and fails to load.** The unfiltered count no longer joins user rows; audit responses are non-cacheable and log query duration without search terms. Verify performance and failure recovery with existing history.
+- [ ] **Driver assignment confirmation can fail after a saved update.** The UI now refreshes the delivery after an ambiguous response, confirms a persisted assignment, and disables unchanged submissions; repeated assignment of the same driver is a server-side no-op. Verify with a real staff session.
 - [ ] **Driver assignment reports a brief “Failed to fetch” error, then appears assigned later.** Determine whether the write succeeds despite a client timeout or response failure. Make the result unambiguous, prevent accidental duplicate assignments, and make retry behavior safe.
 
 **Stage exit checks**
@@ -89,7 +90,7 @@ Resolve issues that can deny access incorrectly, hide or lose operational change
 
 ### Stage 2 — Make driver mode safe and installable
 
-**Status: Not started**
+**Status: In progress — bank statement format guidance is now shown before import; customer notification routing remains.**
 
 Clarify the PIN-protected local-data behavior, correct the admin experience, and make the driver install flow work.
 
@@ -122,13 +123,13 @@ Make bank-statement requirements understandable before upload and stop expected 
 
 ### Stage 4 — Organize the existing portals and align their design
 
-**Status: In progress — portal routing and operational ownership are implemented; chosen-host configuration, real-device verification, and the cross-portal design pass remain.**
+**Status: In progress — path-based routing and the Replit published host are configured; real-device verification and the cross-portal design pass remain.**
 
 Make the existing staff, driver, and customer experiences feel like parts of one product while keeping their purpose and access boundaries clear.
 
 - [x] **Implement the portal routing foundation.** Path-based staff `/`, driver `/driver`, and customer `/portal` entry points select their own shells on any trusted connected host; driver-role users land at `/driver`, custom staff roles remain in staff, and admins have an explicit staff/driver switch.
 - [x] **Protect queued driver work during origin changes.** Detect queued milestone updates and proof media on the old origin, block its cutover link until the queue is empty, explain origin-specific vault storage on the new origin, and require explicit confirmation before new-vault setup.
-- [ ] **Point the driver cutover link at the chosen live host.** Production `PORTAL_CANONICAL_HOST=globalship.qd.je` is staged, but the published app currently uses `global-express.replit.app`. If staying on the Replit domain, set the cutover target to that published host; if choosing the custom domain, connect it and complete its routing/TLS checks. Then verify sign-in and driver offline reinitialization on the chosen host.
+- [x] **Point the driver cutover link at the chosen live host.** `PORTAL_CANONICAL_HOST=global-express.replit.app` matches the published Replit host; a custom domain is optional. Live sign-in and installed-PWA reinitialization remain part of release verification.
 - [x] **Separate shipment assignment and proof responsibilities in code.** Staff with delivery-manage access assign active shipments from shipment details; driver workspace assignment controls are removed. Milestones and first proof submission are driver-only; staff can view proof and admins can make audited, reason-required corrections. End-to-end operation still needs a signed-in driver/admin verification pass after portal domains are mapped.
 - [ ] **Apply and verify the shared UI and design-language rules across all portals.** The driver workspace now uses app theme tokens and responsive/logical styling; customer and staff screens still need a full visual pass across themes, directions, and device sizes.
 - [ ] **Apply the shared UI and design-language rules to every portal.** Reuse the current tokens and components; preserve themes, RTL/LTR behavior, shared feedback patterns, accessibility, responsive layouts, and consistent icon/status meanings.
@@ -185,3 +186,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | 2026-11-04 | Rechecked driver cutover using the current single-host paths: `https://global-express.replit.app/driver` responds, and its driver manifest, service worker, and icon return valid asset content. `globalship.qd.je` resolves, but `https://globalship.qd.je/driver` still closes during TLS setup after HTTP redirects to HTTPS. The local offline-cutover suite passes 3/3 with simulated APIs. Offline capture against the real old origin, destination sign-in, and opening an installed PWA on the canonical host remain unverified; TLS is unavailable and no real device/PWA session is available here. |
 | 2026-11-04 | The user approved closing the queued-delivery cutover task using the passing local browser tests while deferring canonical-host and installed-PWA verification. The local tests use simulated origins and mocked APIs; no live sign-in, real-device PWA launch, or production offline capture is claimed. |
 | 2026-11-04 | The user confirmed the Replit published domain is sufficient; a custom domain is optional. The queued-delivery persistence and live-host cutover verification tasks, plus the operational-list filtering verification task, were merged. The current path-based implementation passes typechecks, API security tests, and 13 targeted browser tests. The production driver cutover target still points at `globalship.qd.je`; align it with the host chosen for production before relying on the cutover link. |
+| 2026-11-04 | The user changed the canonical host to `global-express.replit.app`; the workspace configuration now matches. Added no-cache behavior for signed-in user data, assignment confirmation after ambiguous responses, idempotent unchanged assignments, and an audit query optimization with duration logging. The reconciliation UI now documents required CSV columns, accepted aliases, optional fields, and row limits. Freight-app and API typechecks pass; all 12 API security tests pass. Live authenticated-flow and audit-performance checks remain open. |

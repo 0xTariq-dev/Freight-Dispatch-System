@@ -297,6 +297,9 @@ test("API route boundaries are path-based and unknown hosts remain rejected", as
     assert.equal(response.status, expectedStatus, `${host} ${path}`);
   }
 
+  const authUser = await request("global-express.replit.app", "/api/auth/user");
+  assert.equal(authUser.headers["cache-control"], "no-store");
+
   const customerWithOnlyStaffCookie = await request(
     "custom.example.net",
     "/api/customer-portal/me",

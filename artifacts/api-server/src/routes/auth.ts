@@ -123,6 +123,7 @@ async function upsertUser(claims: Record<string, unknown>) {
 }
 
 router.get("/auth/user", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
   const currentUser = req.isAuthenticated() ? req.user : null;
   const [storedUser] = currentUser
     ? await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, currentUser.id))

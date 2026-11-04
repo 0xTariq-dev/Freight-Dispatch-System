@@ -79,6 +79,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const [failureNotes, setFailureNotes] = useState('');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installReady, setInstallReady] = useState(false);
+  const [appInstalled, setAppInstalled] = useState(false);
   const [confirmNewOriginVault, setConfirmNewOriginVault] = useState(false);
 
   const shipments = useMemo(() => offline || offlineOnly || workspace.isError
@@ -103,8 +104,20 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     const syncOnline = () => setOffline(!navigator.onLine);
     window.addEventListener('online', syncOnline); window.addEventListener('offline', syncOnline);
     const beforeInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event as BeforeInstallPromptEvent); setInstallReady(true); };
+    const installed = () => {
+      setAppInstalled(true);
+      setInstallPrompt(null);
+      setInstallReady(false);
+      setMessage(t('Driver app installed.', 'تم تثبيت تطبيق السائق.'));
+    };
     window.addEventListener('beforeinstallprompt', beforeInstall);
-    return () => { window.removeEventListener('online', syncOnline); window.removeEventListener('offline', syncOnline); window.removeEventListener('beforeinstallprompt', beforeInstall); };
+    window.addEventListener('appinstalled', installed);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+      window.removeEventListener('beforeinstallprompt', beforeInstall);
+      window.removeEventListener('appinstalled', installed);
+    };
   }, []);
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -309,8 +322,25 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     reader.readAsDataURL(file);
   }
   async function install() {
-    if (installPrompt) { await installPrompt.prompt(); setInstallPrompt(null); }
-    else setMessage(t('Use your browser menu and choose “Install app” or “Add to Home Screen”.', 'افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'));
+    if (!installPrompt) {
+      setMessage(t('Use your browser menu and choose “Install app” or “Add to Home Screen”.', 'افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'));
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        setAppInstalled(true);
+        setMessage(t('Driver app installed.', 'تم تثبيت تطبيق السائق.'));
+      } else if (choice?.outcome === 'dismissed') {
+        setMessage(t('Installation was dismissed. You can try again from the browser menu.', 'تم إلغاء التثبيت. يمكنك المحاولة مجدداً من قائمة المتصفح.'));
+      }
+    } catch {
+      setMessage(t('The install prompt could not open. Use your browser menu to install the app.', 'تعذر فتح نافذة التثبيت. استخدم قائمة المتصفح لتثبيت التطبيق.'));
+    } finally {
+      setInstallPrompt(null);
+      setInstallReady(false);
+    }
   }
   if (!unlocked) {
     return <main className="driver-app" dir={dir}><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
@@ -332,7 +362,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     <header className="driver-header"><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
       <div className={`driver-connectivity ${offline ? 'is-offline' : ''}`}>{offline ? <CloudOff size={16}/> : <Cloud size={16}/>}<span>{offline ? t('Offline mode', 'دون اتصال') : t('Connected', 'متصل')}</span></div>
       {auth.user?.role === 'admin' && <a className="driver-lock" href={getPortalHref('app')} aria-label={t('Open staff app', 'فتح تطبيق الموظفين')}><LayoutDashboard size={16}/><span>{t('Staff app', 'تطبيق الموظفين')}</span></a>}
-      <button className="driver-install" onClick={install} aria-label={t('Install driver app', 'تثبيت تطبيق السائق')}><Download size={16}/><span>{installReady ? t('Install app', 'تثبيت التطبيق') : t('Install', 'تثبيت')}</span></button>
+      {!appInstalled && <button className="driver-install" onClick={install} aria-label={t('Install driver app', 'تثبيت تطبيق السائق')}><Download size={16}/><span>{installReady ? t('Install app', 'تثبيت التطبيق') : t('Install', 'تثبيت')}</span></button>}
       <button className="driver-lock" onClick={() => { lockDriverVault(); setUnlocked(false); }}><LockKeyhole size={16}/><span>{t('Lock', 'قفل')}</span></button>
       {authenticated && <button className="driver-lock" onClick={() => void auth.logout()} aria-label={t('Sign out', 'تسجيل الخروج')}><LogOut size={16}/><span>{t('Sign out', 'تسجيل الخروج')}</span></button>}
     </header>
@@ -361,7 +391,10 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   </main>;
 }
 
-type BeforeInstallPromptEvent = Event & { prompt: () => Promise<void> };
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice?: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+};
 function DriverShipmentCard(props: {
   shipment: DriverWorkspaceShipment; selected: boolean; onSelect: () => void; onMilestone: (s: DriverWorkspaceShipment, m: string) => void;
   gpsReason: string; setGpsReason: (v: string) => void; notes: string; setNotes: (v: string) => void; onProof: (e: React.FormEvent) => void;

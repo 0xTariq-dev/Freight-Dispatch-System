@@ -274,6 +274,7 @@ function ShipmentDriverAssignment({ delivery }: { delivery: Delivery }) {
     value: driver.id,
     label: driver.name,
   }));
+  const hasAssignmentChanges = driverUserId !== (delivery.assignedDriverId ?? null);
   if (delivery.assignedDriverId && !options.some((option) => option.value === delivery.assignedDriverId)) {
     options.unshift({
       value: delivery.assignedDriverId,
@@ -289,7 +290,16 @@ function ShipmentDriverAssignment({ delivery }: { delivery: Delivery }) {
         qc.invalidateQueries({ queryKey: getListDeliveriesQueryKey() }),
       ]);
     } catch {
-      setNotice({ message: locale === 'ar' ? 'تعذر حفظ تعيين السائق' : 'Could not save the driver assignment', error: true });
+      await Promise.allSettled([
+        qc.invalidateQueries({ queryKey: getGetDeliveryQueryKey(delivery.id) }),
+        qc.invalidateQueries({ queryKey: getListDeliveriesQueryKey() }),
+      ]);
+      const refreshedDelivery = qc.getQueryData<Delivery>(getGetDeliveryQueryKey(delivery.id));
+      if (refreshedDelivery?.assignedDriverId === driverUserId) {
+        setNotice({ message: locale === 'ar' ? 'تم حفظ التعيين والتحقق منه بعد تحديث البيانات.' : 'Assignment was saved and confirmed after refreshing.' });
+      } else {
+        setNotice({ message: locale === 'ar' ? 'تعذر تأكيد حفظ التعيين. حدّث الصفحة قبل إعادة المحاولة.' : 'Could not confirm the assignment. Refresh before retrying.', error: true });
+      }
     }
   };
   return <Frame spacing="sm" className="shipment-driver-assignment"><FramePanel>
@@ -308,7 +318,7 @@ function ShipmentDriverAssignment({ delivery }: { delivery: Delivery }) {
         disabled={drivers.isLoading || drivers.isError || delivery.status === 'delivered' || delivery.status === 'cancelled'}
         options={options}
       />
-      <Button type="button" onClick={() => void saveAssignment()} disabled={assign.isPending || drivers.isLoading || drivers.isError || delivery.status === 'delivered' || delivery.status === 'cancelled'}>
+      <Button type="button" onClick={() => void saveAssignment()} disabled={!hasAssignmentChanges || assign.isPending || drivers.isLoading || drivers.isError || delivery.status === 'delivered' || delivery.status === 'cancelled'}>
         {assign.isPending ? (locale === 'ar' ? 'جارٍ الحفظ…' : 'Saving…') : (locale === 'ar' ? 'حفظ التعيين' : 'Save assignment')}
       </Button>
     </div>

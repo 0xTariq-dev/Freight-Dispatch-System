@@ -6,6 +6,7 @@ import { ListAuditEventsQueryParams, ListAuditEventsResponse } from "@workspace/
 const router: IRouter = Router();
 
 router.get("/audit/events", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
   const userId = req.user?.id;
   if (!userId) {
     res.status(401).json({ error: "Authentication required" });
@@ -55,12 +56,16 @@ router.get("/audit/events", async (req, res): Promise<void> => {
   const where = conditions.length ? and(...conditions) : undefined;
 
   try {
-    const [countRows, rows] = await Promise.all([
-      db.select({ total: count() })
+    const startedAt = Date.now();
+    const countQuery = search
+      ? db.select({ total: count() })
         .from(auditEventsTable)
         .leftJoin(usersTable, eq(usersTable.id, auditEventsTable.actorUserId))
-        .where(where),
-      db.select({
+        .where(where)
+      : db.select({ total: count() })
+        .from(auditEventsTable)
+        .where(where);
+    const rowsQuery = db.select({
         id: auditEventsTable.id,
         actorUserId: auditEventsTable.actorUserId,
         username: usersTable.username,
@@ -81,9 +86,10 @@ router.get("/audit/events", async (req, res): Promise<void> => {
         .where(where)
         .orderBy(desc(auditEventsTable.createdAt), desc(auditEventsTable.id))
         .limit(pageSize)
-        .offset((page - 1) * pageSize),
-    ]);
+        .offset((page - 1) * pageSize);
+    const [countRows, rows] = await Promise.all([countQuery, rowsQuery]);
     const total = Number(countRows[0]?.total ?? 0);
+    req.log.info({ page, pageSize, total, durationMs: Date.now() - startedAt }, "Audit history loaded");
     res.json(ListAuditEventsResponse.parse({
       data: rows.map((row) => ({
         id: row.id,

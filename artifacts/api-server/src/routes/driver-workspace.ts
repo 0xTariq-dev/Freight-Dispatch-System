@@ -273,6 +273,9 @@ router.post("/driver/assignments", async (req, res): Promise<void> => {
       .where(eq(deliveriesTable.id, deliveryId)).for("update").limit(1);
     if (!delivery) return { kind: "not-found" as const };
     if (delivery.status === "delivered" || delivery.status === "cancelled") return { kind: "closed" as const };
+    if (delivery.assignedDriverId === driverUserId) {
+      return { kind: "unchanged" as const, delivery };
+    }
     await tx.update(deliveriesTable)
       .set({ assignedDriverId: driverUserId, updatedAt: new Date() })
       .where(eq(deliveriesTable.id, delivery.id));
