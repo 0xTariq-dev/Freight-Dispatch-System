@@ -20,7 +20,7 @@ description: Confirmed product choices for customer shipment visibility and driv
 - Route failed-delivery reports to both the shipment timeline and exception queue.
 - Keep GPS coordinates staff-only for 30 days. If GPS is unavailable, allow a reasoned override.
 - Cache assigned active shipments only, auto-sync queued actions when online, and remove offline proof files after successful sync.
-- Protect reopening offline driver data with an app PIN.
+- Avoid driver-created PINs for offline data; evaluate device-managed or platform-based unlock instead.
 - Before moving the driver PWA to its new origin, require queued work to sync; drivers must initialize offline access again because browser storage is origin-specific.
 - Keep staff sessions host-only and use them across staff and driver paths on the current host. Customer sign-in remains a separate session; customer API endpoints must not load a staff session.
 - Reject API requests from hosts not listed in Replit's connected-domain environment; paths select the portal API boundary only after the host is trusted.
@@ -28,3 +28,11 @@ description: Confirmed product choices for customer shipment visibility and driv
 **Why:** The user chose path-based portals because the current Replit domain is not a root domain and wants the same paths on any connected host. With all portals on one origin, hostname-based isolation and shared subdomain cookies are no longer appropriate; endpoint authentication and role/ownership checks remain the security boundary.
 
 **How to apply:** Enforce customer access at the client/shipment relationship boundary and driver access at the assigned-shipment boundary. Classify API boundaries by API route path on any trusted host, and skip staff-session middleware for customer-portal API paths. Keep proof media hidden from customers, leave shipment assignment in staff, capture proof in the driver portal, and make GPS capture specific to milestone updates rather than continuous tracking.
+
+## Driver offline-vault direction
+
+Avoid requiring each driver to create and remember a PIN for local offline data. Prefer a device-managed unlock or a supported platform authenticator, with a safe handoff process for shared devices.
+
+**Why:** The user considers per-driver PINs a recovery and data-loss risk, especially when a PIN is forgotten or a device is handed to another driver.
+
+**How to apply:** Do not add a PIN reset that clears the vault without an explicit, informed handoff/recovery policy. Any design must preserve unsynced work during driver changes; explain that device loss before sync can still lose offline-only updates.
