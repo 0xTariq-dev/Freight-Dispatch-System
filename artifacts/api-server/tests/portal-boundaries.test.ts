@@ -15,6 +15,7 @@ import {
   deliveryFailuresTable,
   deliveryMilestonesTable,
   deliveryProofsTable,
+  itemsTable,
   receiptsTable,
   usersTable,
 } from "@workspace/db";
@@ -843,5 +844,147 @@ test("API role guards reject staff and drivers from each other's protected route
       ...(label === "guest" ? {} : { role }),
     });
     assert.equal(response.status, expectedStatus, `${role} ${path}`);
+  }
+});
+
+test("direct staff record reads require view permission for each module", async () => {
+  const suffix = randomBytes(8).toString("hex");
+  const limitedStaffId = `boundary-limited-${suffix}`;
+  const permittedStaffId = `boundary-permitted-${suffix}`;
+  let clientId: number | undefined;
+  let itemId: number | undefined;
+  let deliveryId: number | undefined;
+  let receiptId: number | undefined;
+
+  const cleanup = async () => {
+    if (receiptId !== undefined) {
+      await db.delete(receiptsTable).where(eq(receiptsTable.id, receiptId));
+    }
+    if (deliveryId !== undefined) {
+      await db.delete(deliveriesTable).where(eq(deliveriesTable.id, deliveryId));
+    }
+    if (itemId !== undefined) {
+      await db.delete(itemsTable).where(eq(itemsTable.id, itemId));
+    }
+    if (clientId !== undefined) {
+      await db.delete(clientsTable).where(eq(clientsTable.id, clientId));
+    }
+    await db.delete(usersTable).where(eq(usersTable.id, limitedStaffId));
+    await db.delete(usersTable).where(eq(usersTable.id, permittedStaffId));
+  };
+
+  try {
+    const [limitedStaff] = await db.insert(usersTable).values({
+      id: limitedStaffId,
+      username: limitedStaffId,
+      role: "operations",
+      modulePermissions: {
+        clients: ["view"],
+        deliveries: ["view"],
+      },
+    }).returning({ id: usersTable.id });
+    assert.ok(limitedStaff);
+
+    const [permittedStaff] = await db.insert(usersTable).values({
+      id: permittedStaffId,
+      username: permittedStaffId,
+      role: "operations",
+      modulePermissions: {
+        clients: ["view"],
+        inventory: ["view"],
+        deliveries: ["view"],
+        receipts: ["view"],
+      },
+    }).returning({ id: usersTable.id });
+    assert.ok(permittedStaff);
+
+    const [client] = await db.insert(clientsTable).values({
+      name: `Restricted-read client ${suffix}`,
+      email: `restricted-read-${suffix}@example.test`,
+      phone: "5550100",
+      address: "10 Protected Street",
+    }).returning({ id: clientsTable.id });
+    assert.ok(client);
+    clientId = client.id;
+
+    const [item] = await db.insert(itemsTable).values({
+      name: `Restricted-read item ${suffix}`,
+      code: `R-${suffix}`,
+      category: "Restricted test category",
+      unitPrice: "12.50",
+      unit: "each",
+    }).returning({ id: itemsTable.id });
+    assert.ok(item);
+    itemId = item.id;
+
+    const [delivery] = await db.insert(deliveriesTable).values({
+      trackingNumber: `RESTRICTED-READ-${suffix}`,
+      clientId,
+      clientName: `Restricted-read client ${suffix}`,
+      originAddress: "11 Protected Origin",
+      destinationAddress: "12 Protected Destination",
+      scheduledDate: "2026-11-10",
+    }).returning({ id: deliveriesTable.id });
+    assert.ok(delivery);
+    deliveryId = delivery.id;
+
+    const [receipt] = await db.insert(receiptsTable).values({
+      receiptNumber: `RESTRICTED-READ-${suffix}`,
+      deliveryId,
+      deliveryIds: [deliveryId],
+      trackingNumber: `RESTRICTED-READ-${suffix}`,
+      clientId,
+      clientName: `Restricted-read client ${suffix}`,
+      clientEmail: `restricted-read-${suffix}@example.test`,
+      clientPhone: "5550100",
+      clientAddress: "10 Protected Street",
+      subtotal: "12.50",
+      totalAmount: "12.50",
+    }).returning({ id: receiptsTable.id });
+    assert.ok(receipt);
+    receiptId = receipt.id;
+
+    const paths = [
+      { module: "clients", path: `/clients/${clientId}`, marker: `Restricted-read client ${suffix}` },
+      { module: "inventory", path: `/items/${itemId}`, marker: `Restricted-read item ${suffix}` },
+      { module: "deliveries", path: `/deliveries/${deliveryId}`, marker: `RESTRICTED-READ-${suffix}` },
+      { module: "receipts", path: `/receipts/${receiptId}`, marker: `RESTRICTED-READ-${suffix}` },
+    ];
+
+    for (const { module, path, marker } of paths) {
+      const adminResponse = await request("app.example.test", path, {
+        roleProbe: true,
+        role: "admin",
+      });
+      assert.equal(adminResponse.status, 200, `admin should read ${module}: ${adminResponse.body}`);
+      assert.match(adminResponse.body, new RegExp(marker));
+
+      const permittedResponse = await request("app.example.test", path, {
+        roleProbe: true,
+        role: "operations",
+        userId: permittedStaffId,
+      });
+      assert.equal(permittedResponse.status, 200, `permitted staff should read ${module}: ${permittedResponse.body}`);
+      assert.match(permittedResponse.body, new RegExp(marker));
+
+      const limitedResponse = await request("app.example.test", path, {
+        roleProbe: true,
+        role: "operations",
+        userId: limitedStaffId,
+      });
+      const hasViewPermission = module === "clients" || module === "deliveries";
+      assert.equal(
+        limitedResponse.status,
+        hasViewPermission ? 200 : 403,
+        `limited staff ${hasViewPermission ? "should read" : "must not read"} ${module}: ${limitedResponse.body}`,
+      );
+      if (hasViewPermission) {
+        assert.match(limitedResponse.body, new RegExp(marker));
+      } else {
+        assert.equal(limitedResponse.body.includes(marker), false);
+      }
+    }
+  } finally {
+    await cleanup();
   }
 });
