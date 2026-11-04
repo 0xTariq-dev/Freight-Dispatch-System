@@ -8,12 +8,12 @@ This is an initial, non-exhaustive list based on a brief browse. Add newly disco
 
 ## Portal separation baseline
 
-**Decision status: Agreed direction; path-based routing and local verification implemented, custom-domain activation still pending.**
+**Decision status: Agreed direction; path-based routing and local verification implemented. A custom domain is optional; the published Replit domain is sufficient.**
 
 | Decision | Agreed direction |
 | --- | --- |
 | Application structure | Distinct staff, driver, and customer shells in one application/deployment, sharing the backend and reusable design components. |
-| Portal URLs | Use staff `/`, drivers `/driver`, and customers `/portal` on every Replit-managed or custom domain connected to the app. `https://global-express.replit.app` is the currently published host; `globalship.qd.je` is the staged canonical custom host and must be connected before its cutover link can be used. |
+| Portal URLs | Use staff `/`, drivers `/driver`, and customers `/portal` on every Replit-managed or custom domain connected to the app. `https://global-express.replit.app` is the published host. A custom domain is optional; `globalship.qd.je` is currently staged as the driver cutover target. |
 | Sign-in destination | Send users to the home screen for their role. Custom staff roles land in the staff app by default. |
 | Staff/driver access | Drivers sign in to the driver portal; admins may switch from the staff app to the driver portal. Custom staff roles remain in the staff app by default. |
 | Work ownership | Staff assign shipments from the staff app. Drivers record delivery proof in the driver portal. |
@@ -47,9 +47,9 @@ The portals may have different workflows and navigation, but they must still loo
 
 ### Rollout constraints to resolve
 
-- Connect the desired custom domain in Replit Publishing → Domains. Every connected domain then serves the same portal paths; no portal-specific subdomains are required.
+- A custom domain is optional. If one is connected in Replit Publishing → Domains, it serves the same portal paths; no portal-specific subdomains are required.
 - Define sign-in, session-cookie, callback, CORS, and CSRF behavior for each connected host without using hostnames to select portals or broadening access unnecessarily.
-- **Implemented — offline-data cutover guard.** The old driver origin keeps its queue and proof media until sync finishes and blocks the move link while queued actions remain. The new origin explains that encrypted browser data does not transfer and requires drivers to confirm the previous queue is clear (or that they have no old offline workspace) before setting up a new PIN vault. Failed and partial syncs keep unsent actions and proof media for retry. The actual canonical-domain/PWA cutover still requires that host to be connected and live.
+- **Implemented — offline-data cutover guard.** The old driver origin keeps its queue and proof media until sync finishes and blocks the move link while queued actions remain. The destination explains that encrypted browser data does not transfer and requires drivers to confirm the previous queue is clear (or that they have no old offline workspace) before setting up a new PIN vault. Failed and partial syncs keep unsent actions and proof media for retry. The configured cutover target must be a live host; a custom domain is not required.
 - Before removing staff-side proof capture, confirm the driver portal supports all required proof fields and reliably syncs proof before a shipment can be marked delivered. Retain the staff-side admin correction path with its reason and audit record.
 - Inventory internal links, saved bookmarks, and user guidance that depend on current routes. Because redirects were declined, update them before removing the old paths.
 - Confirm the landing behavior for accounts that carry more than one built-in portal role. Custom staff roles land in the staff app by default; only driver-role accounts enter the driver portal directly.
@@ -73,7 +73,7 @@ The portals may have different workflows and navigation, but they must still loo
 
 ### Stage 1 — Stabilize permissions, audit history, and server-backed actions
 
-**Status: In progress — path-based shells and API boundaries are implemented for trusted hosts; custom-domain activation and real-origin PWA verification remain pending.**
+**Status: In progress — path-based shells and API boundaries are implemented; permission, audit, assignment, and real-device PWA checks remain.**
 
 Resolve issues that can deny access incorrectly, hide or lose operational changes, or make administrative history unreliable.
 
@@ -122,13 +122,13 @@ Make bank-statement requirements understandable before upload and stop expected 
 
 ### Stage 4 — Organize the existing portals and align their design
 
-**Status: In progress — portal routing and operational ownership are implemented; custom-domain activation and full cross-portal verification remain blocked.**
+**Status: In progress — portal routing and operational ownership are implemented; chosen-host configuration, real-device verification, and the cross-portal design pass remain.**
 
 Make the existing staff, driver, and customer experiences feel like parts of one product while keeping their purpose and access boundaries clear.
 
 - [x] **Implement the portal routing foundation.** Path-based staff `/`, driver `/driver`, and customer `/portal` entry points select their own shells on any trusted connected host; driver-role users land at `/driver`, custom staff roles remain in staff, and admins have an explicit staff/driver switch.
 - [x] **Protect queued driver work during origin changes.** Detect queued milestone updates and proof media on the old origin, block its cutover link until the queue is empty, explain origin-specific vault storage on the new origin, and require explicit confirmation before new-vault setup.
-- [ ] **Connect the canonical custom domain before using the driver cutover link.** Production `PORTAL_CANONICAL_HOST=globalship.qd.je` is staged. The live deployment currently lists only `global-express.replit.app`; connect the canonical host in Publishing → Domains and wait for its routing/TLS checks before validating OIDC landing and driver offline reinitialization. Any other connected custom domain uses the same `/`, `/driver`, and `/portal` paths without additional app configuration.
+- [ ] **Point the driver cutover link at the chosen live host.** Production `PORTAL_CANONICAL_HOST=globalship.qd.je` is staged, but the published app currently uses `global-express.replit.app`. If staying on the Replit domain, set the cutover target to that published host; if choosing the custom domain, connect it and complete its routing/TLS checks. Then verify sign-in and driver offline reinitialization on the chosen host.
 - [x] **Separate shipment assignment and proof responsibilities in code.** Staff with delivery-manage access assign active shipments from shipment details; driver workspace assignment controls are removed. Milestones and first proof submission are driver-only; staff can view proof and admins can make audited, reason-required corrections. End-to-end operation still needs a signed-in driver/admin verification pass after portal domains are mapped.
 - [ ] **Apply and verify the shared UI and design-language rules across all portals.** The driver workspace now uses app theme tokens and responsive/logical styling; customer and staff screens still need a full visual pass across themes, directions, and device sizes.
 - [ ] **Apply the shared UI and design-language rules to every portal.** Reuse the current tokens and components; preserve themes, RTL/LTR behavior, shared feedback patterns, accessibility, responsive layouts, and consistent icon/status meanings.
@@ -184,3 +184,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | 2026-11-04 | The user changed the portal convention to paths on one host: staff `/`, drivers `/driver`, customers `/portal`. Routing no longer derives portal from hostnames or redirects between portal hosts; API boundaries follow API route paths after validating that the host is connected. The production custom-domain value is now a canonical host for the optional driver offline-data cutover link only; connect it before using that link. |
 | 2026-11-04 | Rechecked driver cutover using the current single-host paths: `https://global-express.replit.app/driver` responds, and its driver manifest, service worker, and icon return valid asset content. `globalship.qd.je` resolves, but `https://globalship.qd.je/driver` still closes during TLS setup after HTTP redirects to HTTPS. The local offline-cutover suite passes 3/3 with simulated APIs. Offline capture against the real old origin, destination sign-in, and opening an installed PWA on the canonical host remain unverified; TLS is unavailable and no real device/PWA session is available here. |
 | 2026-11-04 | The user approved closing the queued-delivery cutover task using the passing local browser tests while deferring canonical-host and installed-PWA verification. The local tests use simulated origins and mocked APIs; no live sign-in, real-device PWA launch, or production offline capture is claimed. |
+| 2026-11-04 | The user confirmed the Replit published domain is sufficient; a custom domain is optional. The queued-delivery persistence and live-host cutover verification tasks, plus the operational-list filtering verification task, were merged. The current path-based implementation passes typechecks, API security tests, and 13 targeted browser tests. The production driver cutover target still points at `globalship.qd.je`; align it with the host chosen for production before relying on the cutover link. |
