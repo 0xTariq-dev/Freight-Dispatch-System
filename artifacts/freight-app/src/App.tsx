@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Link, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
-import { useAuth } from '@workspace/replit-auth-web';
+import { AuthProvider, useAuth } from '@workspace/replit-auth-web';
 import { CompanyLogo } from '@/components/CompanyLogo';
 import { DeliveryOperationsPanel } from '@/components/deliveries/DeliveryOperationsPanel';
 import {
@@ -215,13 +215,18 @@ function App() {
 }
 
 function PortalRoutes() {
-  const portal = getActivePortal();
+  const [location] = useLocation();
+  const portal = getActivePortal(location);
   if (portal === 'customers') {
     return <Switch>
       <Route path="/portal">{() => <SuspendedCustomerPortalPage/>}</Route>
       <Route component={NotFound}/>
     </Switch>;
   }
+  return <AuthProvider><AuthenticatedPortalRoutes portal={portal}/></AuthProvider>;
+}
+
+function AuthenticatedPortalRoutes({ portal }: { portal: ReturnType<typeof getActivePortal> }) {
   if (portal === 'drivers') {
     return <Switch>
       <Route path="/login" component={LoginPage}/>
