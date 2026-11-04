@@ -16,7 +16,7 @@ import {
 } from '@/lib/driver-offline-vault';
 import { ArrowRight, Check, CircleAlert, Cloud, CloudOff, Download, LayoutDashboard, LocateFixed, LockKeyhole, LogOut, PackageCheck, Phone, Radio, RefreshCw, ShieldCheck, Smartphone, Truck, UnlockKeyhole } from 'lucide-react';
 import './driver-workspace.css';
-import { getActivePortal, getDriverCutoverHref, getPortalHref } from '@/lib/portal-routing';
+import { getDriverCutoverHref, getPortalHref } from '@/lib/portal-routing';
 
 type GpsBits = { latitude?: number; longitude?: number; accuracyMeters?: number; gpsOverrideReason?: string };
 type CachedWorkspace = { shipments: DriverWorkspaceShipment[] };
@@ -86,7 +86,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const canInitializeVault = authenticated && !offline && !offlineOnly
     && workspace.isFetchedAfterMount && !workspace.isFetching && !workspace.isError;
   const cutoverHref = getDriverCutoverHref();
-  const isLegacyDriverOrigin = getActivePortal() !== 'drivers';
+  const isLegacyDriverOrigin = Boolean(cutoverHref && new URL(cutoverHref).origin !== window.location.origin);
 
   useEffect(() => {
     if (userId) {

@@ -82,11 +82,11 @@ async function signInDriver(page: Page, host: string) {
   await expect(page.locator(".driver-app")).toBeVisible();
 }
 
-test("offline work stays queued after a failed sync and the move unlocks only after cleanup", async ({ page, context }) => {
+test("offline work stays queued after a failed sync and the domain move unlocks only after cleanup", async ({ page, context }) => {
   const api = await stubDriverApi(page);
-  await context.grantPermissions(["geolocation"], { origin: "http://localhost:4193" });
+  await context.grantPermissions(["geolocation"], { origin: "http://app.localhost:4193" });
   await context.setGeolocation({ latitude: 40.7128, longitude: -74.006 });
-  await signInDriver(page, "localhost");
+  await signInDriver(page, "app.localhost");
 
   await expect(page.getByText("Create a 6–12 digit PIN. Assigned active shipments will be stored encrypted on this device.")).toBeVisible();
   const setupButton = page.getByRole("button", { name: "Create encrypted vault" });
@@ -158,7 +158,7 @@ test("offline work stays queued after a failed sync and the move unlocks only af
   expect(queueRecordRemains).toBe(false);
 
   await cutoverLink.click();
-  await expect(page).toHaveURL("http://drivers.localhost:4193/");
+  await expect(page).toHaveURL("http://connected.localhost:4193/driver");
   await expect(page.getByText(/This driver address has separate browser storage/)).toBeVisible();
   await expect(page.getByText(/Queued milestones, proof photos and signatures on the previous address do not transfer/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /I confirmed the previous driver address/ })).toBeVisible();
@@ -166,7 +166,7 @@ test("offline work stays queued after a failed sync and the move unlocks only af
 
 test("the new driver origin requires explicit sync confirmation before PIN-vault setup", async ({ page }) => {
   await stubDriverApi(page);
-  await signInDriver(page, "drivers.localhost");
+  await signInDriver(page, "connected.localhost");
   await expect(page.getByText(/This driver address has separate browser storage/)).toBeVisible();
   await expect(page.getByText(/Queued milestones, proof photos and signatures on the previous address do not transfer/)).toBeVisible();
 

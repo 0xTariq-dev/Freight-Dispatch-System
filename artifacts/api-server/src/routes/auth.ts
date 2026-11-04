@@ -23,12 +23,9 @@ import {
 } from "../lib/auth";
 import {
   getTrustedOrigin,
-  getPortalHost,
   getRoleLandingPath,
   getStaffSessionCookieOptions,
   getOidcCallbackUrl,
-  getRoleLandingPortal,
-  getSiblingPortalOrigin,
   getValidatedOidcRedirect,
 } from "../lib/auth-redirects";
 import { getEffectivePermissions } from "../lib/access-control";
@@ -242,14 +239,7 @@ router.get("/callback", async (req: Request, res: Response) => {
 
   const sid = await createSession(sessionData);
   setSessionCookie(res, sid, new URL(origin).hostname);
-  const currentPortal = getPortalHost(new URL(origin).hostname);
-  const landingPortal = getRoleLandingPortal(dbUser.role);
-  const landingOrigin = getSiblingPortalOrigin(landingPortal, origin);
-  if (landingOrigin && currentPortal && currentPortal !== landingPortal) {
-    res.redirect(303, `${landingOrigin}/`);
-  } else {
-    res.redirect(303, getRoleLandingPath(dbUser.role, new URL(origin).hostname));
-  }
+  res.redirect(303, getRoleLandingPath(dbUser.role, new URL(origin).hostname));
 });
 
 router.get("/logout", async (req: Request, res: Response) => {

@@ -15,7 +15,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: `PORT=${port} BASE_PATH=/ PORTAL_ROOT_DOMAIN=localhost pnpm --filter @workspace/freight-app run dev`,
+    command: `PORT=${port} BASE_PATH=/ PORTAL_CANONICAL_HOST=connected.localhost pnpm --filter @workspace/freight-app run dev`,
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

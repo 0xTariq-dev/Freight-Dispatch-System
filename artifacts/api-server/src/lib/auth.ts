@@ -5,8 +5,6 @@ import { db, sessionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import type { AuthUser } from "@workspace/api-zod";
 import {
-  getPortalCookieDomainForHost,
-  getTrustedOrigin,
   STAFF_SESSION_COOKIE_PATH,
 } from "./auth-redirects";
 
@@ -77,20 +75,11 @@ export async function deleteSession(sid: string): Promise<void> {
 export async function clearSession(
   res: Response,
   sid?: string,
-  req?: Request,
+  _req?: Request,
 ): Promise<void> {
   if (sid) await deleteSession(sid);
-  let domain: string | undefined;
-  if (req) {
-    try {
-      domain = getPortalCookieDomainForHost(new URL(getTrustedOrigin(req.headers)).hostname);
-    } catch {
-      domain = undefined;
-    }
-  }
   res.clearCookie(SESSION_COOKIE, {
     path: STAFF_SESSION_COOKIE_PATH,
-    ...(domain ? { domain } : {}),
   });
 }
 

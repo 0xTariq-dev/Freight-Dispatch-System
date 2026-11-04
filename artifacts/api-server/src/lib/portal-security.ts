@@ -1,8 +1,4 @@
-import {
-  getPortalHost,
-  isTrustedWebOrigin,
-  type PortalName,
-} from "./auth-redirects";
+import { isTrustedWebOrigin, type PortalName } from "./auth-redirects";
 
 function isWithinPath(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
@@ -14,13 +10,10 @@ function normalizeApiPath(path: string): string {
 }
 
 export function getApiRequestPortal(
-  hostname: string,
+  _hostname: string,
   path: string,
-  env: NodeJS.ProcessEnv = process.env,
+  _env: NodeJS.ProcessEnv = process.env,
 ): PortalName {
-  const hostPortal = getPortalHost(hostname, env);
-  if (hostPortal) return hostPortal;
-
   const normalizedPath = normalizeApiPath(path);
   if (isWithinPath(normalizedPath, "/customer-portal")) return "customers";
   if (isWithinPath(normalizedPath, "/driver")) return "drivers";
@@ -67,16 +60,10 @@ export function shouldRejectUntrustedUnsafeApiRequest(
 }
 
 export function shouldUseStaffSession(
-  hostname: string,
-  env: NodeJS.ProcessEnv = process.env,
+  _hostname: string,
+  _env: NodeJS.ProcessEnv = process.env,
   requestPath?: string,
 ): boolean {
-  const hostPortal = getPortalHost(hostname, env);
-  if (hostPortal === "customers") return false;
-  if (
-    hostPortal === null
-    && requestPath
-    && isWithinPath(normalizeApiPath(requestPath), "/customer-portal")
-  ) return false;
-  return true;
+  return !requestPath
+    || !isWithinPath(normalizeApiPath(requestPath), "/customer-portal");
 }

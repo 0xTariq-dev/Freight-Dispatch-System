@@ -403,17 +403,17 @@ test("missing operational records show recovery states after delayed API respons
 test("driver sign-in moves to the driver portal and cannot enter staff routes", async ({ page }) => {
   await stubApi(page, "driver");
   await signInStaff(page, "driver");
-  await expect(page).toHaveURL(/drivers\.localhost:4193\/$/);
+  await expect(page).toHaveURL("http://app.localhost:4193/driver");
   await expect(page.locator(".driver-app")).toBeVisible();
 
   await page.goto("http://app.localhost:4193/roles");
-  await expect(page).toHaveURL(/drivers\.localhost:4193\/$/);
+  await expect(page).toHaveURL("http://app.localhost:4193/driver");
   await expect(page.locator(".driver-app")).toBeVisible();
 });
 
-test("customer host gives guests tracking access without accepting a staff session", async ({ page }) => {
+test("customer path gives guests tracking access without accepting a staff session", async ({ page }) => {
   const auth = await stubApi(page, "admin");
-  await page.goto("http://customers.localhost:4193/");
+  await page.goto("http://app.localhost:4193/portal");
   await expect(page.locator(".guest-card")).toBeVisible();
   await expect(page.locator(".portal-account")).toHaveCount(0);
   await expect(page.getByText("Track one shipment")).toBeVisible();
@@ -422,7 +422,7 @@ test("customer host gives guests tracking access without accepting a staff sessi
 
 test("approved customer sign-in opens only the customer account view", async ({ page }) => {
   const auth = await stubApi(page, "admin");
-  await page.goto("http://customers.localhost:4193/");
+  await page.goto("http://app.localhost:4193/portal");
   await page.locator(".sign-in-card input[type=email]").fill("approved@example.test");
   await page.locator(".sign-in-card input[type=password]").fill("approved-test-password");
   await page.locator(".sign-in-card form button").click();
@@ -432,8 +432,16 @@ test("approved customer sign-in opens only the customer account view", async ({ 
   expect(auth.staffAuthRequestCount()).toBe(0);
 });
 
-test("staff session on the driver host does not grant driver access", async ({ page }) => {
+test("staff session on the driver path does not grant driver access", async ({ page }) => {
   await stubApi(page, "operations");
-  await page.goto("http://drivers.localhost:4193/");
+  await page.goto("http://app.localhost:4193/driver");
   await expect(page.getByText("This account cannot access the driver portal")).toBeVisible();
+});
+
+test("portal paths select the same shells on a second connected host", async ({ page }) => {
+  await stubApi(page, "admin");
+  await page.goto("http://connected.localhost:4193/portal");
+  await expect(page.locator(".guest-card")).toBeVisible();
+  await page.goto("http://connected.localhost:4193/driver");
+  await expect(page.locator(".driver-app")).toBeVisible();
 });

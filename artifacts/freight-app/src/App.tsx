@@ -218,20 +218,21 @@ function PortalRoutes() {
   const portal = getActivePortal();
   if (portal === 'customers') {
     return <Switch>
-      <Route path="/">{() => <SuspendedCustomerPortalPage/>}</Route>
+      <Route path="/portal">{() => <SuspendedCustomerPortalPage/>}</Route>
       <Route component={NotFound}/>
     </Switch>;
   }
   if (portal === 'drivers') {
     return <Switch>
       <Route path="/login" component={LoginPage}/>
-      <Route path="/">{() => <DriverPortalEntry/>}</Route>
+      <Route path="/driver">{() => <DriverPortalEntry/>}</Route>
       <Route component={NotFound}/>
     </Switch>;
   }
   return <Switch>
     <Route path="/login" component={LoginPage} />
-    {portal === 'development' && <Route path="/portal" component={SuspendedCustomerPortalPage} />}
+    <Route path="/driver">{() => <DriverPortalEntry/>}</Route>
+    <Route path="/portal" component={SuspendedCustomerPortalPage} />
     <Route><AuthenticatedRoutes /></Route>
   </Switch>;
 }
@@ -257,18 +258,14 @@ function AuthenticatedRoutes() {
   const { direction } = useLanguage();
   const auth = useAuth();
   const [location, navigate] = useLocation();
-  const portal = getActivePortal();
-  const devDriverPath = portal === 'development' && location === '/driver';
   const shouldSendDriverToPortal = auth.isAuthenticated && auth.user?.role === 'driver'
-    && portal !== 'drivers' && !devDriverPath;
+    && location !== '/driver';
   useEffect(() => {
     if (shouldSendDriverToPortal) window.location.assign(getRoleLandingHref(auth.user?.role));
   }, [auth.user?.role, shouldSendDriverToPortal]);
   if (auth.isLoading) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>جارٍ تهيئة مساحة العمل</span></div></LocalizedTree>;
-  if (devDriverPath && !auth.isAuthenticated) return <SuspendedDriverWorkspacePage offlineOnly />;
   if (!auth.isAuthenticated) return <LoginPage />;
   if (shouldSendDriverToPortal) return <LocalizedTree><div className="auth-loading" dir={direction}><div className="load-mark"><CompanyLogo resolution={96} className="company-logo-image"/></div><span>{direction === 'rtl' ? 'جارٍ فتح مساحة السائق' : 'Opening the driver portal'}</span></div></LocalizedTree>;
-  if (devDriverPath) return <DriverPortalEntry/>;
   if (auth.user?.role === 'driver') {
     return <LocalizedTree><div className="page-enter audit-access-denied" dir={direction} role="alert">
       <p>{direction === 'rtl' ? 'حساب السائق متاح من بوابة السائق فقط.' : 'Driver accounts can only use the driver portal.'}</p>

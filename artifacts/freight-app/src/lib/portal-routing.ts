@@ -1,45 +1,34 @@
 export type PortalTarget = 'app' | 'drivers' | 'customers';
-export type ActivePortal = PortalTarget | 'development';
+export type ActivePortal = PortalTarget;
 
-const portalLabels = new Set<PortalTarget>(['app', 'drivers', 'customers']);
-
-function portalLabel(hostname: string): PortalTarget | null {
-  const firstLabel = hostname.toLowerCase().replace(/\.$/, '').split('.')[0];
-  return portalLabels.has(firstLabel as PortalTarget) ? firstLabel as PortalTarget : null;
+function appPath(path: string): string {
+  const basePath = import.meta.env.BASE_URL.replace(/\/+$/, '');
+  return `${basePath}${path}` || '/';
 }
 
-export function getActivePortal(hostname = window.location.hostname): ActivePortal {
-  return portalLabel(hostname) ?? 'development';
+export function getActivePortal(pathname = window.location.pathname): ActivePortal {
+  const basePath = import.meta.env.BASE_URL.replace(/\/+$/, '');
+  const path = basePath && (pathname === basePath || pathname.startsWith(`${basePath}/`))
+    ? pathname.slice(basePath.length) || '/'
+    : pathname;
+  if (path === '/driver' || path.startsWith('/driver/')) return 'drivers';
+  if (path === '/portal' || path.startsWith('/portal/')) return 'customers';
+  return 'app';
 }
 
-export function hasDedicatedPortalHost(hostname = window.location.hostname): boolean {
-  return portalLabel(hostname) !== null;
-}
-
-export function getPortalHref(target: PortalTarget, location = window.location): string {
-  const labels = location.hostname.toLowerCase().replace(/\.$/, '').split('.');
-  if (portalLabel(location.hostname)) {
-    labels[0] = target;
-    return `${location.protocol}//${labels.join('.')}${location.port ? `:${location.port}` : ''}/`;
-  }
-
-  // A path fallback keeps each portal exercisable in the single-host Replit preview.
-  if (target === 'drivers') return '/driver';
-  if (target === 'customers') return '/portal';
-  return '/';
+export function getPortalHref(target: PortalTarget): string {
+  if (target === 'drivers') return appPath('/driver');
+  if (target === 'customers') return appPath('/portal');
+  return appPath('/');
 }
 
 export function getDriverCutoverHref(location = window.location): string | null {
-  const rootDomain = import.meta.env.VITE_PORTAL_ROOT_DOMAIN?.trim().replace(/^\.+|\.+$/g, '');
-  if (rootDomain) {
-    const target = new URL(`${location.protocol}//drivers.${rootDomain}${location.port ? `:${location.port}` : ''}/`);
-    if (target.origin !== location.origin) return target.href;
-  }
-
-  const fallback = new URL(getPortalHref('drivers', location), location.href);
-  return fallback.origin !== location.origin ? fallback.href : null;
+  const canonicalHost = import.meta.env.VITE_PORTAL_CANONICAL_HOST?.trim().replace(/^\.+|\.+$/g, '');
+  if (!canonicalHost) return null;
+  const target = new URL(`${location.protocol}//${canonicalHost}${location.port ? `:${location.port}` : ''}${getPortalHref('drivers')}`);
+  return target.origin === location.origin ? null : target.href;
 }
 
-export function getRoleLandingHref(role: string | undefined, location = window.location): string {
-  return getPortalHref(role === 'driver' ? 'drivers' : 'app', location);
+export function getRoleLandingHref(role: string | undefined): string {
+  return getPortalHref(role === 'driver' ? 'drivers' : 'app');
 }
