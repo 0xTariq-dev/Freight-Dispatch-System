@@ -328,6 +328,116 @@ test("operational lists render records and open their detail screens", async ({ 
   await expect(page.locator(".receipt-no")).toHaveText("TEST-404");
 });
 
+test("staff searches populated operational lists and filters inventory by category and unit", async ({ page }) => {
+  await stubApi(page, "admin");
+  await page.route(/\/api\/clients$/, route => route.fulfill({
+    json: [
+      operationalRecords.client,
+      {
+        ...operationalRecords.client,
+        id: 601,
+        name: "Harbor Retail",
+        email: "harbor@example.test",
+        phone: "+201000000601",
+        company: "Harbor Trading",
+      },
+    ],
+  }));
+  await page.route(/\/api\/items$/, route => route.fulfill({
+    json: [
+      operationalRecords.item,
+      {
+        ...operationalRecords.item,
+        id: 602,
+        name: "Foam Insert",
+        code: "FOAM-602",
+        category: "Packaging",
+        unit: "box",
+      },
+      {
+        ...operationalRecords.item,
+        id: 603,
+        name: "Steel Container",
+        code: "STEEL-603",
+        category: "Hardware",
+        unit: "piece",
+      },
+    ],
+  }));
+  await page.route(/\/api\/item-categories$/, route => route.fulfill({
+    json: [{ id: 1, name: "Packaging" }, { id: 2, name: "Hardware" }],
+  }));
+  await page.route(/\/api\/deliveries$/, route => route.fulfill({
+    json: [
+      operationalRecords.delivery,
+      {
+        ...operationalRecords.delivery,
+        id: 604,
+        trackingNumber: "TEST-604",
+        clientName: "Harbor Retail",
+        originAddress: "Harbor Warehouse",
+        destinationAddress: "Port Avenue",
+      },
+    ],
+  }));
+  await page.route(/\/api\/receipts$/, route => route.fulfill({
+    json: [
+      operationalRecords.receipt,
+      {
+        ...operationalRecords.receipt,
+        id: 605,
+        receiptNumber: "TEST-605",
+        trackingNumber: "TEST-604",
+        clientName: "Harbor Retail",
+      },
+    ],
+  }));
+
+  await signInStaff(page, "admin");
+  await expect(page.locator(".app-shell")).toBeVisible();
+
+  await page.goto("/clients");
+  await expect(page.getByRole("button", { name: /Sample Client/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Harbor Retail/ })).toBeVisible();
+  await page.locator(".search-input").fill("Harbor Retail");
+  await expect(page.getByRole("button", { name: /Harbor Retail/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Sample Client/ })).toHaveCount(0);
+
+  await page.goto("/items");
+  await expect(page.getByRole("button", { name: /Sample Item/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Foam Insert/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Steel Container/ })).toBeVisible();
+  await page.locator(".search-input").fill("Foam Insert");
+  await expect(page.getByRole("button", { name: /Foam Insert/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Sample Item|Steel Container/ })).toHaveCount(0);
+  await page.locator(".search-input").fill("");
+
+  await page.getByRole("combobox", { name: "Filter by category" }).click();
+  await page.getByRole("option", { name: "Packaging" }).click();
+  await expect(page.getByRole("button", { name: /Sample Item/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Foam Insert/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Steel Container/ })).toHaveCount(0);
+
+  await page.locator(".inventory-filters .filter-select").nth(1).getByRole("combobox").click();
+  await page.getByRole("option", { name: "box" }).click();
+  await expect(page.getByRole("button", { name: /Foam Insert/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Sample Item|Steel Container/ })).toHaveCount(0);
+
+  await page.goto("/deliveries");
+  await expect(page.getByRole("button", { name: "TEST-303" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "TEST-604" })).toBeVisible();
+  await page.locator(".search-input").fill("TEST-604");
+  await expect(page.getByRole("button", { name: "TEST-604" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "TEST-303" })).toHaveCount(0);
+
+  await page.goto("/receipts");
+  await expect(page.getByRole("link", { name: "TEST-404" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "TEST-605" })).toBeVisible();
+  await page.locator(".search-input").fill("Harbor Retail");
+  await expect(page.getByRole("link", { name: "TEST-605" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "TEST-404" })).toHaveCount(0);
+});
+
 test("limited-permission staff cannot open operational detail URLs directly", async ({ page }) => {
   await stubApi(page, "operations");
   const requestedModules = new Set<string>();
