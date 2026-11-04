@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AuthUser } from "@workspace/api-client-react";
 
 export type { AuthUser };
@@ -17,30 +17,44 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const initialAuthRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    initialAuthRequest.current = controller;
 
-    fetch("/api/auth/user", { credentials: "include" })
+    fetch("/api/auth/user", {
+      credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<{ user: AuthUser | null }>;
       })
       .then((data) => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setUser(data.user ?? null);
           setIsLoading(false);
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setUser(null);
           setIsLoading(false);
+        }
+      })
+      .finally(() => {
+        if (initialAuthRequest.current === controller) {
+          initialAuthRequest.current = null;
         }
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
+      if (initialAuthRequest.current === controller) {
+        initialAuthRequest.current = null;
+      }
     };
   }, []);
 
@@ -49,6 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const authenticate = useCallback((authenticatedUser: AuthUser) => {
+    initialAuthRequest.current?.abort();
+    initialAuthRequest.current = null;
     setUser(authenticatedUser);
     setIsLoading(false);
   }, []);

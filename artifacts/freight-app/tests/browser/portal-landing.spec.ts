@@ -268,6 +268,43 @@ test("administrator and custom operations staff land in the app; only admin open
   await expect(page.getByText("You do not have access to this module.")).toBeVisible();
 });
 
+test("a late initial session check cannot replace the permissions returned by sign-in", async ({ page }) => {
+  let releaseAuthProbe!: () => void;
+  let resolveAuthProbeStarted!: () => void;
+  const authProbeStarted = new Promise<void>((resolve) => { resolveAuthProbeStarted = resolve; });
+  const authProbeWait = new Promise<void>((resolve) => { releaseAuthProbe = resolve; });
+
+  await page.addInitScript(() => window.localStorage.setItem("freight-locale", "en"));
+  await page.route("**/api/auth/user", async (route) => {
+    resolveAuthProbeStarted();
+    await authProbeWait;
+    try {
+      await route.fulfill({ json: { user: staffUser("operations") } });
+    } catch {
+      // Sign-in should cancel this stale request before its limited permissions can be applied.
+    }
+  });
+  await page.route("**/api/auth/local/login", async (route) => {
+    await route.fulfill({ json: { user: staffUser("admin") } });
+  });
+
+  try {
+    await page.goto("/login");
+    await authProbeStarted;
+    await page.getByTestId("input-username").fill("admin");
+    await page.getByTestId("input-password").fill("fake-test-password");
+    await page.getByTestId("button-local-login").click();
+    await expect(page.locator(".app-shell")).toBeVisible();
+    await page.getByRole("link", { name: "Access control" }).click();
+
+    releaseAuthProbe();
+    await expect(page.getByRole("heading", { name: "Roles and permissions" })).toBeVisible();
+    await expect(page.getByText("You do not have access to this module.")).toHaveCount(0);
+  } finally {
+    releaseAuthProbe();
+  }
+});
+
 test("operational pages load only after staff opens their route", async ({ page }) => {
   await stubApi(page, "admin");
   const requestedModules = new Set<string>();
