@@ -11,8 +11,9 @@ import type { DriverOfflineAction } from '@/lib/driver-offline-vault';
 import type { DriverMilestoneRequestMilestoneKey, DriverProofRequest, DriverWorkspaceShipment, SaveDeliveryProofRequestSignatureSource } from '@workspace/api-client-react';
 import {
   cacheDriverWorkspace, enqueueDriverAction, getCachedDriverWorkspace,
-  getPendingDriverActions, initializeDriverVault, isDriverVaultInitialized, isDriverVaultUnlocked, isDriverVaultWithinOfflineWindow,
-  lockDriverVault, markDriverVaultOnline, removeSyncedDriverAction, unlockDriverVault,
+  clearDriverVaultForHandoff, getDriverVaultStatus, getPendingDriverActions, initializeManagedDriverVault,
+  isDriverVaultUnlocked, isDriverVaultWithinOfflineWindow, lockDriverVault, markDriverVaultOnline,
+  removeSyncedDriverAction, unlockDriverVault, unlockManagedDriverVault,
 } from '@/lib/driver-offline-vault';
 import { ArrowRight, Check, CircleAlert, Cloud, CloudOff, Download, LayoutDashboard, LocateFixed, LockKeyhole, LogOut, PackageCheck, Phone, Radio, RefreshCw, ShieldCheck, Smartphone, Truck, UnlockKeyhole } from 'lucide-react';
 import './driver-workspace.css';
@@ -58,7 +59,9 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   failureSyncRef.current = failureMutation.mutateAsync;
   const [unlocked, setUnlocked] = useState(() => isDriverVaultUnlocked(userId));
   const [pin, setPin] = useState('');
-  const [pinMode, setPinMode] = useState<'unlock' | 'initialize'>('unlock');
+  const [pinMode, setPinMode] = useState<'initialize' | 'legacy' | 'handoff' | 'expired'>('initialize');
+  const [vaultStatusLoading, setVaultStatusLoading] = useState(true);
+  const [endingShift, setEndingShift] = useState(false);
   const [cached, setCached] = useState<CachedWorkspace | null>(null);
   const [pending, setPending] = useState<DriverOfflineAction[]>([]);
   const [vaultQueueLoaded, setVaultQueueLoaded] = useState(false);
@@ -67,6 +70,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const [offline, setOffline] = useState(!navigator.onLine);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [handoffOwner, setHandoffOwner] = useState<string | null>(null);
   const [selected, setSelected] = useState<DriverWorkspaceShipment | null>(null);
   const [gpsReason, setGpsReason] = useState('');
   const [notes, setNotes] = useState('');
@@ -90,16 +94,64 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const isLegacyDriverOrigin = Boolean(cutoverHref && new URL(cutoverHref).origin !== window.location.origin);
 
   useEffect(() => {
-    if (userId) {
-      localStorage.setItem('ge-driver-vault-user', userId);
-      void isDriverVaultInitialized(userId).then((value) => {
-        if (!value) {
+    let cancelled = false;
+    if (!userId) {
+      setVaultStatusLoading(false);
+      return () => { cancelled = true; };
+    }
+    setVaultStatusLoading(true);
+    void (async () => {
+      try {
+        const status = await getDriverVaultStatus();
+        if (cancelled) return;
+        if (!status) {
+          setUnlocked(false);
+          setHandoffOwner(null);
           setConfirmNewOriginVault(false);
           setPinMode('initialize');
+          return;
         }
-      });
-    }
-  }, [userId]);
+        if (status.userId !== userId) {
+          setUnlocked(false);
+          setHandoffOwner(status.userId);
+          setPinMode('handoff');
+          return;
+        }
+        setHandoffOwner(null);
+        if (status.mode === 'legacy-pin') {
+          setUnlocked(false);
+          setPinMode('legacy');
+          return;
+        }
+        if (isDriverVaultUnlocked(userId)) {
+          setUnlocked(true);
+          return;
+        }
+        const onlineSession = authenticated && navigator.onLine;
+        const opened = await unlockManagedDriverVault(userId, onlineSession);
+        if (cancelled) {
+          if (opened) lockDriverVault();
+          return;
+        }
+        if (opened) {
+          setUnlocked(true);
+          localStorage.setItem('ge-driver-vault-user', userId);
+        } else {
+          setUnlocked(false);
+          setPinMode('expired');
+          setError(t('Offline access expired. Sign in online to refresh this device.', 'انتهت صلاحية الوصول دون اتصال. سجّل الدخول عبر الإنترنت لتجديد الوصول على هذا الجهاز.'));
+        }
+      } catch {
+        if (!cancelled) {
+          setUnlocked(false);
+          setError(t('Unable to read this device’s offline vault. Keep its data intact and reconnect before trying again.', 'تعذرت قراءة الخزنة دون اتصال على هذا الجهاز. احتفظ ببياناتها كما هي وأعد الاتصال قبل المحاولة مجددًا.'));
+        }
+      } finally {
+        if (!cancelled) setVaultStatusLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [userId, authenticated, t]);
   useEffect(() => {
     const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
     setAppInstalled(window.matchMedia('(display-mode: standalone)').matches || standaloneNavigator.standalone === true);
@@ -236,17 +288,64 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     event.preventDefault(); setError('');
     if (!userId) { setError(t('A driver account could not be identified for this offline vault. Sign in online once.', 'تعذّر تحديد حساب السائق لهذه الخزنة. سجّل الدخول أولًا أثناء الاتصال بالإنترنت.')); return; }
     try {
-      const allowExpiredAfterOnlineValidation = authenticated && !offline && !offlineOnly
-        && workspace.isFetchedAfterMount && !workspace.isFetching && !workspace.isError;
-      const success = pinMode === 'initialize'
-        ? (await initializeDriverVault(pin, userId), true)
-        : await unlockDriverVault(pin, userId, allowExpiredAfterOnlineValidation);
-      if (!success) throw new Error(t('PIN did not unlock the vault or online validation is older than 24 hours.', 'تعذّر فتح الخزنة بالرمز، أو مرّ أكثر من ٢٤ ساعة على آخر تحقق عبر الإنترنت.'));
+      if (pinMode === 'handoff') return;
+      if (pinMode === 'expired') {
+        throw new Error(t('Sign in online to refresh offline access. Your saved data has not been cleared.', 'سجّل الدخول عبر الإنترنت لتجديد الوصول دون اتصال. لم تُحذف بياناتك المحفوظة.'));
+      }
+      if (pinMode === 'initialize') {
+        if (!canInitializeVault || !confirmNewOriginVault) {
+          throw new Error(t('Load your assignments online and confirm that the previous device queue is clear first.', 'حمّل تعييناتك عبر الإنترنت وأكّد خلو قائمة الانتظار السابقة أولًا.'));
+        }
+        await initializeManagedDriverVault(userId);
+      } else {
+        const allowExpiredAfterOnlineValidation = authenticated && !offline && !offlineOnly;
+        const success = await unlockDriverVault(pin, userId, allowExpiredAfterOnlineValidation);
+        if (!success) throw new Error(t('That existing PIN could not open this vault. Its encrypted data has been left untouched.', 'تعذّر فتح هذه الخزنة بالرمز الحالي. تُركت بياناتها المشفّرة دون تغيير.'));
+        setMessage(t('Vault migrated to this device. You will not need the old PIN again.', 'تم نقل الخزنة إلى هذا الجهاز. لن تحتاج إلى الرمز القديم مرة أخرى.'));
+      }
+      localStorage.setItem('ge-driver-vault-user', userId);
       setUnlocked(true); setPin('');
       const data = await getCachedDriverWorkspace<CachedWorkspace>(userId);
       setCached(data);
-      if (data?.shipments) setMessage(t('Encrypted offline workspace unlocked.', 'تم فتح مساحة العمل المشفّرة دون اتصال.'));
+      if (pinMode === 'initialize') setMessage(t('Offline access is ready on this device.', 'أصبح الوصول دون اتصال جاهزًا على هذا الجهاز.'));
     } catch (err) { setError(err instanceof Error ? err.message : t('Unable to unlock the driver vault.', 'تعذّر فتح خزنة السائق.')); }
+  }
+  async function endDriverShift() {
+    setError('');
+    if (!authenticated || !userId) {
+      setError(t('Sign in online before preparing this device for another driver.', 'سجّل الدخول عبر الإنترنت قبل تجهيز هذا الجهاز لسائق آخر.'));
+      return;
+    }
+    if (!navigator.onLine) {
+      setError(t('Reconnect and sync before ending this shift or handing off the device.', 'أعد الاتصال وزامن العمل قبل إنهاء الوردية أو تسليم الجهاز.'));
+      return;
+    }
+    setEndingShift(true);
+    try {
+      await syncQueue();
+      const remaining = await getPendingDriverActions(userId);
+      setPending(remaining);
+      if (remaining.length) {
+        setError(t('This device still has unsynced work. Keep it with this driver and retry sync before handoff.', 'ما زال على هذا الجهاز عمل لم تتم مزامنته. أبقه مع هذا السائق وأعد المزامنة قبل التسليم.'));
+        return;
+      }
+      const confirmed = window.confirm(t(
+        'End this shift and remove this driver’s saved shipments from this device? This is allowed only after all queued updates and proof have synced.',
+        'هل تريد إنهاء الوردية وإزالة الشحنات المحفوظة لهذا السائق من الجهاز؟ لا يُسمح بذلك إلا بعد مزامنة كل التحديثات والإثباتات المعلّقة.',
+      ));
+      if (!confirmed) return;
+      await clearDriverVaultForHandoff(userId);
+      localStorage.removeItem('ge-driver-vault-user');
+      setCached(null);
+      setPending([]);
+      setUnlocked(false);
+      lockDriverVault();
+      await auth.logout();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('Could not prepare this device for handoff. Its offline data remains in place.', 'تعذر تجهيز هذا الجهاز للتسليم. بقيت بياناته دون اتصال كما هي.'));
+    } finally {
+      setEndingShift(false);
+    }
   }
   async function submitMilestone(shipment: DriverWorkspaceShipment, milestoneKey: DriverMilestoneRequestMilestoneKey) {
     setError(''); try {
