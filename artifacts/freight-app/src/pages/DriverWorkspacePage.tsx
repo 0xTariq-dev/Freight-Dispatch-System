@@ -101,6 +101,8 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     }
   }, [userId]);
   useEffect(() => {
+    const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
+    setAppInstalled(window.matchMedia('(display-mode: standalone)').matches || standaloneNavigator.standalone === true);
     const syncOnline = () => setOffline(!navigator.onLine);
     window.addEventListener('online', syncOnline); window.addEventListener('offline', syncOnline);
     const beforeInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event as BeforeInstallPromptEvent); setInstallReady(true); };

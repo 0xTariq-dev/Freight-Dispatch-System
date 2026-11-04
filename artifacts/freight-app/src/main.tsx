@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 
 import App from './App';
+import { AuthProvider } from '@workspace/replit-auth-web';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { FreightThemeProvider } from '@/components/FreightThemeProvider';
 
@@ -16,8 +17,10 @@ createRoot(document.getElementById('root')!, {
   },
 }).render(
   <FreightThemeProvider>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
+    <AuthProvider>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </AuthProvider>
   </FreightThemeProvider>,
 );
