@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 
 const driverUser = {
   id: "driver-offline-test",
@@ -72,6 +72,82 @@ async function stubDriverApi(page: Page) {
     milestonePosts: () => milestonePosts,
     proofPosts: () => proofPosts,
   };
+}
+
+async function stubRestartableDriverApi(context: BrowserContext) {
+  let milestonePosts = 0;
+  let proofPosts = 0;
+  let failNextProof = true;
+  const proofPayloads: unknown[] = [];
+
+  await context.addInitScript(() => localStorage.setItem("freight-locale", "en"));
+  await context.route("**/api/**", async (route: Route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+
+    if (path === "/api/auth/local/login" && request.method() === "POST") {
+      await route.fulfill({ json: { user: driverUser } });
+    } else if (path === "/api/auth/user") {
+      await route.fulfill({ json: { user: driverUser } });
+    } else if (path === "/api/driver/workspace") {
+      await route.fulfill({ json: workspace });
+    } else if (path === "/api/driver/shipments/73/milestones" && request.method() === "POST") {
+      milestonePosts += 1;
+      await route.fulfill({ json: { ok: true } });
+    } else if (path === "/api/driver/shipments/73/proof" && request.method() === "POST") {
+      proofPosts += 1;
+      proofPayloads.push(request.postDataJSON());
+      if (failNextProof) {
+        failNextProof = false;
+        await route.fulfill({ status: 503, json: { error: "Temporary proof sync failure" } });
+      } else {
+        await route.fulfill({ json: { ok: true } });
+      }
+    } else if (path === "/api/driver/shipments/73/failed-deliveries" && request.method() === "POST") {
+      await route.fulfill({ json: { ok: true } });
+    } else {
+      await route.fulfill({ json: [] });
+    }
+  });
+
+  return {
+    milestonePosts: () => milestonePosts,
+    proofPosts: () => proofPosts,
+    proofPayloads: () => proofPayloads,
+  };
+}
+
+async function reopenDriverAppOffline(context: BrowserContext): Promise<Page> {
+  await context.setOffline(false);
+  const page = await context.newPage();
+  await page.goto("http://app.localhost:4193/driver");
+  await expect(page.getByRole("heading", { name: "Unlock your driver workspace" })).toBeVisible();
+  await context.setOffline(true);
+  await page.locator("#driver-pin").fill("123456");
+  await page.getByRole("button", { name: "Unlock workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+  return page;
+}
+
+async function hasEncryptedQueueRecord(page: Page): Promise<boolean> {
+  return page.evaluate(async () => new Promise<boolean>((resolve, reject) => {
+    const open = indexedDB.open("global-express-driver-vault");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      if (!database.objectStoreNames.contains("records")) {
+        database.close();
+        resolve(false);
+        return;
+      }
+      const request = database.transaction("records", "readonly").objectStore("records").get("queue");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        database.close();
+        resolve(Boolean(request.result));
+      };
+    };
+  }));
 }
 
 async function signInDriver(page: Page, host: string) {
@@ -162,6 +238,68 @@ test("offline work stays queued after a failed sync and the domain move unlocks 
   await expect(page.getByText(/This driver address has separate browser storage/)).toBeVisible();
   await expect(page.getByText(/Queued milestones, proof photos and signatures on the previous address do not transfer/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /I confirmed the previous driver address/ })).toBeVisible();
+});
+
+test("encrypted milestones and proof survive app restarts until the server accepts them", async ({ page, context }) => {
+  const api = await stubRestartableDriverApi(context);
+  await context.grantPermissions(["geolocation"], { origin: "http://app.localhost:4193" });
+  await context.setGeolocation({ latitude: 40.7128, longitude: -74.006 });
+  await signInDriver(page, "app.localhost");
+
+  await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
+  await page.locator("#driver-pin").fill("123456");
+  await page.getByRole("button", { name: "Create encrypted vault" }).click();
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+
+  await context.setOffline(true);
+  await expect(page.getByText("Offline mode")).toBeVisible();
+  await page.getByRole("button", { name: /GE-OFFLINE-73/ }).click();
+  await page.getByRole("button", { name: "Picked up" }).click();
+  await expect(page.getByText("Milestone saved securely for sync.")).toBeVisible();
+  await page.getByLabel("Recipient name").fill("Test Recipient");
+  await page.locator(".photo-upload input").setInputFiles({
+    name: "delivery.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p2sAAAAASUVORK5CYII=", "base64"),
+  });
+  await page.locator(".signature-upload input").setInputFiles({
+    name: "signature.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p2sAAAAASUVORK5CYII=", "base64"),
+  });
+  await expect(page.getByText(/Signature captured \(uploaded\)/)).toBeVisible();
+  await page.getByRole("button", { name: "Submit proof" }).click();
+  await expect(page.getByText("Proof of delivery is encrypted and queued for sync.")).toBeVisible();
+  await expect(page.locator(".sync-banner b")).toContainText("2 actions waiting to sync");
+
+  await page.close();
+  let reopenedPage = await reopenDriverAppOffline(context);
+  await expect(reopenedPage.locator(".sync-banner b")).toContainText("2 actions waiting to sync");
+
+  await context.setOffline(false);
+  await expect(reopenedPage.getByRole("alert").filter({ hasText: "Some actions synced, but others did not" })).toBeVisible();
+  await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
+  expect(api.milestonePosts()).toBe(1);
+  expect(api.proofPosts()).toBe(1);
+  expect(await hasEncryptedQueueRecord(reopenedPage)).toBe(true);
+
+  const failedProofPayload = api.proofPayloads()[0] as Record<string, unknown>;
+  expect(failedProofPayload).toMatchObject({
+    photoDataUrl: expect.stringContaining("data:image/png;base64,"),
+    signatureDataUrl: expect.stringContaining("data:image/png;base64,"),
+  });
+
+  await reopenedPage.close();
+  reopenedPage = await reopenDriverAppOffline(context);
+  await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
+  await context.setOffline(false);
+
+  await expect(reopenedPage.getByText("Offline actions synchronized. Synced proof files were removed from this device.")).toBeVisible();
+  await expect(reopenedPage.locator(".sync-banner")).toHaveCount(0);
+  expect(api.milestonePosts()).toBe(1);
+  expect(api.proofPosts()).toBe(2);
+  expect(api.proofPayloads()[1]).toEqual(failedProofPayload);
+  expect(await hasEncryptedQueueRecord(reopenedPage)).toBe(false);
 });
 
 test("the new driver origin requires explicit sync confirmation before PIN-vault setup", async ({ page }) => {
