@@ -73,19 +73,19 @@ The portals may have different workflows and navigation, but they must still loo
 
 ### Stage 1 — Stabilize permissions, audit history, and server-backed actions
 
-**Status: In progress — auth, assignment, and audit mitigations are implemented; authenticated-flow verification remains blocked by local browser checks.**
+**Status: Done for local verification — permission, audit, and assignment regressions pass targeted browser/API checks. A live published session and production-scale audit benchmark were not tested.**
 
 Resolve issues that can deny access incorrectly, hide or lose operational changes, or make administrative history unreliable.
 
-- [ ] **Permission state intermittently denies module access to an admin.** The auth-user response is `Cache-Control: no-store`, and auth state is shared across the app instead of being fetched independently by each hook. Local browser checks reach the initial admin landing, but an operations-role route still remains on the workspace-loading state; verify role and permission navigation after fixing that flow.
-- [ ] **Audit history is slow and fails to load.** The unfiltered count no longer joins user rows; audit responses are non-cacheable and log query duration without search terms. Verify performance and failure recovery with existing history.
-- [ ] **Driver assignment confirmation can fail after a saved update.** The UI now refreshes the delivery after an ambiguous response, confirms a persisted assignment, and disables unchanged submissions; repeated assignment of the same driver is a server-side no-op. Verify with a real staff session and test a failed response followed by a retry.
+- [x] **Permission state intermittently denies module access to an admin.** The shared auth provider aborts its pending initial `/api/auth/user` request when sign-in supplies the current user, preventing a late session response from replacing that user's role and permissions. Browser coverage verifies SPA navigation and a full refresh after a delayed stale response.
+- [x] **Audit history is slow and fails to load.** The unfiltered count avoids joining user rows; responses are non-cacheable and query duration is logged without search terms. API coverage verifies a paginated event response and no-store behavior; browser coverage verifies retry after service failures. The current development database has 9 events; the page query's measured execution time was 0.36 ms and count query 0.11 ms, so this is not a production-scale benchmark.
+- [x] **Driver assignment confirmation can fail after a saved update.** The UI refreshes delivery state after an ambiguous response and reports whether the assignment was confirmed. Browser coverage verifies an explicit retry; an API/database test repeats the same assignment and confirms it creates only one audit event.
 
 **Stage exit checks**
 
-- Admin access to every permitted module remains correct during navigation and after session refresh.
-- Audit history loads for existing records and handles failures without an indefinite spinner.
-- A driver assignment produces one clear, authoritative result; retrying cannot create a duplicate assignment.
+- [x] Admin access remains correct through permitted navigation and after session refresh in local browser tests.
+- [x] Audit history returns paginated records and handles failures with a retry state; only the small development dataset was measured.
+- [x] A driver assignment produces a clear result after retry; repeating the same assignment does not create a duplicate audit event.
 
 ### Stage 2 — Make driver mode safe and installable
 
@@ -135,6 +135,7 @@ Make the existing staff, driver, and customer experiences feel like parts of one
 - [ ] **Apply the shared UI and design-language rules to every portal.** Reuse the current tokens and components; preserve themes, RTL/LTR behavior, shared feedback patterns, accessibility, responsive layouts, and consistent icon/status meanings.
 - [ ] **Driver workspace, customer requests, access control, and customer access use inconsistent design language.** Align layout, navigation, typography, components, responsive behavior, and interaction feedback with the established app design.
 - [ ] **Staff, driver, and customer boundaries must remain enforced.** Verify server-side permissions and customer data isolation independently of portal shell and navigation.
+- [ ] **Customer portal routes still issue a staff-auth request.** Two customer browser checks observed one `/api/auth/user` request on entry; isolate customer authentication from the staff provider and preserve the guest and approved-account flows.
 - [ ] **Repeated icon usage is confusing.** Inventory duplicated or ambiguous icons, establish consistent meanings, and use the same icon for the same action or module across portals.
 
 **Stage exit checks**
@@ -189,3 +190,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | 2026-11-04 | The user changed the canonical host to `global-express.replit.app`; the workspace configuration now matches. Added no-cache behavior for signed-in user data, assignment confirmation after ambiguous responses, idempotent unchanged assignments, and an audit query optimization with duration logging. The reconciliation UI now documents required CSV columns, accepted aliases, optional fields, and row limits. Freight-app and API typechecks pass; all 12 API security tests pass. Live authenticated-flow and audit-performance checks remain open. |
 | 2026-11-04 | Updated shared auth state and local sign-in navigation; added install-prompt result feedback and installed-app detection. Typechecks, both builds, and all 12 API security tests pass. Local browser checks still stall on an operations-role route and do not verify the new-origin driver warning, so permissions and cutover remain open. Statement field guidance is present, but row-level CSV validation is not complete. |
 | 2026-11-04 | Replaced driver-created PINs with a per-device non-extractable encryption key. After successful online validation, the matching driver's obsolete PIN-protected browser cache is cleared; another driver's cache is preserved until sign-in and handoff. The user confirmed the prior offline data is synced and authorized removing PIN recovery. All 5 targeted driver offline-vault browser tests pass, along with freight-app typecheck and production build. The build still reports existing sourcemap and large-chunk warnings; real-device security and offline behavior remain unverified. |
+| 2026-11-04 | Completed Stage 1 local verification. Added coverage for stale auth responses, audit history recovery, staff API permission boundaries, and retry-safe assignment; repeating an assignment produced one audit event. Freight-app and API typechecks pass; API security tests pass 14/14; the production frontend build succeeds with existing sourcemap and large-chunk warnings. The full portal-landing suite passes 13/15: two customer tests detect one staff auth request on customer-route entry, now tracked under Stage 4. Browser staff sign-in used simulated API responses; no live session or production-scale audit load test was run. |

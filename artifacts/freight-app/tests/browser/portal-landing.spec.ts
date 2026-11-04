@@ -271,11 +271,16 @@ test("administrator and custom operations staff land in the app; only admin open
 test("a late initial session check cannot replace the permissions returned by sign-in", async ({ page }) => {
   let releaseAuthProbe!: () => void;
   let resolveAuthProbeStarted!: () => void;
+  let authProbeCount = 0;
   const authProbeStarted = new Promise<void>((resolve) => { resolveAuthProbeStarted = resolve; });
   const authProbeWait = new Promise<void>((resolve) => { releaseAuthProbe = resolve; });
 
-  await page.addInitScript(() => window.localStorage.setItem("freight-locale", "en"));
+  await stubApi(page, "admin");
   await page.route("**/api/auth/user", async (route) => {
+    if (authProbeCount++ > 0) {
+      await route.fulfill({ json: { user: staffUser("admin") } });
+      return;
+    }
     resolveAuthProbeStarted();
     await authProbeWait;
     try {
@@ -300,9 +305,97 @@ test("a late initial session check cannot replace the permissions returned by si
     releaseAuthProbe();
     await expect(page.getByRole("heading", { name: "Roles and permissions" })).toBeVisible();
     await expect(page.getByText("You do not have access to this module.")).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Roles and permissions" })).toBeVisible();
+    await expect(page.getByText("You do not have access to this module.")).toHaveCount(0);
   } finally {
     releaseAuthProbe();
   }
+});
+
+test("audit history recovers from a failed request when an administrator retries", async ({ page }) => {
+  await stubApi(page, "admin");
+  let auditRequests = 0;
+  await page.route("**/api/audit/events**", async (route) => {
+    auditRequests += 1;
+    if (auditRequests <= 4) {
+      await route.fulfill({ status: 503, json: { error: "Temporary audit service failure" } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        data: [{
+          id: 901,
+          actorUserId: "user-admin",
+          actorName: "Portal Tester",
+          action: "shipment.created",
+          entityType: "shipment",
+          entityId: 503,
+          entityLabel: "AUDIT-TEST-001",
+          relatedEntityType: null,
+          relatedEntityId: null,
+          relatedEntityLabel: null,
+          details: {},
+          createdAt: "2026-10-31T17:55:51.744Z",
+        }],
+        page: 1,
+        pageSize: 25,
+        total: 1,
+        totalPages: 1,
+      },
+    });
+  });
+
+  await signInStaff(page, "admin");
+  await page.goto("/audit");
+  await expect(page.getByText("Could not load audit history")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("AUDIT-TEST-001")).toBeVisible();
+  expect(auditRequests).toBeGreaterThanOrEqual(5);
+});
+
+test("a failed driver assignment can be retried and confirmed from refreshed shipment data", async ({ page }) => {
+  await stubApi(page, "admin");
+  let assignedDriverId: string | null = null;
+  let assignmentRequests = 0;
+  let deliveryReads = 0;
+  const assignmentDelivery = { ...operationalRecords.delivery, id: 303 };
+
+  await page.route("**/api/driver/eligible-users", async (route) => {
+    await route.fulfill({
+      json: [{ id: "driver-701", name: "Sam Driver", email: "sam@example.test", role: "driver" }],
+    });
+  });
+  await page.route("**/api/deliveries/303", async (route) => {
+    deliveryReads += 1;
+    await route.fulfill({ json: { ...assignmentDelivery, assignedDriverId } });
+  });
+  await page.route("**/api/driver/assignments", async (route) => {
+    assignmentRequests += 1;
+    if (assignmentRequests === 1) {
+      await route.fulfill({ status: 503, json: { error: "Temporary save failure" } });
+      return;
+    }
+    assignedDriverId = "driver-701";
+    await route.fulfill({ json: { ...assignmentDelivery, assignedDriverId } });
+  });
+
+  await signInStaff(page, "admin");
+  await page.goto("/deliveries/303");
+  const driverSelect = page.getByRole("combobox", { name: "Driver assigned to shipment" });
+  await expect(driverSelect).toBeVisible();
+  await driverSelect.click();
+  await page.getByRole("option", { name: "Sam Driver" }).click();
+  await page.getByRole("button", { name: "Save assignment" }).click();
+  await expect(page.getByText("Could not confirm the assignment. Refresh before retrying.")).toBeVisible();
+  await page.getByRole("button", { name: "Save assignment" }).click();
+  await expect(page.getByText("Driver assignment saved")).toBeVisible();
+  await expect.poll(() => assignedDriverId).toBe("driver-701");
+  await expect.poll(() => deliveryReads).toBeGreaterThanOrEqual(3);
+  await expect(page.getByRole("button", { name: "Save assignment" })).toBeDisabled();
+  expect(assignmentRequests).toBe(2);
 });
 
 test("operational pages load only after staff opens their route", async ({ page }) => {

@@ -213,6 +213,135 @@ test("API allowlists isolate staff, driver, and customer routes", () => {
   assert.equal(isPortalApiPathAllowed(null, "/clients"), false);
 });
 
+test("audit history and driver assignment endpoints enforce staff permissions", async () => {
+  const auditResponse = await request("global-express.replit.app", "/audit/events", {
+    roleProbe: true,
+    role: "operations",
+  });
+  assert.equal(auditResponse.status, 403);
+
+  const assignmentResponse = await request("global-express.replit.app", "/driver/assignments", {
+    roleProbe: true,
+    role: "operations",
+    method: "POST",
+    body: { deliveryId: 1, driverUserId: "driver-1" },
+  });
+  assert.equal(assignmentResponse.status, 403);
+});
+
+test("an administrator can read a paginated audit event without caching", async () => {
+  const suffix = randomBytes(8).toString("hex");
+  const adminId = `audit-admin-${suffix}`;
+  let auditEventId: number | undefined;
+
+  try {
+    await db.insert(usersTable).values({
+      id: adminId,
+      role: "admin",
+      username: `audit-admin-${suffix}`,
+      isActive: true,
+    });
+    const [event] = await db.insert(auditEventsTable).values({
+      actorUserId: adminId,
+      action: "shipment.created",
+      entityType: "shipment",
+      entityId: 1,
+      entityLabel: `AUDIT-API-${suffix}`,
+      details: { test: true },
+    }).returning({ id: auditEventsTable.id });
+    assert.ok(event);
+    auditEventId = event.id;
+
+    const response = await request("global-express.replit.app", "/audit/events?page=1&pageSize=5", {
+      roleProbe: true,
+      role: "admin",
+      userId: adminId,
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers["cache-control"] ?? "", /no-store/);
+    const body = JSON.parse(response.body);
+    assert.equal(body.page, 1);
+    assert.equal(body.pageSize, 5);
+    assert.ok(body.data.some((entry: { entityLabel: string }) => entry.entityLabel === `AUDIT-API-${suffix}`));
+  } finally {
+    if (auditEventId !== undefined) {
+      await db.delete(auditEventsTable).where(eq(auditEventsTable.id, auditEventId));
+    }
+    await db.delete(usersTable).where(eq(usersTable.id, adminId));
+  }
+});
+
+test("repeating the same driver assignment does not add duplicate audit events", async () => {
+  const suffix = randomBytes(8).toString("hex");
+  const adminId = `assignment-admin-${suffix}`;
+  const driverId = `assignment-driver-${suffix}`;
+  let clientId: number | undefined;
+  let deliveryId: number | undefined;
+  const cleanup = async () => {
+    if (deliveryId !== undefined) {
+      await db.delete(auditEventsTable).where(and(
+        eq(auditEventsTable.entityType, "shipment"),
+        eq(auditEventsTable.entityId, deliveryId),
+      ));
+      await db.delete(deliveriesTable).where(eq(deliveriesTable.id, deliveryId));
+    }
+    if (clientId !== undefined) {
+      await db.delete(clientsTable).where(eq(clientsTable.id, clientId));
+    }
+    await db.delete(usersTable).where(eq(usersTable.id, adminId));
+    await db.delete(usersTable).where(eq(usersTable.id, driverId));
+  };
+
+  try {
+    await db.insert(usersTable).values([
+      { id: adminId, role: "admin", username: `assignment-admin-${suffix}`, isActive: true },
+      { id: driverId, role: "driver", username: `assignment-driver-${suffix}`, isActive: true },
+    ]);
+    const [client] = await db.insert(clientsTable).values({
+      name: `Assignment retry client ${suffix}`,
+      email: "not-an-email",
+      phone: "5550100",
+      address: "100 Test Street",
+    }).returning({ id: clientsTable.id });
+    assert.ok(client);
+    clientId = client.id;
+
+    const [delivery] = await db.insert(deliveriesTable).values({
+      trackingNumber: `ASSIGNMENT-${suffix}`,
+      clientId,
+      clientName: `Assignment retry client ${suffix}`,
+      originAddress: "1 Origin Street",
+      destinationAddress: "2 Destination Street",
+      status: "pending",
+      scheduledDate: "2026-11-10",
+    }).returning({ id: deliveriesTable.id });
+    assert.ok(delivery);
+    deliveryId = delivery.id;
+
+    const assign = () => request("global-express.replit.app", "/driver/assignments", {
+      roleProbe: true,
+      role: "admin",
+      userId: adminId,
+      method: "POST",
+      body: { deliveryId, driverUserId: driverId },
+    });
+    const first = await assign();
+    const retry = await assign();
+    assert.equal(first.status, 200);
+    assert.equal(retry.status, 200);
+
+    const assignmentEvents = await db.select({ id: auditEventsTable.id })
+      .from(auditEventsTable)
+      .where(and(
+        eq(auditEventsTable.action, "shipment.driver_assigned"),
+        eq(auditEventsTable.entityId, deliveryId),
+      ));
+    assert.equal(assignmentEvents.length, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
 test("API portal boundaries follow route paths on every configured host", () => {
   for (const host of ["global-express.replit.app", "custom.example.net"]) {
     assert.equal(getApiRequestPortal(host, "/api/customer-portal/me", testEnv), "customers");

@@ -38,3 +38,8 @@ router.use((req, res, next) => {
 });
 ```
 Public routes (authRouter, healthRouter) are mounted BEFORE the guard.
+
+## Preventing stale session state after sign-in
+- If sign-in can complete while the provider's initial `/api/auth/user` request is pending, abort that bootstrap request before setting the authenticated user. Otherwise its later response can overwrite the newly signed-in user's role and permissions.
+**Why:** the initial session lookup and local sign-in can race; the stale lookup may restore an older or unauthenticated state after sign-in succeeded.
+**How to apply:** when any auth flow sets a newer user before bootstrap finishes, cancel or invalidate the bootstrap request and cover the race across navigation and refresh.
