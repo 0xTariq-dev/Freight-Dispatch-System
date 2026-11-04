@@ -16,6 +16,82 @@ const detailRoutes = [
   { path: "/receipts/404", moduleName: "ReceiptsPages", content: "Receipt details" },
 ];
 
+const operationalRecords = {
+  client: {
+    id: 501,
+    name: "Sample Client",
+    email: "sample-client@example.test",
+    phone: "+201000000101",
+    address: "101 Sample Street",
+    company: "Sample Logistics",
+    notes: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+  },
+  item: {
+    id: 502,
+    name: "Sample Item",
+    code: "SAMPLE-202",
+    description: "Representative inventory item",
+    category: "Packaging",
+    unitPrice: 12,
+    unit: "piece",
+    weight: 1.5,
+    dimensions: "10 × 20 × 30 cm",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  },
+  delivery: {
+    id: 503,
+    trackingNumber: "TEST-303",
+    clientId: 501,
+    clientName: "Sample Client",
+    originAddress: "Warehouse 1",
+    destinationAddress: "101 Sample Street",
+    status: "pending",
+    totalAmount: 24,
+    notes: null,
+    scheduledDate: "2026-01-01T00:00:00.000Z",
+    deliveredAt: null,
+    lineItems: [{
+      itemId: 502,
+      itemName: "Sample Item",
+      quantity: 2,
+      unitPrice: 12,
+      total: 24,
+    }],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    receiptId: 504,
+    assignedDriverId: null,
+  },
+  receipt: {
+    id: 504,
+    receiptNumber: "TEST-404",
+    deliveryId: 503,
+    deliveryIds: [503],
+    trackingNumber: "TEST-303",
+    clientId: 501,
+    clientName: "Sample Client",
+    clientEmail: "sample-client@example.test",
+    clientPhone: "+201000000101",
+    clientAddress: "101 Sample Street",
+    lineItems: [{
+      itemId: 502,
+      itemName: "Sample Item",
+      quantity: 2,
+      unitPrice: 12,
+      total: 24,
+    }],
+    subtotal: 24,
+    tax: 0,
+    totalAmount: 24,
+    refundedAmount: 0,
+    netAmount: 24,
+    status: "issued",
+    paidAt: null,
+    notes: null,
+    issuedAt: "2026-01-01T00:00:00.000Z",
+  },
+};
+
 async function stubApi(page: Page, role: string) {
   let loginRole = role;
   let staffAuthRequests = 0;
@@ -75,35 +151,35 @@ async function stubApi(page: Page, role: string) {
       await route.fulfill({ json: { roles: [], users: [] } });
       return;
     }
+    if (path === "/api/clients") {
+      await route.fulfill({ json: [operationalRecords.client] });
+      return;
+    }
+    if (path === "/api/items") {
+      await route.fulfill({ json: [operationalRecords.item] });
+      return;
+    }
+    if (path === "/api/item-categories") {
+      await route.fulfill({ json: [{ id: 1, name: "Packaging" }] });
+      return;
+    }
+    if (path === "/api/deliveries") {
+      await route.fulfill({ json: [operationalRecords.delivery] });
+      return;
+    }
+    if (path === "/api/receipts") {
+      await route.fulfill({ json: [operationalRecords.receipt] });
+      return;
+    }
     if (path === "/api/clients/101") {
       await route.fulfill({
-        json: {
-          id: 101,
-          name: "Direct Route Client",
-          email: "client@example.test",
-          phone: "+201000000101",
-          address: "Test address",
-          company: "Test company",
-          notes: null,
-          createdAt: "2026-01-01T00:00:00.000Z",
-        },
+        json: { ...operationalRecords.client, id: 101, name: "Direct Route Client" },
       });
       return;
     }
     if (path === "/api/items/202") {
       await route.fulfill({
-        json: {
-          id: 202,
-          name: "Direct Route Item",
-          code: "TEST-202",
-          description: "Test item",
-          category: "Test category",
-          unitPrice: 12,
-          unit: "piece",
-          weight: null,
-          dimensions: null,
-          createdAt: "2026-01-01T00:00:00.000Z",
-        },
+        json: { ...operationalRecords.item, id: 202, name: "Direct Route Item", code: "TEST-202", category: "Test category" },
       });
       return;
     }
@@ -114,20 +190,12 @@ async function stubApi(page: Page, role: string) {
     if (path === "/api/deliveries/303") {
       await route.fulfill({
         json: {
+          ...operationalRecords.delivery,
           id: 303,
-          trackingNumber: "TEST-303",
           clientId: 101,
           clientName: "Direct Route Client",
-          originAddress: "Origin",
-          destinationAddress: "Destination",
-          status: "pending",
-          totalAmount: 12,
-          notes: null,
-          scheduledDate: "2026-01-01T00:00:00.000Z",
-          deliveredAt: null,
+          receiptId: 404,
           lineItems: [],
-          createdAt: "2026-01-01T00:00:00.000Z",
-          assignedDriverId: null,
         },
       });
       return;
@@ -135,28 +203,35 @@ async function stubApi(page: Page, role: string) {
     if (path === "/api/receipts/404") {
       await route.fulfill({
         json: {
+          ...operationalRecords.receipt,
           id: 404,
-          receiptNumber: "TEST-404",
           deliveryId: 303,
           deliveryIds: [303],
-          trackingNumber: "TEST-303",
           clientId: 101,
           clientName: "Direct Route Client",
-          clientEmail: "client@example.test",
-          clientPhone: "+201000000101",
-          clientAddress: "Test address",
           lineItems: [],
-          subtotal: 12,
-          tax: 0,
-          totalAmount: 12,
-          refundedAmount: 0,
-          netAmount: 12,
-          status: "issued",
-          paidAt: null,
-          notes: null,
-          issuedAt: "2026-01-01T00:00:00.000Z",
         },
       });
+      return;
+    }
+    if (path === "/api/clients/501") {
+      await route.fulfill({ json: operationalRecords.client });
+      return;
+    }
+    if (path === "/api/items/502") {
+      await route.fulfill({ json: operationalRecords.item });
+      return;
+    }
+    if (path === "/api/deliveries/503/proof") {
+      await route.fulfill({ json: null });
+      return;
+    }
+    if (path === "/api/deliveries/503") {
+      await route.fulfill({ json: operationalRecords.delivery });
+      return;
+    }
+    if (path === "/api/receipts/504") {
+      await route.fulfill({ json: operationalRecords.receipt });
       return;
     }
     await route.fulfill({ json: [] });
@@ -216,6 +291,41 @@ test("operational pages load only after staff opens their route", async ({ page 
     await expect(page.locator(".page-enter")).toBeVisible();
     await expect.poll(() => requestedModules.has(moduleName)).toBe(true);
   }
+});
+
+test("operational lists render records and open their detail screens", async ({ page }) => {
+  await stubApi(page, "admin");
+  await signInStaff(page, "admin");
+  await expect(page.locator(".app-shell")).toBeVisible();
+
+  await page.goto("/clients");
+  await expect(page.getByRole("button", { name: /Sample Client/ })).toBeVisible();
+  await page.getByRole("button", { name: /Sample Client/ }).click();
+  await page.getByRole("button", { name: "Full client page" }).click();
+  await expect(page).toHaveURL(/\/clients\/501$/);
+  await expect(page.locator(".page-enter h1")).toContainText("Sample Client");
+
+  await page.goto("/items");
+  await expect(page.getByRole("button", { name: /Sample Item/ })).toBeVisible();
+  await page.getByRole("button", { name: /Sample Item/ }).click();
+  await page.getByRole("button", { name: "Full item page" }).click();
+  await expect(page).toHaveURL(/\/items\/502$/);
+  await expect(page.locator(".page-enter h1")).toContainText("Sample Item");
+
+  await page.goto("/deliveries");
+  await expect(page.getByRole("button", { name: "TEST-303" })).toBeVisible();
+  await page.getByRole("button", { name: "TEST-303" }).click();
+  await expect(page.locator(".shipment-dialog-body")).toContainText("Sample Client");
+  await page.getByRole("button", { name: "Open full details" }).click();
+  await expect(page).toHaveURL(/\/deliveries\/503$/);
+  await expect(page.locator(".page-enter h1")).toHaveText("Shipment details");
+  await expect(page.locator(".page-enter")).toContainText("TEST-303");
+
+  await page.goto("/receipts");
+  await expect(page.getByRole("link", { name: "TEST-404" })).toBeVisible();
+  await page.getByRole("link", { name: "TEST-404" }).click();
+  await expect(page).toHaveURL(/\/receipts\/504$/);
+  await expect(page.locator(".receipt-no")).toHaveText("TEST-404");
 });
 
 test("limited-permission staff cannot open operational detail URLs directly", async ({ page }) => {
