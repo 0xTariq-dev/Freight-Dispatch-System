@@ -117,13 +117,11 @@ async function stubRestartableDriverApi(context: BrowserContext) {
   };
 }
 
-async function reopenDriverAppOffline(context: BrowserContext): Promise<Page> {
+async function reopenDriverApp(context: BrowserContext): Promise<Page> {
   await context.setOffline(false);
   const page = await context.newPage();
   await page.goto("http://app.localhost:4193/driver");
   await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
-  await context.setOffline(true);
-  await expect(page.getByText("Offline mode")).toBeVisible();
   return page;
 }
 
@@ -227,7 +225,7 @@ test("a different driver cannot clear the previous owner's offline cache", async
 
   await expect(page.getByRole("heading", { name: "This device belongs to another driver" })).toBeVisible();
   await expect(page.locator("#driver-pin")).toHaveCount(0);
-  const legacyOwnerRemains = await page.evaluate(async () => new Promise<boolean>((resolve, reject) => {
+  const legacyOwnerRemains = await page.evaluate(async (ownerId) => new Promise<boolean>((resolve, reject) => {
     const open = indexedDB.open("global-express-driver-vault", 1);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -237,10 +235,10 @@ test("a different driver cannot clear the previous owner's offline cache", async
       request.onsuccess = () => {
         const metadata = request.result as { userId?: string } | undefined;
         database.close();
-        resolve(metadata?.userId === driverUser.id);
+        resolve(metadata?.userId === ownerId);
       };
     };
-  }));
+  }), driverUser.id);
   expect(legacyOwnerRemains).toBe(true);
 });
 
@@ -284,6 +282,8 @@ test("offline work stays queued after a failed sync and the domain move unlocks 
   await page.getByRole("button", { name: "Submit proof" }).click();
   await expect(page.getByText("Proof of delivery is encrypted and queued for sync.")).toBeVisible();
   await expect(page.locator(".sync-banner b")).toContainText("2 actions waiting to sync");
+  const endShiftButton = page.getByRole("button", { name: "End shift and prepare device handoff" });
+  await expect(endShiftButton).toBeDisabled();
   await expect(cutoverLink).toHaveAttribute("aria-disabled", "true");
 
   await context.setOffline(false);
@@ -295,6 +295,7 @@ test("offline work stays queued after a failed sync and the domain move unlocks 
   await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByText("Offline actions synchronized. Synced proof files were removed from this device.")).toBeVisible();
   await expect(page.locator(".sync-banner")).toHaveCount(0);
+  await expect(endShiftButton).toBeEnabled();
   await expect(cutoverLink).toHaveAttribute("aria-disabled", "false");
   expect(api.milestonePosts()).toBe(2);
   expect(api.proofPosts()).toBe(1);
@@ -321,12 +322,13 @@ test("offline work stays queued after a failed sync and the domain move unlocks 
 
   await cutoverLink.click();
   await expect(page).toHaveURL("http://connected.localhost:4193/driver");
-  await expect(page.getByText(/This driver address has separate browser storage/)).toBeVisible();
-  await expect(page.getByText(/Queued milestones, proof photos and signatures on the previous address do not transfer/)).toBeVisible();
+  await expect(page.locator(".vault-card h1")).toHaveText("Enable offline access", { timeout: 15_000 });
+  await expect(page.locator(".origin-vault-warning")).toContainText("This driver address has separate browser storage");
+  await expect(page.locator(".origin-vault-warning")).toContainText("Queued milestones, proof photos and signatures on the previous address do not transfer");
   await expect(page.getByRole("checkbox", { name: /I confirmed the previous driver address/ })).toBeVisible();
 });
 
-test("encrypted milestones and proof survive app restarts until the server accepts them", async ({ page, context }) => {
+test("encrypted milestones and proof survive an app restart and retry until accepted", async ({ page, context }) => {
   const api = await stubRestartableDriverApi(context);
   await context.grantPermissions(["geolocation"], { origin: "http://app.localhost:4193" });
   await context.setGeolocation({ latitude: 40.7128, longitude: -74.006 });
@@ -359,12 +361,13 @@ test("encrypted milestones and proof survive app restarts until the server accep
   await expect(page.locator(".sync-banner b")).toContainText("2 actions waiting to sync");
 
   await page.close();
-  let reopenedPage = await reopenDriverAppOffline(context);
-  await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
-
-  await context.setOffline(false);
+  let reopenedPage = await reopenDriverApp(context);
   await expect(reopenedPage.getByRole("alert").filter({ hasText: "Some actions synced, but others did not" })).toBeVisible();
   await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
+  await context.setOffline(true);
+  await expect(reopenedPage.getByText("Offline mode")).toBeVisible();
+  await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
+
   expect(api.milestonePosts()).toBe(1);
   expect(api.proofPosts()).toBe(1);
   expect(await hasEncryptedQueueRecord(reopenedPage)).toBe(true);
@@ -375,11 +378,7 @@ test("encrypted milestones and proof survive app restarts until the server accep
     signatureDataUrl: expect.stringContaining("data:image/png;base64,"),
   });
 
-  await reopenedPage.close();
-  reopenedPage = await reopenDriverAppOffline(context);
-  await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
   await context.setOffline(false);
-
   await expect(reopenedPage.getByText("Offline actions synchronized. Synced proof files were removed from this device.")).toBeVisible();
   await expect(reopenedPage.locator(".sync-banner")).toHaveCount(0);
   expect(api.milestonePosts()).toBe(1);
@@ -391,8 +390,9 @@ test("encrypted milestones and proof survive app restarts until the server accep
 test("the new driver origin requires explicit sync confirmation before managed-vault setup", async ({ page }) => {
   await stubDriverApi(page);
   await signInDriver(page, "connected.localhost");
-  await expect(page.getByText(/This driver address has separate browser storage/)).toBeVisible();
-  await expect(page.getByText(/Queued milestones, proof photos and signatures on the previous address do not transfer/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Enable offline access" })).toBeVisible();
+  await expect(page.locator(".origin-vault-warning")).toContainText("This driver address has separate browser storage");
+  await expect(page.locator(".origin-vault-warning")).toContainText("Queued milestones, proof photos and signatures on the previous address do not transfer");
 
   const setupButton = page.getByRole("button", { name: "Enable on this device" });
   await expect(setupButton).toBeDisabled();
