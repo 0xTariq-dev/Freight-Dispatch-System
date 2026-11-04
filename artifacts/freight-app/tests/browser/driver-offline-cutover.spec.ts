@@ -311,6 +311,23 @@ test("driver install options explain when the browser cannot install the app", a
   await expect(page.getByText(/This browser does not offer app installation/)).toBeVisible();
 });
 
+test("iOS Safari receives Add to Home Screen installation guidance", async ({ page }) => {
+  await stubDriverApi(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
+    });
+  });
+  await signInDriver(page, "app.localhost");
+  await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
+  await page.getByRole("button", { name: "Enable on this device" }).click();
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Install driver app" }).click();
+  await expect(page.getByText(/In Safari, tap Share, then choose “Add to Home Screen”/)).toBeVisible();
+});
+
 test("driver workspace fits phone, tablet and desktop widths in RTL", async ({ page }) => {
   await stubDriverApi(page);
   await page.addInitScript(() => localStorage.setItem("freight-locale", "ar"));
@@ -537,6 +554,7 @@ test("encrypted milestones and proof survive an app restart and retry until acce
 
   await page.close();
   let reopenedPage = await reopenDriverApp(context);
+  await expect(reopenedPage.getByText("GE-OFFLINE-73")).toBeVisible();
   await expect(reopenedPage.getByRole("alert").filter({ hasText: "Some actions synced, but others did not" })).toBeVisible();
   await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
   await context.setOffline(true);
