@@ -303,6 +303,7 @@ function AuthenticatedRoutes() {
 function LoginPage() {
   const { direction, locale } = useLanguage();
   const auth = useAuth();
+  const [, setLocation] = useLocation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -319,8 +320,10 @@ function LoginPage() {
         try { const body = await response.json(); message = body.error || message; } catch { /* API returned no message */ }
         throw new Error(message);
       }
-      const payload = await response.json() as { user?: { role?: string } };
-      window.location.assign(getRoleLandingHref(payload.user?.role));
+      const payload = await response.json() as { user?: AuthUser };
+      if (!payload.user) throw new Error('The sign-in response did not include a user account.');
+      auth.authenticate(payload.user);
+      setLocation(getRoleLandingHref(payload.user.role));
     } catch (err) { setError(err instanceof Error ? err.message : 'حدث خطأ غير متوقع'); setBusy(false); }
   }
   return <LocalizedTree><main className="login-page" dir={direction}>

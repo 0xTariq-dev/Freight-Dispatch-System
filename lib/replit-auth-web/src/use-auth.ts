@@ -7,6 +7,7 @@ interface AuthState {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  authenticate: (user: AuthUser) => void;
   login: () => void;
   logout: () => void;
 }
@@ -47,6 +48,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.location.href = "/api/login";
   }, []);
 
+  const authenticate = useCallback((authenticatedUser: AuthUser) => {
+    setUser(authenticatedUser);
+    setIsLoading(false);
+  }, []);
+
   const logout = useCallback(() => {
     window.location.href = "/api/logout";
   }, []);
@@ -55,9 +61,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user,
     isLoading,
     isAuthenticated: !!user,
+    authenticate,
     login,
     logout,
-  }), [user, isLoading, login, logout]);
+  }), [user, isLoading, authenticate, login, logout]);
 
   return createElement(AuthContext.Provider, { value }, children);
 }

@@ -73,14 +73,13 @@ The portals may have different workflows and navigation, but they must still loo
 
 ### Stage 1 — Stabilize permissions, audit history, and server-backed actions
 
-**Status: In progress — cache, assignment-recovery, and audit-query mitigations are implemented; authenticated-flow verification remains.**
+**Status: In progress — auth, assignment, and audit mitigations are implemented; authenticated-flow verification remains blocked by local browser checks.**
 
 Resolve issues that can deny access incorrectly, hide or lose operational changes, or make administrative history unreliable.
 
-- [ ] **Permission state intermittently denies module access to an admin.** The auth-user request now bypasses browser caching and returns `Cache-Control: no-store`; verify the signed-in admin path no longer sees stale role/permission state.
+- [ ] **Permission state intermittently denies module access to an admin.** The auth-user response is `Cache-Control: no-store`, and auth state is shared across the app instead of being fetched independently by each hook. Local browser checks reach the initial admin landing, but an operations-role route still remains on the workspace-loading state; verify role and permission navigation after fixing that flow.
 - [ ] **Audit history is slow and fails to load.** The unfiltered count no longer joins user rows; audit responses are non-cacheable and log query duration without search terms. Verify performance and failure recovery with existing history.
-- [ ] **Driver assignment confirmation can fail after a saved update.** The UI now refreshes the delivery after an ambiguous response, confirms a persisted assignment, and disables unchanged submissions; repeated assignment of the same driver is a server-side no-op. Verify with a real staff session.
-- [ ] **Driver assignment reports a brief “Failed to fetch” error, then appears assigned later.** Determine whether the write succeeds despite a client timeout or response failure. Make the result unambiguous, prevent accidental duplicate assignments, and make retry behavior safe.
+- [ ] **Driver assignment confirmation can fail after a saved update.** The UI now refreshes the delivery after an ambiguous response, confirms a persisted assignment, and disables unchanged submissions; repeated assignment of the same driver is a server-side no-op. Verify with a real staff session and test a failed response followed by a retry.
 
 **Stage exit checks**
 
@@ -90,7 +89,7 @@ Resolve issues that can deny access incorrectly, hide or lose operational change
 
 ### Stage 2 — Make driver mode safe and installable
 
-**Status: In progress — bank statement format guidance is now shown before import; customer notification routing remains.**
+**Status: In progress — install-prompt feedback and installed-state detection are implemented; vault access and real-browser verification remain.**
 
 Clarify the PIN-protected local-data behavior, correct the admin experience, and make the driver install flow work.
 
@@ -107,11 +106,11 @@ Clarify the PIN-protected local-data behavior, correct the admin experience, and
 
 ### Stage 3 — Clarify financial imports and use in-app notifications
 
-**Status: Not started**
+**Status: In progress — the statement format is documented before import; row-level validation and notification routing remain.**
 
 Make bank-statement requirements understandable before upload and stop expected dummy-address failures from appearing as email-service errors.
 
-- [ ] **Bank-statement upload does not explain the required statement fields.** Show the accepted file format, required columns/fields, date and amount expectations, and a sample or template before upload. Validate the file with actionable field-level errors.
+- [~] **Bank-statement upload does not explain the required statement fields.** The import screen now lists required `date`, `amount`, and `reference` columns, accepted aliases, optional fields, default currency, row limits, and a sample header. Validate actual files with actionable field-level errors.
 - [ ] **Email sending fails repeatedly for example customer addresses.** Treat these addresses as demo data; route the relevant user-facing updates through the app's in-app notification experience instead of attempting email delivery to dummy addresses.
 - [ ] **Notifications are inconsistent with the app toast.** Standardize transient success, error, warning, and action feedback on the established app toast, respecting app direction and avoiding duplicate/conflicting alerts.
 
@@ -187,3 +186,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | 2026-11-04 | The user approved closing the queued-delivery cutover task using the passing local browser tests while deferring canonical-host and installed-PWA verification. The local tests use simulated origins and mocked APIs; no live sign-in, real-device PWA launch, or production offline capture is claimed. |
 | 2026-11-04 | The user confirmed the Replit published domain is sufficient; a custom domain is optional. The queued-delivery persistence and live-host cutover verification tasks, plus the operational-list filtering verification task, were merged. The current path-based implementation passes typechecks, API security tests, and 13 targeted browser tests. The production driver cutover target still points at `globalship.qd.je`; align it with the host chosen for production before relying on the cutover link. |
 | 2026-11-04 | The user changed the canonical host to `global-express.replit.app`; the workspace configuration now matches. Added no-cache behavior for signed-in user data, assignment confirmation after ambiguous responses, idempotent unchanged assignments, and an audit query optimization with duration logging. The reconciliation UI now documents required CSV columns, accepted aliases, optional fields, and row limits. Freight-app and API typechecks pass; all 12 API security tests pass. Live authenticated-flow and audit-performance checks remain open. |
+| 2026-11-04 | Updated shared auth state and local sign-in navigation; added install-prompt result feedback and installed-app detection. Typechecks, both builds, and all 12 API security tests pass. Local browser checks still stall on an operations-role route and do not verify the new-origin driver warning, so permissions and cutover remain open. Statement field guidance is present, but row-level CSV validation is not complete. |
