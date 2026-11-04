@@ -19,7 +19,6 @@ type VaultMetadata = {
   userId: string;
   mode?: 'managed';
   deviceKey?: CryptoKey;
-  salt?: ArrayBuffer;
   verifier: EncryptedRecord;
   lastOnlineAt: number;
 };
@@ -36,7 +35,6 @@ const RECORD_STORE = 'records';
 const OFFLINE_AUTH_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_QUEUED_ACTIONS = 30;
 const MAX_QUEUED_BYTES = 30_000_000;
-const PBKDF2_ITERATIONS = 310_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 let unlockedKey: CryptoKey | null = null;
@@ -79,17 +77,6 @@ async function saveMetadata(database: IDBDatabase, metadata: VaultMetadata): Pro
     transaction.onerror = () => reject(new Error('Unable to update offline driver settings'));
     transaction.onabort = () => reject(new Error('Unable to update offline driver settings'));
   });
-}
-
-async function deriveKey(pin: string, salt: ArrayBuffer): Promise<CryptoKey> {
-  const material = await crypto.subtle.importKey('raw', encoder.encode(pin), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-    material,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
-  );
 }
 
 async function encryptRecord(key: CryptoKey, recordKey: string, value: unknown): Promise<EncryptedRecord> {
@@ -169,6 +156,32 @@ export async function getDriverVaultStatus(): Promise<DriverVaultStatus | null> 
   }
 }
 
+export async function clearLegacyPinDriverVault(userId: string): Promise<void> {
+  if (!userId) throw new Error('A signed-in driver account is required');
+  const database = await openVault();
+  try {
+    const metadata = await readMetadata(database);
+    if (!metadata) return;
+    if (metadata.userId !== userId) {
+      throw new Error('This device still contains another driver’s offline data. That driver must sign in before its old local cache can be cleared.');
+    }
+    if (metadata.deviceKey) {
+      throw new Error('The managed offline vault is active and cannot be cleared by legacy cleanup.');
+    }
+    const transaction = database.transaction([METADATA_STORE, RECORD_STORE], 'readwrite');
+    transaction.objectStore(METADATA_STORE).clear();
+    transaction.objectStore(RECORD_STORE).clear();
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(new Error('Unable to clear the old PIN-protected offline cache'));
+      transaction.onabort = () => reject(new Error('Unable to clear the old PIN-protected offline cache'));
+    });
+    lockDriverVault();
+  } finally {
+    database.close();
+  }
+}
+
 export function isDriverVaultUnlocked(userId?: string): boolean {
   return Boolean(unlockedKey && (!userId || unlockedUserId === userId));
 }
@@ -190,9 +203,7 @@ export async function initializeManagedDriverVault(userId: string): Promise<void
       throw new Error('This device still contains another driver’s offline data. The previous driver must sync and end their session before handoff.');
     }
     if (existing) {
-      throw new Error(existing.deviceKey
-        ? 'This device already has a managed offline vault.'
-        : 'Enter the existing PIN once to migrate this offline vault safely.');
+      throw new Error('This device already has offline vault data. Reload the workspace before trying again.');
     }
     const key = await createManagedKey();
     const lastOnlineAt = Date.now();
@@ -212,45 +223,6 @@ export async function initializeManagedDriverVault(userId: string): Promise<void
   }
 }
 
-async function migrateLegacyVault(
-  database: IDBDatabase,
-  metadata: VaultMetadata,
-  legacyKey: CryptoKey,
-  userId: string,
-): Promise<CryptoKey> {
-  const recordsTransaction = database.transaction(RECORD_STORE, 'readonly');
-  const records = await requestResult(recordsTransaction.objectStore(RECORD_STORE).getAll()) as EncryptedRecord[];
-  const decodedRecords = await Promise.all(records.map(async (record) => ({
-    key: record.key,
-    value: await decryptRecord<unknown>(legacyKey, record),
-  })));
-
-  const deviceKey = await createManagedKey();
-  const migratedRecords = await Promise.all(decodedRecords.map(({ key, value }) => encryptRecord(deviceKey, key, value)));
-  const lastOnlineAt = Date.now();
-  const verifier = await encryptRecord(deviceKey, 'verifier', { version: 1, userId, lastOnlineAt });
-
-  // Replace all encrypted records and metadata in one IndexedDB transaction.
-  // If any write fails, the old PIN-protected vault remains intact.
-  const transaction = database.transaction([METADATA_STORE, RECORD_STORE], 'readwrite');
-  const recordsStore = transaction.objectStore(RECORD_STORE);
-  migratedRecords.forEach((record) => recordsStore.put(record));
-  transaction.objectStore(METADATA_STORE).put({
-    ...metadata,
-    mode: 'managed',
-    deviceKey,
-    salt: undefined,
-    verifier,
-    lastOnlineAt,
-  } satisfies VaultMetadata);
-  await new Promise<void>((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(new Error('Unable to migrate this device’s offline vault'));
-    transaction.onabort = () => reject(new Error('Unable to migrate this device’s offline vault'));
-  });
-  return deviceKey;
-}
-
 export async function unlockManagedDriverVault(
   userId: string,
   allowExpiredAfterOnlineValidation = false,
@@ -264,27 +236,6 @@ export async function unlockManagedDriverVault(
     if (verifier.version !== 1 || verifier.userId !== userId || !Number.isFinite(verifier.lastOnlineAt)
       || (!allowExpiredAfterOnlineValidation && (age < -5 * 60_000 || age > OFFLINE_AUTH_MAX_AGE_MS))) return false;
     unlockedKey = metadata.deviceKey;
-    unlockedUserId = userId;
-    return true;
-  } catch {
-    return false;
-  } finally {
-    database.close();
-  }
-}
-
-export async function unlockDriverVault(pin: string, userId: string, allowExpiredAfterOnlineValidation = false): Promise<boolean> {
-  const database = await openVault();
-  try {
-    const metadata = await readMetadata(database);
-    if (!metadata || metadata.userId !== userId || metadata.deviceKey || !metadata.salt) return false;
-    const key = await deriveKey(pin, metadata.salt);
-    const verifier = await decryptRecord<{ version: number; userId: string; lastOnlineAt: number }>(key, metadata.verifier);
-    const age = Date.now() - verifier.lastOnlineAt;
-    if (verifier.version !== 1 || verifier.userId !== userId || !Number.isFinite(verifier.lastOnlineAt)
-      || (!allowExpiredAfterOnlineValidation && (age < -5 * 60_000 || age > OFFLINE_AUTH_MAX_AGE_MS))) return false;
-    const managedKey = await migrateLegacyVault(database, metadata, key, userId);
-    unlockedKey = managedKey;
     unlockedUserId = userId;
     return true;
   } catch {

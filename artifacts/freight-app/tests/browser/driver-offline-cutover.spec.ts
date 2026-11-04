@@ -24,7 +24,7 @@ const workspace = {
   }],
 };
 
-async function stubDriverApi(page: Page) {
+async function stubDriverApi(page: Page, apiUser = driverUser) {
   let failNextMilestone = true;
   let milestonePosts = 0;
   let proofPosts = 0;
@@ -35,11 +35,11 @@ async function stubDriverApi(page: Page) {
     const path = new URL(request.url()).pathname;
 
     if (path === "/api/auth/local/login" && request.method() === "POST") {
-      await route.fulfill({ json: { user: driverUser } });
+      await route.fulfill({ json: { user: apiUser } });
       return;
     }
     if (path === "/api/auth/user") {
-      await route.fulfill({ json: { user: driverUser } });
+      await route.fulfill({ json: { user: apiUser } });
       return;
     }
     if (path === "/api/driver/workspace") {
@@ -121,11 +121,9 @@ async function reopenDriverAppOffline(context: BrowserContext): Promise<Page> {
   await context.setOffline(false);
   const page = await context.newPage();
   await page.goto("http://app.localhost:4193/driver");
-  await expect(page.getByRole("heading", { name: "Unlock your driver workspace" })).toBeVisible();
-  await context.setOffline(true);
-  await page.locator("#driver-pin").fill("123456");
-  await page.getByRole("button", { name: "Unlock workspace" }).click();
   await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByText("Offline mode")).toBeVisible();
   return page;
 }
 
@@ -158,18 +156,106 @@ async function signInDriver(page: Page, host: string) {
   await expect(page.locator(".driver-app")).toBeVisible();
 }
 
+async function seedLegacyPinVault(page: Page, userId: string) {
+  await page.evaluate((ownerId) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("global-express-driver-vault", 1);
+    open.onupgradeneeded = () => {
+      const database = open.result;
+      if (!database.objectStoreNames.contains("metadata")) database.createObjectStore("metadata", { keyPath: "key" });
+      if (!database.objectStoreNames.contains("records")) database.createObjectStore("records", { keyPath: "key" });
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      const transaction = database.transaction(["metadata", "records"], "readwrite");
+      transaction.objectStore("metadata").put({
+        key: "metadata",
+        userId: ownerId,
+        salt: new Uint8Array(16).buffer,
+        verifier: { key: "verifier", iv: new Uint8Array(12).buffer, ciphertext: new Uint8Array([1]).buffer },
+        lastOnlineAt: Date.now(),
+      });
+      transaction.objectStore("records").put({
+        key: "queue",
+        iv: new Uint8Array(12).buffer,
+        ciphertext: new Uint8Array([1]).buffer,
+      });
+      transaction.oncomplete = () => { database.close(); resolve(); };
+      transaction.onerror = () => reject(transaction.error);
+    };
+  }), userId);
+}
+
+test("the synced legacy PIN cache is cleared for its owner and replaced with device-managed access", async ({ page }) => {
+  await stubDriverApi(page);
+  await page.goto("http://app.localhost:4193/login");
+  await seedLegacyPinVault(page, driverUser.id);
+  await page.getByTestId("input-username").fill("driver");
+  await page.getByTestId("input-password").fill("fake-test-password");
+  await page.getByTestId("button-local-login").click();
+
+  await expect(page.getByText(/old PIN-protected local cache was cleared after online validation/)).toBeVisible();
+  await expect(page.locator("#driver-pin")).toHaveCount(0);
+  await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
+  await page.getByRole("button", { name: "Enable on this device" }).click();
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+
+  const managedKeyStored = await page.evaluate(async () => new Promise<boolean>((resolve, reject) => {
+    const open = indexedDB.open("global-express-driver-vault", 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      const request = database.transaction("metadata", "readonly").objectStore("metadata").get("metadata");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const result = request.result as { deviceKey?: CryptoKey } | undefined;
+        database.close();
+        resolve(Boolean(result?.deviceKey));
+      };
+    };
+  }));
+  expect(managedKeyStored).toBe(true);
+});
+
+test("a different driver cannot clear the previous owner's offline cache", async ({ page }) => {
+  await stubDriverApi(page, { ...driverUser, id: "another-driver-test" });
+  await page.goto("http://app.localhost:4193/login");
+  await seedLegacyPinVault(page, driverUser.id);
+  await page.getByTestId("input-username").fill("driver");
+  await page.getByTestId("input-password").fill("fake-test-password");
+  await page.getByTestId("button-local-login").click();
+
+  await expect(page.getByRole("heading", { name: "This device belongs to another driver" })).toBeVisible();
+  await expect(page.locator("#driver-pin")).toHaveCount(0);
+  const legacyOwnerRemains = await page.evaluate(async () => new Promise<boolean>((resolve, reject) => {
+    const open = indexedDB.open("global-express-driver-vault", 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      const request = database.transaction("metadata", "readonly").objectStore("metadata").get("metadata");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const metadata = request.result as { userId?: string } | undefined;
+        database.close();
+        resolve(metadata?.userId === driverUser.id);
+      };
+    };
+  }));
+  expect(legacyOwnerRemains).toBe(true);
+});
+
 test("offline work stays queued after a failed sync and the domain move unlocks only after cleanup", async ({ page, context }) => {
   const api = await stubDriverApi(page);
   await context.grantPermissions(["geolocation"], { origin: "http://app.localhost:4193" });
   await context.setGeolocation({ latitude: 40.7128, longitude: -74.006 });
   await signInDriver(page, "app.localhost");
 
-  await expect(page.getByText("Create a 6–12 digit PIN. Assigned active shipments will be stored encrypted on this device.")).toBeVisible();
-  const setupButton = page.getByRole("button", { name: "Create encrypted vault" });
+  await expect(page.getByText(/This device creates its own encryption key/)).toBeVisible();
+  await expect(page.locator("#driver-pin")).toHaveCount(0);
+  const setupButton = page.getByRole("button", { name: "Enable on this device" });
   await expect(setupButton).toBeDisabled();
   await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
   await expect(setupButton).toBeEnabled();
-  await page.locator("#driver-pin").fill("123456");
   await setupButton.click();
 
   await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
@@ -247,8 +333,8 @@ test("encrypted milestones and proof survive app restarts until the server accep
   await signInDriver(page, "app.localhost");
 
   await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
-  await page.locator("#driver-pin").fill("123456");
-  await page.getByRole("button", { name: "Create encrypted vault" }).click();
+  await expect(page.locator("#driver-pin")).toHaveCount(0);
+  await page.getByRole("button", { name: "Enable on this device" }).click();
   await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
 
   await context.setOffline(true);
@@ -274,7 +360,7 @@ test("encrypted milestones and proof survive app restarts until the server accep
 
   await page.close();
   let reopenedPage = await reopenDriverAppOffline(context);
-  await expect(reopenedPage.locator(".sync-banner b")).toContainText("2 actions waiting to sync");
+  await expect(reopenedPage.locator(".sync-banner b")).toContainText("1 action waiting to sync");
 
   await context.setOffline(false);
   await expect(reopenedPage.getByRole("alert").filter({ hasText: "Some actions synced, but others did not" })).toBeVisible();
@@ -302,15 +388,15 @@ test("encrypted milestones and proof survive app restarts until the server accep
   expect(await hasEncryptedQueueRecord(reopenedPage)).toBe(false);
 });
 
-test("the new driver origin requires explicit sync confirmation before PIN-vault setup", async ({ page }) => {
+test("the new driver origin requires explicit sync confirmation before managed-vault setup", async ({ page }) => {
   await stubDriverApi(page);
   await signInDriver(page, "connected.localhost");
   await expect(page.getByText(/This driver address has separate browser storage/)).toBeVisible();
   await expect(page.getByText(/Queued milestones, proof photos and signatures on the previous address do not transfer/)).toBeVisible();
 
-  const setupButton = page.getByRole("button", { name: "Create encrypted vault" });
+  const setupButton = page.getByRole("button", { name: "Enable on this device" });
   await expect(setupButton).toBeDisabled();
-  await page.locator("#driver-pin").fill("123456");
+  await expect(page.locator("#driver-pin")).toHaveCount(0);
   await expect(setupButton).toBeDisabled();
   await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
   await expect(setupButton).toBeEnabled();

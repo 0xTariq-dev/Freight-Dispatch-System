@@ -49,7 +49,7 @@ The portals may have different workflows and navigation, but they must still loo
 
 - A custom domain is optional. If one is connected in Replit Publishing → Domains, it serves the same portal paths; no portal-specific subdomains are required.
 - Define sign-in, session-cookie, callback, CORS, and CSRF behavior for each connected host without using hostnames to select portals or broadening access unnecessarily.
-- **Implemented — offline-data cutover guard.** The old driver origin keeps its queue and proof media until sync finishes and blocks the move link while queued actions remain. The destination explains that encrypted browser data does not transfer and requires drivers to confirm the previous queue is clear (or that they have no old offline workspace) before setting up a new PIN vault. Failed and partial syncs keep unsent actions and proof media for retry. The configured cutover target must be a live host; a custom domain is not required.
+- **Implemented — offline-data cutover guard.** The old driver origin keeps its queue and proof media until sync finishes and blocks the move link while queued actions remain. The destination explains that encrypted browser data does not transfer and requires drivers to confirm the previous queue is clear (or that they have no old offline workspace) before enabling a device-managed vault. Failed and partial syncs keep unsent actions and proof media for retry. The configured cutover target must be a live host; a custom domain is not required.
 - Before removing staff-side proof capture, confirm the driver portal supports all required proof fields and reliably syncs proof before a shipment can be marked delivered. Retain the staff-side admin correction path with its reason and audit record.
 - Inventory internal links, saved bookmarks, and user guidance that depend on current routes. Because redirects were declined, update them before removing the old paths.
 - Confirm the landing behavior for accounts that carry more than one built-in portal role. Custom staff roles land in the staff app by default; only driver-role accounts enter the driver portal directly.
@@ -89,19 +89,20 @@ Resolve issues that can deny access incorrectly, hide or lose operational change
 
 ### Stage 2 — Make driver mode safe and installable
 
-**Status: In progress — install-prompt feedback and installed-state detection are implemented; vault access and real-browser verification remain.**
+**Status: In progress — install-prompt feedback and device-managed vault access are implemented; real-browser verification remains.**
 
-Clarify the PIN-protected local-data behavior, correct the admin experience, and make the driver install flow work.
+Remove driver-created PINs from local offline data, correct the admin experience, and make the driver install flow work.
 
-- [ ] **Driver workspace asks admin accounts for a vault password.** Identify why the driver flow invokes the vault prompt for an admin and define which users and actions actually require it.
-- [ ] **PIN setup is followed by an ambiguous assignment failure.** Coordinate this with the server-action issue in Stage 1 and ensure PIN setup does not leave users uncertain about whether work was saved.
-- [ ] **Document and implement lost-PIN recovery for local data.** Determine what happens to encrypted or cached data, what can be recovered, and what must be cleared or re-synced. Explain the consequences before destructive recovery steps.
+- [x] **Remove PIN prompts from the driver workspace.** Offline access now uses a device-managed key; no driver-created PIN is requested.
+- [ ] **Verify device-managed vault setup does not cause an ambiguous assignment failure.** Confirm setup and assignment mutations remain independently reported and retry-safe.
+- [x] **Remove legacy PIN recovery.** After online validation, the matching driver's obsolete local PIN cache is cleared; synced server records remain unchanged. Another driver's vault is preserved until that driver signs in and completes handoff.
 - [ ] **Driver-mode install button does not work.** Diagnose installability and browser/platform behavior; make the install action work where supported and explain when installation is unavailable.
 
 **Stage exit checks**
 
-- Admins are not asked for an unrelated vault credential during routine driver-workspace use.
-- Lost-PIN behavior is explicit, safe, and tested; recovery does not silently expose protected local data.
+- Drivers and admins do not create or enter a PIN for offline access.
+- The obsolete local PIN cache is cleared only after online validation and only for its owning driver; server data remains intact.
+- A different driver's offline vault is preserved, and device handoff remains blocked until queued work syncs.
 - Driver mode can be installed on supported browsers/devices, with a clear fallback where installation is unsupported.
 
 ### Stage 3 — Clarify financial imports and use in-app notifications
@@ -127,7 +128,7 @@ Make bank-statement requirements understandable before upload and stop expected 
 Make the existing staff, driver, and customer experiences feel like parts of one product while keeping their purpose and access boundaries clear.
 
 - [x] **Implement the portal routing foundation.** Path-based staff `/`, driver `/driver`, and customer `/portal` entry points select their own shells on any trusted connected host; driver-role users land at `/driver`, custom staff roles remain in staff, and admins have an explicit staff/driver switch.
-- [x] **Protect queued driver work during origin changes.** Detect queued milestone updates and proof media on the old origin, block its cutover link until the queue is empty, explain origin-specific vault storage on the new origin, and require explicit confirmation before new-vault setup.
+- [x] **Protect queued driver work during origin changes.** Detect queued milestone updates and proof media on the old origin, block its cutover link until the queue is empty, explain origin-specific vault storage on the new origin, and require explicit confirmation before device-managed vault setup.
 - [x] **Point the driver cutover link at the chosen live host.** `PORTAL_CANONICAL_HOST=global-express.replit.app` matches the published Replit host; a custom domain is optional. Live sign-in and installed-PWA reinitialization remain part of release verification.
 - [x] **Separate shipment assignment and proof responsibilities in code.** Staff with delivery-manage access assign active shipments from shipment details; driver workspace assignment controls are removed. Milestones and first proof submission are driver-only; staff can view proof and admins can make audited, reason-required corrections. End-to-end operation still needs a signed-in driver/admin verification pass after portal domains are mapped.
 - [ ] **Apply and verify the shared UI and design-language rules across all portals.** The driver workspace now uses app theme tokens and responsive/logical styling; customer and staff screens still need a full visual pass across themes, directions, and device sizes.
@@ -152,7 +153,7 @@ Make the existing staff, driver, and customer experiences feel like parts of one
 Address the broader visual and interaction defects found during hands-on use and verify the app end to end.
 
 - [ ] **Additional UI glitches remain undiscovered.** Conduct a systematic pass across desktop and mobile, light and dark themes, RTL and LTR, empty/loading/error states, and staff/driver/customer workflows. Add each confirmed defect to this tracker.
-- [ ] **Regression and production-readiness verification.** Verify the repaired permission, assignment, PIN recovery, install, statement import, audit, notification, and portal-navigation flows. Run the project's relevant type checks, tests, and production build checks.
+- [ ] **Regression and production-readiness verification.** Verify the repaired permission, assignment, device-managed offline access and handoff, install, statement import, audit, notification, and portal-navigation flows. Run the project's relevant type checks, tests, and production build checks.
 
 **Stage exit checks**
 

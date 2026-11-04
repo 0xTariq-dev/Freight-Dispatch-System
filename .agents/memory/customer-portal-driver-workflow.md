@@ -20,7 +20,7 @@ description: Confirmed product choices for customer shipment visibility and driv
 - Route failed-delivery reports to both the shipment timeline and exception queue.
 - Keep GPS coordinates staff-only for 30 days. If GPS is unavailable, allow a reasoned override.
 - Cache assigned active shipments only, auto-sync queued actions when online, and remove offline proof files after successful sync.
-- Avoid driver-created PINs for offline data; evaluate device-managed or platform-based unlock instead.
+- Use a device-managed, non-extractable key for offline data instead of driver-created PINs. After online validation, clear same-owner legacy PIN caches; do not offer PIN recovery.
 - Before moving the driver PWA to its new origin, require queued work to sync; drivers must initialize offline access again because browser storage is origin-specific.
 - Keep staff sessions host-only and use them across staff and driver paths on the current host. Customer sign-in remains a separate session; customer API endpoints must not load a staff session.
 - Reject API requests from hosts not listed in Replit's connected-domain environment; paths select the portal API boundary only after the host is trusted.
@@ -31,8 +31,8 @@ description: Confirmed product choices for customer shipment visibility and driv
 
 ## Driver offline-vault direction
 
-Avoid requiring each driver to create and remember a PIN for local offline data. Prefer a device-managed unlock or a supported platform authenticator, with a safe handoff process for shared devices.
+Use a device-managed, non-extractable encryption key; do not ask drivers to create, remember, or recover a PIN. After online validation for the matching driver, clear the obsolete PIN-protected local cache and initialize a new managed vault. Keep another driver's cache untouched until that driver signs in, syncs queued work, and ends the shift.
 
-**Why:** The user considers per-driver PINs a recovery and data-loss risk, especially when a PIN is forgotten or a device is handed to another driver.
+**Why:** The user confirmed the previous PIN-protected offline data has been synced and authorized removing PIN recovery. Per-driver PINs were considered a recovery and data-loss risk, especially when forgotten or when devices change hands.
 
-**How to apply:** Do not add a PIN reset that clears the vault without an explicit, informed handoff/recovery policy. Any design must preserve unsynced work during driver changes; explain that device loss before sync can still lose offline-only updates.
+**How to apply:** Keep the handoff guarded by online sync and an empty queue. Synced server records must remain unchanged when clearing the old local cache. Explain that device loss before sync can still lose offline-only updates, and that the managed browser key relies on the device's screen lock rather than hardware-backed protection.

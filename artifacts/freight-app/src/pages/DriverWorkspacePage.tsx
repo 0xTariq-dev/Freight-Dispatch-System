@@ -11,9 +11,9 @@ import type { DriverOfflineAction } from '@/lib/driver-offline-vault';
 import type { DriverMilestoneRequestMilestoneKey, DriverProofRequest, DriverWorkspaceShipment, SaveDeliveryProofRequestSignatureSource } from '@workspace/api-client-react';
 import {
   cacheDriverWorkspace, enqueueDriverAction, getCachedDriverWorkspace,
-  clearDriverVaultForHandoff, getDriverVaultStatus, getPendingDriverActions, initializeManagedDriverVault,
+  clearDriverVaultForHandoff, clearLegacyPinDriverVault, getDriverVaultStatus, getPendingDriverActions, initializeManagedDriverVault,
   isDriverVaultUnlocked, isDriverVaultWithinOfflineWindow, lockDriverVault, markDriverVaultOnline,
-  removeSyncedDriverAction, unlockDriverVault, unlockManagedDriverVault,
+  removeSyncedDriverAction, unlockManagedDriverVault,
 } from '@/lib/driver-offline-vault';
 import { ArrowRight, Check, CircleAlert, Cloud, CloudOff, Download, LayoutDashboard, LocateFixed, LockKeyhole, LogOut, PackageCheck, Phone, Radio, RefreshCw, ShieldCheck, Smartphone, Truck, UnlockKeyhole } from 'lucide-react';
 import './driver-workspace.css';
@@ -58,10 +58,10 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   proofSyncRef.current = proofMutation.mutateAsync;
   failureSyncRef.current = failureMutation.mutateAsync;
   const [unlocked, setUnlocked] = useState(() => isDriverVaultUnlocked(userId));
-  const [pin, setPin] = useState('');
-  const [pinMode, setPinMode] = useState<'initialize' | 'legacy' | 'handoff' | 'expired'>('initialize');
+  const [pinMode, setPinMode] = useState<'initialize' | 'handoff' | 'expired'>('initialize');
   const [vaultStatusLoading, setVaultStatusLoading] = useState(true);
   const [endingShift, setEndingShift] = useState(false);
+  const [legacyCacheCleared, setLegacyCacheCleared] = useState(false);
   const [cached, setCached] = useState<CachedWorkspace | null>(null);
   const [pending, setPending] = useState<DriverOfflineAction[]>([]);
   const [vaultQueueLoaded, setVaultQueueLoaded] = useState(false);
@@ -70,7 +70,6 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const [offline, setOffline] = useState(!navigator.onLine);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [handoffOwner, setHandoffOwner] = useState<string | null>(null);
   const [selected, setSelected] = useState<DriverWorkspaceShipment | null>(null);
   const [gpsReason, setGpsReason] = useState('');
   const [notes, setNotes] = useState('');
@@ -106,29 +105,34 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
         if (cancelled) return;
         if (!status) {
           setUnlocked(false);
-          setHandoffOwner(null);
           setConfirmNewOriginVault(false);
           setPinMode('initialize');
           return;
         }
         if (status.userId !== userId) {
           setUnlocked(false);
-          setHandoffOwner(status.userId);
           setPinMode('handoff');
           return;
         }
-        setHandoffOwner(null);
         if (status.mode === 'legacy-pin') {
           setUnlocked(false);
-          setPinMode('legacy');
+          if (!canInitializeVault) {
+            setPinMode('expired');
+            setError(t('Connect and load this driver’s assignments online before replacing the old local PIN cache. Server records are unchanged.', 'اتصل بالإنترنت وحمّل تعيينات هذا السائق قبل استبدال الذاكرة المحلية القديمة المحمية برمز PIN. لم تتغير سجلات الخادم.'));
+            return;
+          }
+          await clearLegacyPinDriverVault(userId);
+          if (cancelled) return;
+          setLegacyCacheCleared(true);
+          setConfirmNewOriginVault(false);
+          setPinMode('initialize');
           return;
         }
         if (isDriverVaultUnlocked(userId)) {
           setUnlocked(true);
           return;
         }
-        const onlineSession = authenticated && navigator.onLine;
-        const opened = await unlockManagedDriverVault(userId, onlineSession);
+        const opened = await unlockManagedDriverVault(userId, canInitializeVault);
         if (cancelled) {
           if (opened) lockDriverVault();
           return;
@@ -151,7 +155,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
       }
     })();
     return () => { cancelled = true; };
-  }, [userId, authenticated, t]);
+  }, [userId, authenticated, canInitializeVault, t]);
   useEffect(() => {
     const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
     setAppInstalled(window.matchMedia('(display-mode: standalone)').matches || standaloneNavigator.standalone === true);
@@ -290,24 +294,17 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     try {
       if (pinMode === 'handoff') return;
       if (pinMode === 'expired') {
-        throw new Error(t('Sign in online to refresh offline access. Your saved data has not been cleared.', 'سجّل الدخول عبر الإنترنت لتجديد الوصول دون اتصال. لم تُحذف بياناتك المحفوظة.'));
+        throw new Error(t('Sign in online to refresh device-managed access. Your saved server data is unchanged.', 'سجّل الدخول عبر الإنترنت لتجديد الوصول المُدار على الجهاز. لم تتغير بيانات الخادم المحفوظة.'));
       }
-      if (pinMode === 'initialize') {
-        if (!canInitializeVault || !confirmNewOriginVault) {
-          throw new Error(t('Load your assignments online and confirm that the previous device queue is clear first.', 'حمّل تعييناتك عبر الإنترنت وأكّد خلو قائمة الانتظار السابقة أولًا.'));
-        }
-        await initializeManagedDriverVault(userId);
-      } else {
-        const allowExpiredAfterOnlineValidation = authenticated && !offline && !offlineOnly;
-        const success = await unlockDriverVault(pin, userId, allowExpiredAfterOnlineValidation);
-        if (!success) throw new Error(t('That existing PIN could not open this vault. Its encrypted data has been left untouched.', 'تعذّر فتح هذه الخزنة بالرمز الحالي. تُركت بياناتها المشفّرة دون تغيير.'));
-        setMessage(t('Vault migrated to this device. You will not need the old PIN again.', 'تم نقل الخزنة إلى هذا الجهاز. لن تحتاج إلى الرمز القديم مرة أخرى.'));
+      if (!canInitializeVault || !confirmNewOriginVault) {
+        throw new Error(t('Load your assignments online and confirm that the previous driver address has no queued work first.', 'حمّل تعييناتك عبر الإنترنت وأكّد خلو عنوان السائق السابق من العمل المعلّق أولًا.'));
       }
+      await initializeManagedDriverVault(userId);
       localStorage.setItem('ge-driver-vault-user', userId);
-      setUnlocked(true); setPin('');
+      setUnlocked(true);
       const data = await getCachedDriverWorkspace<CachedWorkspace>(userId);
       setCached(data);
-      if (pinMode === 'initialize') setMessage(t('Offline access is ready on this device.', 'أصبح الوصول دون اتصال جاهزًا على هذا الجهاز.'));
+      setMessage(t('Offline access is ready on this device.', 'أصبح الوصول دون اتصال جاهزًا على هذا الجهاز.'));
     } catch (err) { setError(err instanceof Error ? err.message : t('Unable to unlock the driver vault.', 'تعذّر فتح خزنة السائق.')); }
   }
   async function endDriverShift() {
@@ -444,14 +441,28 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     }
   }
   if (!unlocked) {
+    if (vaultStatusLoading) {
+      return <main className="driver-app" dir={dir}><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div><div className="driver-state"><i/><i/><i/>{t('Preparing this device’s offline workspace…', 'جارٍ تجهيز مساحة العمل دون اتصال على هذا الجهاز…')}</div></main>;
+    }
+    const vaultTitle = pinMode === 'initialize'
+      ? t('Enable offline access', 'تفعيل الوصول دون اتصال')
+      : pinMode === 'handoff'
+        ? t('This device belongs to another driver', 'هذا الجهاز مخصص لسائق آخر')
+        : t('Refresh offline access', 'تجديد الوصول دون اتصال');
     return <main className="driver-app" dir={dir}><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
-      <section className="vault-card"><div className="vault-emblem"><LockKeyhole size={26}/></div><span className="driver-eyebrow">{t('ENCRYPTED OFFLINE ACCESS', 'وصول مشفّر دون اتصال')}</span><h1>{pinMode === 'initialize' ? t('Set up your offline vault', 'إعداد الخزنة دون اتصال') : t('Unlock your driver workspace', 'فتح مساحة عمل السائق')}</h1>
-        <p>{pinMode === 'initialize' ? t('Create a 6–12 digit PIN. Assigned active shipments will be stored encrypted on this device.', 'أنشئ رمزًا من ٦ إلى ١٢ رقمًا. ستُحفظ الشحنات النشطة المعيّنة لك مشفّرة على هذا الجهاز.') : t('Offline access expires 24 hours after your last successful online validation.', 'ينتهي الوصول دون اتصال بعد ٢٤ ساعة من آخر تحقق ناجح عبر الإنترنت.')}</p>
-        {pinMode === 'initialize' && <div className="driver-warning origin-vault-warning" role="note"><CircleAlert/>{t('This driver address has separate browser storage. Queued milestones, proof photos and signatures on the previous address do not transfer. Return to that address and sync until its queue is empty before setting up this vault.', 'يستخدم عنوان بوابة السائق هذا مساحة تخزين منفصلة في المتصفح. لا تنتقل المراحل أو صور الإثبات أو التوقيعات المعلّقة من العنوان السابق. ارجع إلى العنوان السابق وزامن العمل حتى يصبح خاليًا من التحديثات قبل إعداد هذه الخزنة.')}</div>}
+      <section className="vault-card"><div className="vault-emblem"><LockKeyhole size={26}/></div><span className="driver-eyebrow">{t('DEVICE-MANAGED OFFLINE ACCESS', 'وصول دون اتصال مُدار على الجهاز')}</span><h1>{vaultTitle}</h1>
+        {pinMode === 'initialize' && <p>{t('This device creates its own encryption key. No driver-created PIN is needed. Keep the device protected with its screen lock; queued updates and proof stay encrypted here until they sync.', 'ينشئ هذا الجهاز مفتاح التشفير الخاص به دون الحاجة إلى رمز PIN ينشئه السائق. احمِ الجهاز بقفل الشاشة؛ تبقى التحديثات والإثباتات المعلّقة مشفّرة حتى تتم مزامنتها.')}</p>}
+        {pinMode === 'expired' && <p>{t('Offline access expires 24 hours after the last online validation. Sign in while connected to refresh access. Saved offline work remains on this device.', 'تنتهي صلاحية الوصول دون اتصال بعد ٢٤ ساعة من آخر تحقق عبر الإنترنت. سجّل الدخول أثناء الاتصال لتجديده. يبقى العمل المحفوظ على هذا الجهاز.')}</p>}
+        {pinMode === 'handoff' && <p>{t('The saved shipments and offline key belong to the previous driver. They are preserved. The previous driver must sign in, sync all queued work, then end their shift before another driver can use this device.', 'تخص الشحنات المحفوظة ومفتاح العمل دون اتصال السائق السابق، وقد تم الاحتفاظ بها. يجب على السائق السابق تسجيل الدخول ومزامنة كل العمل المعلّق ثم إنهاء ورديته قبل أن يستخدم سائق آخر هذا الجهاز.')}</p>}
+        {legacyCacheCleared && pinMode === 'initialize' && <div className="driver-warning" role="status"><Check/>{t('The old PIN-protected local cache was cleared after online validation. Synced server records were not changed.', 'تم حذف الذاكرة المحلية القديمة المحمية برمز PIN بعد التحقق عبر الإنترنت. لم تتغير السجلات التي تمت مزامنتها على الخادم.')}</div>}
+        {pinMode === 'initialize' && <div className="driver-warning origin-vault-warning" role="note"><CircleAlert/>{t('This driver address has separate browser storage. Queued milestones, proof photos and signatures on the previous address do not transfer. Return to that address and sync until its queue is empty before enabling offline access here.', 'يستخدم عنوان بوابة السائق هذا مساحة تخزين منفصلة في المتصفح. لا تنتقل المراحل أو صور الإثبات أو التوقيعات المعلّقة من العنوان السابق. ارجع إلى العنوان السابق وزامن العمل حتى يصبح خاليًا من التحديثات قبل تفعيل الوصول دون اتصال هنا.')}</div>}
         {pinMode === 'initialize' && !canInitializeVault && <div className="driver-warning"><CircleAlert/>{t('Sign in to the staff workspace online and load your assignments before setting up offline access.', 'سجّل الدخول إلى مساحة الموظفين عبر الإنترنت وحمّل تعييناتك قبل إعداد الوصول دون اتصال.')}</div>}
-        <form onSubmit={unlock} className="driver-form"><label htmlFor="driver-pin">{t('Offline PIN', 'رمز الدخول دون اتصال')}</label><input id="driver-pin" type="password" inputMode="numeric" pattern="[0-9]{6,12}" minLength={6} maxLength={12} autoComplete="off" required value={pin} onChange={(e) => setPin(e.target.value)} placeholder={t('6–12 digits', '٦–١٢ رقمًا')}/>
-          {pinMode === 'initialize' && <label className="origin-vault-confirm"><input type="checkbox" checked={confirmNewOriginVault} onChange={(event) => setConfirmNewOriginVault(event.target.checked)}/><span>{t('I confirmed the previous driver address has no queued work, or I have no previous offline workspace.', 'أؤكد أن بوابة السائق السابقة لا تحتوي على عمل بانتظار المزامنة، أو أنني لا أملك مساحة عمل سابقة دون اتصال.')}</span></label>}
-          {error && <div className="driver-error" role="alert">{error}</div>}<button className="driver-primary" disabled={!userId || (pinMode === 'initialize' && (!canInitializeVault || !confirmNewOriginVault))}>{pinMode === 'initialize' ? t('Create encrypted vault', 'إنشاء خزنة مشفّرة') : t('Unlock workspace', 'فتح مساحة العمل')}<UnlockKeyhole size={17}/></button></form>
+        {pinMode === 'initialize' && <form onSubmit={unlock} className="driver-form">
+          <label className="origin-vault-confirm"><input type="checkbox" checked={confirmNewOriginVault} onChange={(event) => setConfirmNewOriginVault(event.target.checked)}/><span>{t('I confirmed the previous driver address has no queued work, or I have no previous offline workspace.', 'أؤكد أن بوابة السائق السابقة لا تحتوي على عمل بانتظار المزامنة، أو أنني لا أملك مساحة عمل سابقة دون اتصال.')}</span></label>
+          {error && <div className="driver-error" role="alert">{error}</div>}<button className="driver-primary" disabled={!userId || !canInitializeVault || !confirmNewOriginVault || endingShift}>{t('Enable on this device', 'تفعيل على هذا الجهاز')}<UnlockKeyhole size={17}/></button>
+        </form>}
+        {pinMode === 'expired' && <>{error && <div className="driver-error" role="alert">{error}</div>}<a className="driver-primary" href="/login">{t('Sign in online', 'تسجيل الدخول عبر الإنترنت')}<ArrowRight size={17}/></a></>}
+        {pinMode === 'handoff' && <>{error && <div className="driver-error" role="alert">{error}</div>}<button className="driver-primary" onClick={() => void auth.logout()}>{t('Sign out for previous driver', 'تسجيل الخروج للسائق السابق')}<LogOut size={17}/></button></>}
         <div className="vault-foot"><ShieldCheck size={16}/>{t('Proof media is removed from this device after successful sync.', 'تُحذف ملفات الإثبات من هذا الجهاز بعد نجاح المزامنة.')}</div>
         <a className="vault-signin" href="/login">{t('Staff sign in', 'دخول الموظفين')}</a>
       </section></main>;
@@ -464,8 +475,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
       <div className={`driver-connectivity ${offline ? 'is-offline' : ''}`}>{offline ? <CloudOff size={16}/> : <Cloud size={16}/>}<span>{offline ? t('Offline mode', 'دون اتصال') : t('Connected', 'متصل')}</span></div>
       {auth.user?.role === 'admin' && <a className="driver-lock" href={getPortalHref('app')} aria-label={t('Open staff app', 'فتح تطبيق الموظفين')}><LayoutDashboard size={16}/><span>{t('Staff app', 'تطبيق الموظفين')}</span></a>}
       {!appInstalled && <button className="driver-install" onClick={install} aria-label={t('Install driver app', 'تثبيت تطبيق السائق')}><Download size={16}/><span>{installReady ? t('Install app', 'تثبيت التطبيق') : t('Install', 'تثبيت')}</span></button>}
-      <button className="driver-lock" onClick={() => { lockDriverVault(); setUnlocked(false); }}><LockKeyhole size={16}/><span>{t('Lock', 'قفل')}</span></button>
-      {authenticated && <button className="driver-lock" onClick={() => void auth.logout()} aria-label={t('Sign out', 'تسجيل الخروج')}><LogOut size={16}/><span>{t('Sign out', 'تسجيل الخروج')}</span></button>}
+      {authenticated && <button className="driver-lock" disabled={endingShift || offline || syncing || pending.length > 0} onClick={() => void endDriverShift()} aria-label={t('End shift and prepare device handoff', 'إنهاء الوردية وتجهيز الجهاز للتسليم')}><LogOut size={16}/><span>{endingShift ? t('Preparing…', 'جارٍ التجهيز…') : t('End shift', 'إنهاء الوردية')}</span></button>}
     </header>
     <section className="driver-welcome"><div><span className="driver-eyebrow">{t('TODAY’S ROUTE', 'مسار اليوم')}</span><h1>{t('Good day', 'مرحبًا')}, {userName.split(' ')[0]}.</h1><p>{offline ? t('Your last encrypted assignment list is available below.', 'قائمة التعيينات المشفّرة الأخيرة متاحة أدناه.') : t('Your assigned active shipments, ready for the next milestone.', 'الشحنات النشطة المعيّنة لك جاهزة لتحديث المرحلة التالية.')}</p></div><div className="route-indicator"><Radio size={18}/><span>{shipments.length} {t('active', 'نشطة')} <i>·</i> {pending.length} {t('queued', 'بانتظار المزامنة')}</span></div></section>
     {message && <div className="driver-message" role="status"><Check size={16}/>{message}<button onClick={() => setMessage('')} aria-label={t('Dismiss message', 'إغلاق الرسالة')}>×</button></div>}
@@ -478,7 +488,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
             ? t('Reconnect before opening the new driver address. Any queued milestones or proof files must sync here first.', 'أعد الاتصال قبل فتح عنوان السائق الجديد. يجب مزامنة أي مراحل أو ملفات إثبات معلّقة هنا أولًا.')
           : pending.length
             ? t(`This device still has ${pending.length} queued action${pending.length === 1 ? '' : 's'}, including any proof media. Keep working here and sync before opening the new driver address.`, `يوجد ${pending.length} تحديثات معلّقة على هذا الجهاز، بما فيها ملفات الإثبات. أكمل العمل هنا وزامن قبل فتح عنوان السائق الجديد.`)
-            : t('No queued actions remain on this address. Open the new driver portal, then confirm the previous queue is clear before creating its separate PIN vault.', 'لا توجد تحديثات معلّقة على هذا العنوان. افتح بوابة السائق الجديدة، ثم أكّد خلو قائمة الانتظار السابقة قبل إنشاء خزنتها المستقلة برمز جديد.')}</p>
+            : t('No queued actions remain on this address. Open the new driver portal, then confirm the previous queue is clear before enabling its device-managed vault.', 'لا توجد تحديثات معلّقة على هذا العنوان. افتح بوابة السائق الجديدة، ثم أكّد خلو قائمة الانتظار السابقة قبل تفعيل الخزنة المُدارة على الجهاز.')}</p>
       </div>
       <a className={`driver-secondary origin-cutover-link ${!vaultQueueLoaded || offline || syncing || pending.length ? 'is-disabled' : ''}`} href={!vaultQueueLoaded || offline || syncing || pending.length ? undefined : cutoverHref} aria-disabled={!vaultQueueLoaded || offline || syncing || pending.length > 0} tabIndex={!vaultQueueLoaded || offline || syncing || pending.length ? -1 : undefined} onClick={openNewDriverPortal}>
         {!vaultQueueLoaded ? t('Checking queued work', 'جارٍ التحقق من العمل المعلّق') : syncing ? t('Syncing queued work', 'جارٍ مزامنة العمل المعلّق') : offline ? t('Reconnect before moving', 'أعد الاتصال قبل الانتقال') : pending.length ? t('Sync queued work first', 'زامن العمل المعلّق أولًا') : t('Open new driver portal', 'افتح بوابة السائق الجديدة')}<ArrowRight size={16}/>
@@ -488,7 +498,7 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     {shipments.length ? <section className="driver-shipment-list"><div className="driver-section-head"><div><span className="driver-eyebrow">{t('ASSIGNED ACTIVE', 'الشحنات النشطة المعيّنة')}</span><h2>{t('Shipments in your care', 'الشحنات بعهدتك')}</h2></div><span>{shipments.length.toString().padStart(2, '0')}</span></div>
       {shipments.map((shipment) => <DriverShipmentCard key={shipment.id} shipment={shipment} selected={selected?.id === shipment.id} onSelect={() => setSelected(selected?.id === shipment.id ? null : shipment)} onMilestone={submitMilestone} gpsReason={gpsReason} setGpsReason={setGpsReason} notes={notes} setNotes={setNotes} onProof={submitProof} proofName={proofName} setProofName={setProofName} proofNotes={proofNotes} setProofNotes={setProofNotes} proofPhoto={proofPhoto} selectPhoto={selectPhoto} proofSignature={proofSignature} signatureSource={signatureSource} onSignatureChange={(data, source) => { setProofSignature(data ?? ''); setSignatureSource(source); }} selectSignature={selectSignature} onFailure={submitFailure} failureReason={failureReason} setFailureReason={setFailureReason} failureNotes={failureNotes} setFailureNotes={setFailureNotes} pending={pending} locale={document.documentElement.lang} t={t}/>)}
     </section> : <section className="driver-empty"><PackageCheck size={27}/><h2>{t('No active assignments', 'لا توجد تعيينات نشطة')}</h2><p>{t('New assigned shipments will appear here when dispatch updates your route.', 'ستظهر الشحنات الجديدة هنا بعد تحديث الموزّع لمسارك.')}</p></section>}
-    <footer className="driver-foot"><span><Smartphone size={16}/> {t('Offline workspace encrypted with your PIN', 'مساحة العمل دون اتصال مشفّرة برمزك')}</span><span>{t('Location is captured only when you submit an update.', 'يُسجّل الموقع عند إرسال تحديث فقط.')}</span>{offlineOnly && <a href="/login">{t('Sign in online', 'تسجيل الدخول عبر الإنترنت')}</a>}</footer>
+    <footer className="driver-foot"><span><Smartphone size={16}/> {t('Offline workspace encrypted with this device’s key', 'مساحة العمل دون اتصال مشفّرة بمفتاح هذا الجهاز')}</span><span>{t('Protect this device with its screen lock. Location is captured only when you submit an update.', 'احمِ هذا الجهاز بقفل الشاشة. يُسجّل الموقع عند إرسال تحديث فقط.')}</span>{offlineOnly && <a href="/login">{t('Sign in online', 'تسجيل الدخول عبر الإنترنت')}</a>}</footer>
   </main>;
 }
 
