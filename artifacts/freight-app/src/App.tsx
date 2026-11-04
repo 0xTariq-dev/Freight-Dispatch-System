@@ -550,6 +550,23 @@ export function ConfirmDeleteDialog({ open, title, description, onCancel, onConf
   </AlertDialog>;
 }
 export function LoadingBlock() { const { locale } = useLanguage(); return <div className="loading-block" aria-label={translateText('جارٍ التحميل', locale)}><i/><i/><i/></div>; }
+export function isRecordNotFound(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 404;
+}
+export function retryRecordLookup(failureCount: number, error: unknown): boolean {
+  return !isRecordNotFound(error) && failureCount < 3;
+}
+export function MissingRecordState({ backHref, backLabel }: { backHref: string; backLabel: string }) {
+  const { locale } = useLanguage();
+  return <div className="page-enter record-missing-state">
+    <Alert className="query-alert">
+      <CircleAlert aria-hidden="true"/>
+      <AlertTitle>{locale === 'ar' ? 'هذا السجل لم يعد متاحًا' : 'This record is no longer available'}</AlertTitle>
+      <AlertDescription>{locale === 'ar' ? 'ربما تم حذف السجل أو لم تعد تملك صلاحية الوصول إليه.' : 'It may have been deleted or you may no longer have access.'}</AlertDescription>
+      <Link href={backHref} className="subtle-link">{backLabel}</Link>
+    </Alert>
+  </div>;
+}
 export function QueryState({ loading, error, retry, empty, children }: { loading:boolean; error:boolean; retry:()=>void; empty?:boolean; children?:ReactNode }) {
   const { locale } = useLanguage();
   if (loading) return <LoadingBlock/>;

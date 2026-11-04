@@ -367,6 +367,39 @@ test("administrators can open operational detail URLs after their page modules l
   }
 });
 
+test("missing operational records show recovery states after delayed API responses", async ({ page }) => {
+  await stubApi(page, "admin");
+  const missingDetails = [
+    { path: "/clients/909", apiPath: "/api/clients/909", backLink: "Back to clients" },
+    { path: "/items/909", apiPath: "/api/items/909", backLink: "Back to inventory" },
+    { path: "/deliveries/909", apiPath: "/api/deliveries/909", backLink: "Back to shipments" },
+    { path: "/receipts/909", apiPath: "/api/receipts/909", backLink: "Back to receipts" },
+  ];
+  await page.route(/\/api\/(?:clients|items|deliveries|receipts)\/909$/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ message: "Record not found" }),
+    });
+  });
+  const uncaughtErrors: string[] = [];
+  page.on("pageerror", error => uncaughtErrors.push(error.message));
+
+  await signInStaff(page, "admin");
+  await expect(page.locator(".app-shell")).toBeVisible();
+
+  for (const detail of missingDetails) {
+    await page.goto(detail.path);
+    await page.waitForRequest(request => new URL(request.url()).pathname === detail.apiPath);
+    await expect(page.locator(".loading-block")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("This record is no longer available");
+    await expect(page.getByRole("link", { name: detail.backLink })).toBeVisible();
+  }
+
+  expect(uncaughtErrors).toEqual([]);
+});
+
 test("driver sign-in moves to the driver portal and cannot enter staff routes", async ({ page }) => {
   await stubApi(page, "driver");
   await signInStaff(page, "driver");

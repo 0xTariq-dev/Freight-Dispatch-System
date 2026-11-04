@@ -15,7 +15,7 @@ import {
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import {
-  getGetDashboardStatsQueryKey, getGetDeliveryQueryKey, getListClientsQueryKey,
+  getGetDashboardStatsQueryKey, getGetDeliveryQueryKey, getGetReceiptQueryKey, getListClientsQueryKey,
   getListDeliveryReturnsQueryKey, getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptReturnsQueryKey, getListReceiptsQueryKey,
   getListEligibleDriversQueryKey,
   useCancelDelivery, useCreateClient, useCreateDelivery, useCreateDeliveryReturn, useCreateItem, useCreateItemCategory, useCreateReceipt, useCreateReceiptRefund, useDeleteClient,
@@ -78,10 +78,9 @@ import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { LanguageProvider, LocalizedTree, formatDate, formatMoney, translateText, useLanguage } from '@/i18n';
 import { getActivePortal, getPortalHref, getRoleLandingHref } from '@/lib/portal-routing';
-import NotFound from '@/pages/not-found';
 import * as AppShared from '@/App';
 import type { DataGridFeatures, ClientRecord, Notice, LineItemRow } from '@/App';
-const { money, date, usePageBreadcrumbs, PageHeading, NoticeToast, LoadingBlock, QueryState, ReceiptStatusPill, ConfirmFinancialActionDialog, LineItemsGrid, SearchBox, Modal, ClientPopover, ReturnConditionPill, ReturnConditionReviewDialog, InfoLine } = AppShared;
+const { money, date, usePageBreadcrumbs, PageHeading, NoticeToast, LoadingBlock, MissingRecordState, isRecordNotFound, retryRecordLookup, QueryState, ReceiptStatusPill, ConfirmFinancialActionDialog, LineItemsGrid, SearchBox, Modal, ClientPopover, ReturnConditionPill, ReturnConditionReviewDialog, InfoLine } = AppShared;
 const ReceiptIssueDialog = lazy(() => import('@/components/receipts/ReceiptIssueDialog').then(({ ReceiptIssueDialog }) => ({ default: ReceiptIssueDialog })));
 const ReceiptStatusBoard = lazy(() => import('@/components/receipts/ReceiptStatusBoard').then(({ ReceiptStatusBoard }) => ({ default: ReceiptStatusBoard })));
 
@@ -189,7 +188,7 @@ function LineItemDetailDialog({source,reference,line,onClose}:{source:'receipt'|
 export function ReceiptDetailPage() {
   const { locale, direction } = useLanguage();
   const auth=useAuth();
-  const params=useParams<{id:string}>(),id=Number(params.id),query=useGetReceipt(id),returnQuery=useListReceiptReturns(id),deliveriesQuery=useListDeliveries(),qc=useQueryClient();
+  const params=useParams<{id:string}>(),id=Number(params.id),query=useGetReceipt(id,{query:{queryKey:getGetReceiptQueryKey(id),retry:retryRecordLookup}}),returnQuery=useListReceiptReturns(id),deliveriesQuery=useListDeliveries(),qc=useQueryClient();
   const [selectedLine,setSelectedLine]=useState<LineItemRow|null>(null);
   const [markPaidOpen,setMarkPaidOpen]=useState(false),[refundTarget,setRefundTarget]=useState<ReceiptReturn|null>(null),[returnReviewTarget,setReturnReviewTarget]=useState<ReceiptReturn|null>(null),[notice,setNotice]=useState<Notice>(null);
   const markPaid=useMarkReceiptPaid(),createRefund=useCreateReceiptRefund();
@@ -212,6 +211,7 @@ export function ReceiptDetailPage() {
       return entry.refundableAmount===null?'—':<span className="numeric">{money(entry.refundableAmount)}</span>;
     }},
   ],[auth.user?.role,locale,receipt?.status]);
+  if(query.isError&&isRecordNotFound(query.error))return <MissingRecordState backHref="/receipts" backLabel={locale==='ar'?'العودة إلى الإيصالات':'Back to receipts'}/>;
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const r:Receipt=query.data;
   const receiptReturns=returnQuery.data||[];

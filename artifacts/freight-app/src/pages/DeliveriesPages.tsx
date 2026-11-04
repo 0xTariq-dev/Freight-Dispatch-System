@@ -78,10 +78,9 @@ import { ThemeToggleButton } from '@/components/ThemeToggleButton';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { LanguageProvider, LocalizedTree, formatDate, formatMoney, translateText, useLanguage } from '@/i18n';
 import { getActivePortal, getPortalHref, getRoleLandingHref } from '@/lib/portal-routing';
-import NotFound from '@/pages/not-found';
 import * as AppShared from '@/App';
 import type { DataGridFeatures, ClientRecord, Notice, LineItemRow } from '@/App';
-const { money, date, getStatusNames, getStatusFromLabel, usePageBreadcrumbs, PageHeading, NoticeToast, LoadingBlock, QueryState, StatusPill, ConfirmFinancialActionDialog, LineItemsGrid, SearchBox, Modal, ShipmentDetailsDialog, Field, SelectField, ClientPopover, LineItemDetailDialog, InfoLine } = AppShared;
+const { money, date, getStatusNames, getStatusFromLabel, usePageBreadcrumbs, PageHeading, NoticeToast, LoadingBlock, MissingRecordState, isRecordNotFound, retryRecordLookup, QueryState, StatusPill, ConfirmFinancialActionDialog, LineItemsGrid, SearchBox, Modal, ShipmentDetailsDialog, Field, SelectField, ClientPopover, LineItemDetailDialog, InfoLine } = AppShared;
 
 type DeliveryForm={clientId:string;originAddress:string;destinationAddress:string;scheduledDate:string;notes:string;itemId:string;quantity:string;issueReceipt:boolean};
 const emptyDelivery:DeliveryForm={clientId:'',originAddress:'',destinationAddress:'',scheduledDate:new Date().toISOString().slice(0,10),notes:'',itemId:'',quantity:'1',issueReceipt:false};
@@ -325,7 +324,7 @@ export function DeliveryDetailPage() {
   const { locale } = useLanguage();
   const auth=useAuth();
   const statusNames = getStatusNames(locale);
-  const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id),existingReceipts=useListReceipts({deliveryId:id}),returnQuery=useListDeliveryReturns(id),qc=useQueryClient();
+   const params=useParams<{id:string}>(), id=Number(params.id), query=useGetDelivery(id,{query:{queryKey:getGetDeliveryQueryKey(id),retry:retryRecordLookup}}),existingReceipts=useListReceipts({deliveryId:id}),returnQuery=useListDeliveryReturns(id),qc=useQueryClient();
    const update=useUpdateDelivery(),statusMut=useUpdateDeliveryStatus(),receiptCreate=useCreateReceipt(),cancelShipment=useCancelDelivery(),[notice,setNotice]=useState<Notice>(null),[edit,setEdit]=useState(false),[selectedLine,setSelectedLine]=useState<LineItemRow|null>(null),[returnDialogOpen,setReturnDialogOpen]=useState(false),[returnReviewTarget,setReturnReviewTarget]=useState<ShipmentReturn|null>(null),[cancelOpen,setCancelOpen]=useState(false),[proofDialogOpen,setProofDialogOpen]=useState(false),[proofAvailable,setProofAvailable]=useState<boolean|null>(null),[pendingDeliveredStatus,setPendingDeliveredStatus]=useState(false),[form,setForm]=useState({originAddress:'',destinationAddress:'',scheduledDate:'',notes:''});
   const d=query.data;
   const returnColumns=useMemo<ColumnDef<DataGridFeatures,ShipmentReturn>[]>(()=>[
@@ -350,6 +349,7 @@ export function DeliveryDetailPage() {
    const saveStatus=useCallback((next:DeliveryStatus)=>{if(!d)return;statusMut.mutate({id:d.id,data:{status:next}},{onSuccess:()=>{setNotice({message:'تم تحديث الحالة'});void qc.invalidateQueries({queryKey:getGetDeliveryQueryKey(d.id)});void qc.invalidateQueries({queryKey:getListDeliveriesQueryKey()});},onError:()=>{setNotice({message:next==='delivered'?translateText('تعذر اعتماد التسليم. تحقق من إثبات التسليم ثم أعد المحاولة.',locale):translateText('تعذر تحديث الحالة.',locale),error:true});if(next==='delivered')setProofDialogOpen(true);}});},[d,locale,qc,statusMut]);
    useEffect(()=>{if(!pendingDeliveredStatus||proofAvailable!==true)return;setPendingDeliveredStatus(false);setProofDialogOpen(false);saveStatus('delivered');},[pendingDeliveredStatus,proofAvailable,saveStatus]);
    const handleDetailStatusChange=useCallback((value:string)=>{const next=getStatusFromLabel(value,statusNames);if(!next||next==='cancelled')return;if(next==='delivered'&&proofAvailable!==true){setPendingDeliveredStatus(true);setProofDialogOpen(true);return;}setPendingDeliveredStatus(false);saveStatus(next);},[proofAvailable,saveStatus,statusNames]);
+  if(query.isError&&isRecordNotFound(query.error))return <MissingRecordState backHref="/deliveries" backLabel={locale==='ar'?'العودة إلى الشحنات':'Back to shipments'}/>;
   if(query.isLoading)return <LoadingBlock/>;if(query.isError||!d)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   return <LocalizedTree><div className="page-enter">
     <div className="back-line"><Link href="/deliveries" className="subtle-link"><ArrowLeft size={15}/> العودة إلى الشحنات</Link></div>

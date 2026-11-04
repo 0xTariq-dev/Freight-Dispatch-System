@@ -15,7 +15,7 @@ import {
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import {
-  getGetDashboardStatsQueryKey, getGetDeliveryQueryKey, getListClientsQueryKey,
+  getGetDashboardStatsQueryKey, getGetDeliveryQueryKey, getGetItemQueryKey, getListClientsQueryKey,
   getListDeliveryReturnsQueryKey, getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptReturnsQueryKey, getListReceiptsQueryKey,
   getListEligibleDriversQueryKey,
   useCancelDelivery, useCreateClient, useCreateDelivery, useCreateDeliveryReturn, useCreateItem, useCreateItemCategory, useCreateReceipt, useCreateReceiptRefund, useDeleteClient,
@@ -81,7 +81,7 @@ import { getActivePortal, getPortalHref, getRoleLandingHref } from '@/lib/portal
 import NotFound from '@/pages/not-found';
 import * as AppShared from '@/App';
 import type { DataGridFeatures, ClientRecord, Notice, LineItemRow } from '@/App';
-const { money, date, usePageBreadcrumbs, PageHeading, NoticeToast, ConfirmDeleteDialog, LoadingBlock, QueryState, SearchBox, Modal, Field, StatCard, InfoLine } = AppShared;
+const { money, date, usePageBreadcrumbs, PageHeading, NoticeToast, ConfirmDeleteDialog, LoadingBlock, MissingRecordState, isRecordNotFound, retryRecordLookup, QueryState, SearchBox, Modal, Field, StatCard, InfoLine } = AppShared;
 
 type ItemForm={name:string;code:string;description:string;category:string;unitPrice:string;unit:string;weight:string;dimensions:string};
 const emptyItem:ItemForm={name:'',code:'',description:'',category:'',unitPrice:'',unit:'قطعة',weight:'',dimensions:''};
@@ -184,9 +184,10 @@ export function ItemDetailPage() {
 }
 function ItemDetailRecord({itemId}:{itemId:number}) {
   const { locale } = useLanguage();
-  const query=useGetItem(itemId);
+  const query=useGetItem(itemId,{query:{queryKey:getGetItemQueryKey(itemId),retry:retryRecordLookup}});
   const deliveryQuery=useListDeliveries();
   usePageBreadcrumbs(query.data ? [{ label: query.data.name }] : null);
+  if(query.isError&&isRecordNotFound(query.error))return <MissingRecordState backHref="/items" backLabel={locale==='ar'?'العودة إلى المخزون':'Back to inventory'}/>;
   if(query.isLoading||deliveryQuery.isLoading)return <LoadingBlock/>;
   if(query.isError||!query.data)return <QueryState loading={false} error retry={()=>query.refetch()}/>;
   const item=query.data;

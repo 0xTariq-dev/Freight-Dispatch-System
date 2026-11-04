@@ -15,7 +15,7 @@ import {
 import { Toaster as SonnerToaster, toast } from 'sonner';
 import { useAskoloTheme } from '@workspace/askolo-design-system/theme';
 import {
-  getGetDashboardStatsQueryKey, getGetDeliveryQueryKey, getListClientsQueryKey,
+  getGetClientQueryKey, getGetDashboardStatsQueryKey, getGetDeliveryQueryKey, getListClientsQueryKey,
   getListDeliveryReturnsQueryKey, getListDeliveriesQueryKey, getListItemsQueryKey, getListItemCategoriesQueryKey, getListReceiptReturnsQueryKey, getListReceiptsQueryKey,
   getListEligibleDriversQueryKey,
   useCancelDelivery, useCreateClient, useCreateDelivery, useCreateDeliveryReturn, useCreateItem, useCreateItemCategory, useCreateReceipt, useCreateReceiptRefund, useDeleteClient,
@@ -81,7 +81,7 @@ import { getActivePortal, getPortalHref, getRoleLandingHref } from '@/lib/portal
 import NotFound from '@/pages/not-found';
 import * as AppShared from '@/App';
 import type { DataGridFeatures, ClientRecord, Notice, LineItemRow } from '@/App';
-const { money, date, usePageBreadcrumbs, PageHeading, NoticeToast, ConfirmDeleteDialog, LoadingBlock, QueryState, StatusPill, LineItemsGrid, SearchBox, Modal, ShipmentDetailsDialog, Field, StatCard, ClientPopover, InfoLine } = AppShared;
+const { money, date, usePageBreadcrumbs, PageHeading, NoticeToast, ConfirmDeleteDialog, LoadingBlock, MissingRecordState, isRecordNotFound, retryRecordLookup, QueryState, StatusPill, LineItemsGrid, SearchBox, Modal, ShipmentDetailsDialog, Field, StatCard, ClientPopover, InfoLine } = AppShared;
 
 type ClientForm={name:string;email:string;phone:string;address:string;company:string;notes:string};
 const emptyClient:ClientForm={name:'',email:'',phone:'',address:'',company:'',notes:''};
@@ -128,7 +128,7 @@ export function ClientDetailPage() {
 }
 function ClientDetailRecord({clientId}:{clientId:number}) {
   const { locale } = useLanguage();
-  const query=useGetClient(clientId);
+  const query=useGetClient(clientId,{query:{queryKey:getGetClientQueryKey(clientId),retry:retryRecordLookup}});
   const deliveriesQuery=useListDeliveries({clientId}),receiptsQuery=useListReceipts({clientId});
   const [selectedDeliveryId,setSelectedDeliveryId]=useState<number|null>(null);
   usePageBreadcrumbs(query.data ? [{ label: query.data.name }] : null);
@@ -152,6 +152,7 @@ function ClientDetailRecord({clientId}:{clientId:number}) {
       return {key:`${monthDate.getFullYear()}-${monthDate.getMonth()}`,label:monthDate.toLocaleDateString(locale==='ar'?'ar-EG':'en-US',{month:'short'}),count};
     });
   },[clientDeliveries,locale]);
+  if(query.isError&&isRecordNotFound(query.error))return <MissingRecordState backHref="/clients" backLabel={locale==='ar'?'العودة إلى العملاء':'Back to clients'}/>;
   if(query.isLoading||deliveriesQuery.isLoading||receiptsQuery.isLoading)return <LoadingBlock/>;
   if(query.isError||deliveriesQuery.isError||receiptsQuery.isError||!query.data)return <QueryState loading={false} error retry={()=>{void query.refetch();void deliveriesQuery.refetch();void receiptsQuery.refetch();}}/>;
   const client=query.data;
