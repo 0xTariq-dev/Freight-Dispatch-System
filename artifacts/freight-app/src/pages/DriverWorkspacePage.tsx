@@ -15,7 +15,14 @@ import {
   isDriverVaultUnlocked, isDriverVaultWithinOfflineWindow, lockDriverVault, markDriverVaultOnline,
   removeSyncedDriverAction, unlockManagedDriverVault,
 } from '@/lib/driver-offline-vault';
+import {
+  getDriverInstallState, promptDriverInstall, subscribeToDriverInstallState,
+} from '@/lib/driver-install-prompt';
 import { ArrowRight, Check, CircleAlert, Cloud, CloudOff, Download, LayoutDashboard, LocateFixed, LockKeyhole, LogOut, PackageCheck, Phone, Radio, RefreshCw, ShieldCheck, Smartphone, Truck, UnlockKeyhole } from 'lucide-react';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@workspace/askolo-design-system/components/reui/ui/alert-dialog';
 import './driver-workspace.css';
 import { getDriverCutoverHref, getPortalHref } from '@/lib/portal-routing';
 
@@ -24,6 +31,29 @@ type CachedWorkspace = { shipments: DriverWorkspaceShipment[] };
 type Translate = (english: string, arabic: string) => string;
 
 function uniqueId() { return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`; }
+function getInstallInstructions(t: Translate, serviceWorkerState: 'checking' | 'registered' | 'unsupported' | 'failed') {
+  if (serviceWorkerState === 'checking') {
+    return t('Offline app setup is still starting. Wait a moment and try again.', 'ما زال إعداد التطبيق دون اتصال جارياً. انتظر قليلًا ثم حاول مجددًا.');
+  }
+  if (serviceWorkerState !== 'registered') {
+    return t('This browser could not prepare the offline driver app. Reload while connected, or open this page in an up-to-date supported browser.', 'تعذر على هذا المتصفح تجهيز تطبيق السائق دون اتصال. أعد التحميل أثناء الاتصال أو افتح الصفحة في متصفح حديث ومدعوم.');
+  }
+  const userAgent = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/i.test(userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) {
+    return t('In Safari, tap Share, then choose “Add to Home Screen”.', 'في Safari، اضغط «مشاركة» ثم اختر «إضافة إلى الشاشة الرئيسية».');
+  }
+  const isSafari = /Safari/i.test(userAgent) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox/i.test(userAgent);
+  if (isSafari) {
+    return t('In Safari, open the File menu and choose “Add to Dock”.', 'في Safari، افتح قائمة File واختر «Add to Dock».');
+  }
+  if (/Chrome|Chromium|Edg/i.test(userAgent)) {
+    return t('Open your browser menu and choose “Install app” or “Add to Home Screen”.', 'افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».');
+  }
+  return t('This browser does not offer app installation. Open the driver page in Chrome, Edge, or Safari on a supported device.', 'لا يتيح هذا المتصفح تثبيت التطبيقات. افتح صفحة السائق في Chrome أو Edge أو Safari على جهاز مدعوم.');
+}
+
 async function getGps(reason: string, t: Translate): Promise<GpsBits> {
   if (!navigator.geolocation) {
     if (!reason.trim()) throw new Error(t('Add a reason when location is unavailable.', 'أضف سببًا عند تعذّر تحديد الموقع.'));
@@ -80,10 +110,10 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
   const [signatureSource, setSignatureSource] = useState<SaveDeliveryProofRequestSignatureSource | null>(null);
   const [failureReason, setFailureReason] = useState('');
   const [failureNotes, setFailureNotes] = useState('');
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installReady, setInstallReady] = useState(false);
-  const [appInstalled, setAppInstalled] = useState(false);
+  const [installState, setInstallState] = useState(getDriverInstallState);
+  const [serviceWorkerState, setServiceWorkerState] = useState<'checking' | 'registered' | 'unsupported' | 'failed'>('checking');
   const [confirmNewOriginVault, setConfirmNewOriginVault] = useState(false);
+  const [confirmHandoffOpen, setConfirmHandoffOpen] = useState(false);
 
   const shipments = useMemo(() => offline || offlineOnly || workspace.isError
     ? cached?.shipments ?? [] : workspace.data?.shipments ?? [], [offline, offlineOnly, workspace.isError, cached, workspace.data]);
@@ -157,31 +187,23 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     return () => { cancelled = true; };
   }, [userId, authenticated, canInitializeVault, t]);
   useEffect(() => {
-    const standaloneNavigator = navigator as Navigator & { standalone?: boolean };
-    setAppInstalled(window.matchMedia('(display-mode: standalone)').matches || standaloneNavigator.standalone === true);
     const syncOnline = () => setOffline(!navigator.onLine);
     window.addEventListener('online', syncOnline); window.addEventListener('offline', syncOnline);
-    const beforeInstall = (event: Event) => { event.preventDefault(); setInstallPrompt(event as BeforeInstallPromptEvent); setInstallReady(true); };
-    const installed = () => {
-      setAppInstalled(true);
-      setInstallPrompt(null);
-      setInstallReady(false);
-      setMessage(t('Driver app installed.', 'تم تثبيت تطبيق السائق.'));
-    };
-    window.addEventListener('beforeinstallprompt', beforeInstall);
-    window.addEventListener('appinstalled', installed);
     return () => {
       window.removeEventListener('online', syncOnline);
       window.removeEventListener('offline', syncOnline);
-      window.removeEventListener('beforeinstallprompt', beforeInstall);
-      window.removeEventListener('appinstalled', installed);
     };
   }, []);
+  useEffect(() => subscribeToDriverInstallState(setInstallState), []);
   useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      const basePath = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
-      void navigator.serviceWorker.register(`${basePath}ge-driver-sw.js`, { scope: basePath }).catch(() => undefined);
+    if (!('serviceWorker' in navigator)) {
+      setServiceWorkerState('unsupported');
+      return;
     }
+    const basePath = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+    void navigator.serviceWorker.register(`${basePath}ge-driver-sw.js`, { scope: basePath })
+      .then(() => setServiceWorkerState('registered'))
+      .catch(() => setServiceWorkerState('failed'));
   }, []);
   useEffect(() => {
     if (!authenticated || !userId || !unlocked || !workspace.data || offline
@@ -311,10 +333,12 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     setError('');
     if (!authenticated || !userId) {
       setError(t('Sign in online before preparing this device for another driver.', 'سجّل الدخول عبر الإنترنت قبل تجهيز هذا الجهاز لسائق آخر.'));
+      setConfirmHandoffOpen(false);
       return;
     }
     if (!navigator.onLine) {
       setError(t('Reconnect and sync before ending this shift or handing off the device.', 'أعد الاتصال وزامن العمل قبل إنهاء الوردية أو تسليم الجهاز.'));
+      setConfirmHandoffOpen(false);
       return;
     }
     setEndingShift(true);
@@ -324,22 +348,20 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
       setPending(remaining);
       if (remaining.length) {
         setError(t('This device still has unsynced work. Keep it with this driver and retry sync before handoff.', 'ما زال على هذا الجهاز عمل لم تتم مزامنته. أبقه مع هذا السائق وأعد المزامنة قبل التسليم.'));
+        setConfirmHandoffOpen(false);
         return;
       }
-      const confirmed = window.confirm(t(
-        'End this shift and remove this driver’s saved shipments from this device? This is allowed only after all queued updates and proof have synced.',
-        'هل تريد إنهاء الوردية وإزالة الشحنات المحفوظة لهذا السائق من الجهاز؟ لا يُسمح بذلك إلا بعد مزامنة كل التحديثات والإثباتات المعلّقة.',
-      ));
-      if (!confirmed) return;
       await clearDriverVaultForHandoff(userId);
       localStorage.removeItem('ge-driver-vault-user');
       setCached(null);
       setPending([]);
       setUnlocked(false);
       lockDriverVault();
+      setConfirmHandoffOpen(false);
       await auth.logout();
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Could not prepare this device for handoff. Its offline data remains in place.', 'تعذر تجهيز هذا الجهاز للتسليم. بقيت بياناته دون اتصال كما هي.'));
+      setConfirmHandoffOpen(false);
     } finally {
       setEndingShift(false);
     }
@@ -420,24 +442,21 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     reader.readAsDataURL(file);
   }
   async function install() {
-    if (!installPrompt) {
-      setMessage(t('Use your browser menu and choose “Install app” or “Add to Home Screen”.', 'افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'));
+    if (!installState.available) {
+      setMessage(getInstallInstructions(t, serviceWorkerState));
       return;
     }
     try {
-      await installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
-      if (choice?.outcome === 'accepted') {
-        setAppInstalled(true);
+      const choice = await promptDriverInstall();
+      if (choice === 'accepted') {
         setMessage(t('Driver app installed.', 'تم تثبيت تطبيق السائق.'));
-      } else if (choice?.outcome === 'dismissed') {
+      } else if (choice === 'dismissed') {
         setMessage(t('Installation was dismissed. You can try again from the browser menu.', 'تم إلغاء التثبيت. يمكنك المحاولة مجدداً من قائمة المتصفح.'));
+      } else {
+        setMessage(getInstallInstructions(t, serviceWorkerState));
       }
     } catch {
       setMessage(t('The install prompt could not open. Use your browser menu to install the app.', 'تعذر فتح نافذة التثبيت. استخدم قائمة المتصفح لتثبيت التطبيق.'));
-    } finally {
-      setInstallPrompt(null);
-      setInstallReady(false);
     }
   }
   if (!unlocked) {
@@ -474,8 +493,8 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
     <header className="driver-header"><div className="driver-login-brand"><span><Truck/></span><b>GLOBAL EXPRESS <i>/ DRIVER</i></b></div>
       <div className={`driver-connectivity ${offline ? 'is-offline' : ''}`}>{offline ? <CloudOff size={16}/> : <Cloud size={16}/>}<span>{offline ? t('Offline mode', 'دون اتصال') : t('Connected', 'متصل')}</span></div>
       {auth.user?.role === 'admin' && <a className="driver-lock" href={getPortalHref('app')} aria-label={t('Open staff app', 'فتح تطبيق الموظفين')}><LayoutDashboard size={16}/><span>{t('Staff app', 'تطبيق الموظفين')}</span></a>}
-      {!appInstalled && <button className="driver-install" onClick={install} aria-label={t('Install driver app', 'تثبيت تطبيق السائق')}><Download size={16}/><span>{installReady ? t('Install app', 'تثبيت التطبيق') : t('Install', 'تثبيت')}</span></button>}
-      {authenticated && <button className="driver-lock" disabled={endingShift || offline || syncing || pending.length > 0} onClick={() => void endDriverShift()} aria-label={t('End shift and prepare device handoff', 'إنهاء الوردية وتجهيز الجهاز للتسليم')}><LogOut size={16}/><span>{endingShift ? t('Preparing…', 'جارٍ التجهيز…') : t('End shift', 'إنهاء الوردية')}</span></button>}
+      {!installState.installed && <button className="driver-install" data-service-worker-state={serviceWorkerState} onClick={install} aria-label={t('Install driver app', 'تثبيت تطبيق السائق')}><Download size={16}/><span>{installState.available ? t('Install app', 'تثبيت التطبيق') : t('Install options', 'خيارات التثبيت')}</span></button>}
+      {authenticated && <button className="driver-lock" disabled={endingShift || offline || syncing || pending.length > 0} onClick={() => setConfirmHandoffOpen(true)} aria-label={t('End shift and prepare device handoff', 'إنهاء الوردية وتجهيز الجهاز للتسليم')}><LogOut size={16}/><span>{t('End shift', 'إنهاء الوردية')}</span></button>}
     </header>
     <section className="driver-welcome"><div><span className="driver-eyebrow">{t('TODAY’S ROUTE', 'مسار اليوم')}</span><h1>{t('Good day', 'مرحبًا')}, {userName.split(' ')[0]}.</h1><p>{offline ? t('Your last encrypted assignment list is available below.', 'قائمة التعيينات المشفّرة الأخيرة متاحة أدناه.') : t('Your assigned active shipments, ready for the next milestone.', 'الشحنات النشطة المعيّنة لك جاهزة لتحديث المرحلة التالية.')}</p></div><div className="route-indicator"><Radio size={18}/><span>{shipments.length} {t('active', 'نشطة')} <i>·</i> {pending.length} {t('queued', 'بانتظار المزامنة')}</span></div></section>
     {message && <div className="driver-message" role="status"><Check size={16}/>{message}<button onClick={() => setMessage('')} aria-label={t('Dismiss message', 'إغلاق الرسالة')}>×</button></div>}
@@ -499,13 +518,28 @@ export default function DriverWorkspacePage({ offlineOnly = false }: { offlineOn
       {shipments.map((shipment) => <DriverShipmentCard key={shipment.id} shipment={shipment} selected={selected?.id === shipment.id} onSelect={() => setSelected(selected?.id === shipment.id ? null : shipment)} onMilestone={submitMilestone} gpsReason={gpsReason} setGpsReason={setGpsReason} notes={notes} setNotes={setNotes} onProof={submitProof} proofName={proofName} setProofName={setProofName} proofNotes={proofNotes} setProofNotes={setProofNotes} proofPhoto={proofPhoto} selectPhoto={selectPhoto} proofSignature={proofSignature} signatureSource={signatureSource} onSignatureChange={(data, source) => { setProofSignature(data ?? ''); setSignatureSource(source); }} selectSignature={selectSignature} onFailure={submitFailure} failureReason={failureReason} setFailureReason={setFailureReason} failureNotes={failureNotes} setFailureNotes={setFailureNotes} pending={pending} locale={document.documentElement.lang} t={t}/>)}
     </section> : <section className="driver-empty"><PackageCheck size={27}/><h2>{t('No active assignments', 'لا توجد تعيينات نشطة')}</h2><p>{t('New assigned shipments will appear here when dispatch updates your route.', 'ستظهر الشحنات الجديدة هنا بعد تحديث الموزّع لمسارك.')}</p></section>}
     <footer className="driver-foot"><span><Smartphone size={16}/> {t('Offline workspace encrypted with this device’s key', 'مساحة العمل دون اتصال مشفّرة بمفتاح هذا الجهاز')}</span><span>{t('Protect this device with its screen lock. Location is captured only when you submit an update.', 'احمِ هذا الجهاز بقفل الشاشة. يُسجّل الموقع عند إرسال تحديث فقط.')}</span>{offlineOnly && <a href="/login">{t('Sign in online', 'تسجيل الدخول عبر الإنترنت')}</a>}</footer>
-  </main>;
+    <AlertDialog open={confirmHandoffOpen} onOpenChange={(open) => { if (!endingShift) setConfirmHandoffOpen(open); }}>
+      <AlertDialogContent size="sm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('End shift and prepare this device?', 'إنهاء الوردية وتجهيز هذا الجهاز؟')}</AlertDialogTitle>
+          <AlertDialogDescription>{t(
+            'This signs out the current driver and removes their saved offline data from this device. It can proceed only after all queued updates and proof have synchronized.',
+            'سيؤدي ذلك إلى تسجيل خروج السائق الحالي وإزالة بياناته المحفوظة دون اتصال من هذا الجهاز. لا يمكن المتابعة قبل مزامنة كل التحديثات والإثباتات المعلّقة.',
+          )}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={endingShift} onClick={() => setConfirmHandoffOpen(false)}>{t('Cancel', 'إلغاء')}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={endingShift || offline || syncing || pending.length > 0}
+            onClick={(event) => { event.preventDefault(); void endDriverShift(); }}
+          >
+            {endingShift ? t('Preparing…', 'جارٍ التجهيز…') : t('End shift and clear this device', 'إنهاء الوردية ومسح بيانات هذا الجهاز')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </main>;
 }
-
-type BeforeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice?: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-};
 function DriverShipmentCard(props: {
   shipment: DriverWorkspaceShipment; selected: boolean; onSelect: () => void; onMilestone: (s: DriverWorkspaceShipment, m: string) => void;
   gpsReason: string; setGpsReason: (v: string) => void; notes: string; setNotes: (v: string) => void; onProof: (e: React.FormEvent) => void;

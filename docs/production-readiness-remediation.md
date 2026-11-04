@@ -89,14 +89,16 @@ Resolve issues that can deny access incorrectly, hide or lose operational change
 
 ### Stage 2 — Make driver mode safe and installable
 
-**Status: In progress — install-prompt feedback and device-managed vault access are implemented; real-browser verification remains.**
+**Status: In progress — driver vault, assignment retry, PWA install flow, and production-preview offline startup pass local verification; native installation on a physical device remains unverified.**
 
 Remove driver-created PINs from local offline data, correct the admin experience, and make the driver install flow work.
 
 - [x] **Remove PIN prompts from the driver workspace.** Offline access now uses a device-managed key; no driver-created PIN is requested.
-- [ ] **Verify device-managed vault setup does not cause an ambiguous assignment failure.** Confirm setup and assignment mutations remain independently reported and retry-safe.
+- [x] **Verify device-managed vault setup does not cause an ambiguous assignment failure.** Browser coverage initializes an admin's device vault before staff-side assignment; the failed assignment can be retried and confirmed from refreshed shipment data.
 - [x] **Remove legacy PIN recovery.** After online validation, the matching driver's obsolete local PIN cache is cleared; synced server records remain unchanged. Another driver's vault is preserved until that driver signs in and completes handoff.
-- [ ] **Driver-mode install button does not work.** Diagnose installability and browser/platform behavior; make the install action work where supported and explain when installation is unavailable.
+- [x] **Driver-mode install button does not work.** The app captures the browser install event before the lazy driver page mounts, serves 192px and 512px branded PWA icons, reports install results, and gives browser-specific guidance when native installation is unavailable. The production service worker now installs and caches the driver shell and assets for offline reload.
+
+Production-preview verification confirmed the root-scoped service worker activates and a cached driver workspace reloads while offline. Automated tests simulate the browser install event; they cannot verify the native install prompt or final installed-app launch on a physical browser/device.
 
 **Stage exit checks**
 
@@ -191,3 +193,4 @@ Address the broader visual and interaction defects found during hands-on use and
 | 2026-11-04 | Updated shared auth state and local sign-in navigation; added install-prompt result feedback and installed-app detection. Typechecks, both builds, and all 12 API security tests pass. Local browser checks still stall on an operations-role route and do not verify the new-origin driver warning, so permissions and cutover remain open. Statement field guidance is present, but row-level CSV validation is not complete. |
 | 2026-11-04 | Replaced driver-created PINs with a per-device non-extractable encryption key. After successful online validation, the matching driver's obsolete PIN-protected browser cache is cleared; another driver's cache is preserved until sign-in and handoff. The user confirmed the prior offline data is synced and authorized removing PIN recovery. All 5 targeted driver offline-vault browser tests pass, along with freight-app typecheck and production build. The build still reports existing sourcemap and large-chunk warnings; real-device security and offline behavior remain unverified. |
 | 2026-11-04 | Completed Stage 1 local verification. Added coverage for stale auth responses, audit history recovery, staff API permission boundaries, and retry-safe assignment; repeating an assignment produced one audit event. Freight-app and API typechecks pass; API security tests pass 14/14; the production frontend build succeeds with existing sourcemap and large-chunk warnings. The full portal-landing suite passes 13/15: two customer tests detect one staff auth request on customer-route entry, now tracked under Stage 4. Browser staff sign-in used simulated API responses; no live session or production-scale audit load test was run. |
+| 2026-11-04 | Completed Stage 2 local verification: driver/offline suite passes 10/10, with the production-only PWA test also passing against the built app. Verified branded manifest icons, early install-prompt capture, unsupported-browser guidance, responsive RTL layouts at phone/tablet/desktop widths, confirmed device handoff, legacy PIN cleanup, driver-vault ownership, and an offline reload that restores the cached shipment. Fixed a malformed public service-worker script and made cache writes complete before serving assets. Freight-app typecheck and production build pass; the build retains existing sourcemap and large-chunk warnings. Native install-prompt appearance and installed-app launch still need a real supported device/browser. |

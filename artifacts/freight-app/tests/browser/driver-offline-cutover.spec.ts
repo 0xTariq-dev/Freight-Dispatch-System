@@ -184,6 +184,156 @@ async function seedLegacyPinVault(page: Page, userId: string) {
   }), userId);
 }
 
+test("driver PWA manifest includes installable icons and opens at the driver path", async ({ page }) => {
+  await page.goto("http://app.localhost:4193/login");
+  const pwaAssets = await page.evaluate(async () => {
+    const response = await fetch("/ge-driver.webmanifest");
+    const manifest = await response.json() as {
+      start_url: string;
+      scope: string;
+      icons: Array<{ src: string; sizes: string; type: string; purpose: string }>;
+    };
+    const icons = await Promise.all(manifest.icons.map(async (icon) => {
+      const image = new Image();
+      image.src = new URL(icon.src, response.url).toString();
+      await image.decode();
+      return { ...icon, width: image.naturalWidth, height: image.naturalHeight };
+    }));
+    return { manifest, icons };
+  });
+  const { manifest } = pwaAssets;
+
+  expect(new URL(manifest.start_url, "http://app.localhost:4193/ge-driver.webmanifest").pathname).toBe("/driver");
+  expect(new URL(manifest.scope, "http://app.localhost:4193/ge-driver.webmanifest").pathname).toBe("/");
+  for (const [size, expectedDimension] of [["192x192", 192], ["512x512", 512]] as const) {
+    const icon = pwaAssets.icons.find((candidate) => candidate.sizes === size);
+    expect(icon).toBeTruthy();
+    expect(icon?.type).toBe("image/png");
+    expect(icon?.width).toBe(expectedDimension);
+    expect(icon?.height).toBe(expectedDimension);
+  }
+  expect(manifest.icons.find((icon) => icon.sizes === "512x512")?.purpose).toContain("maskable");
+});
+
+test("production driver PWA restores its cached workspace offline", async ({ page, context }) => {
+  test.skip(process.env.PLAYWRIGHT_PWA_PRODUCTION !== "1", "Run against the production preview build.");
+  let offline = false;
+  await page.addInitScript(() => localStorage.setItem("freight-locale", "en"));
+  await page.route("**/api/**", async (route) => {
+    if (offline) {
+      await route.abort("internetdisconnected");
+      return;
+    }
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/local/login" || path === "/api/auth/user") {
+      await route.fulfill({ json: { user: driverUser } });
+    } else if (path === "/api/driver/workspace") {
+      await route.fulfill({ json: workspace });
+    } else {
+      await route.fulfill({ json: [] });
+    }
+  });
+
+  await signInDriver(page, "app.localhost");
+  await page.getByRole("heading", { name: "Enable offline access" }).waitFor();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Enable on this device" }).click();
+  await expect(page.getByText("GE-OFFLINE-73")).toBeVisible();
+
+  const serviceWorkerScope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(serviceWorkerScope).toBe("http://app.localhost:4193/");
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByText("GE-OFFLINE-73")).toBeVisible();
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+  await context.setOffline(true);
+  offline = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+  await expect(page.getByText("GE-OFFLINE-73")).toBeVisible();
+});
+
+test("driver install prompt is retained before the workspace mounts", async ({ page }) => {
+  await stubDriverApi(page);
+  await page.route("**/api/auth/user", async (route) => {
+    await route.fulfill({ json: { user: null } });
+  });
+  await page.goto("http://app.localhost:4193/login");
+  await expect(page.getByTestId("input-username")).toBeVisible();
+
+  const promptPrevented = await page.evaluate(() => {
+    const testWindow = window as Window & { __installPromptCalls?: number };
+    testWindow.__installPromptCalls = 0;
+    const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: async () => { testWindow.__installPromptCalls = (testWindow.__installPromptCalls ?? 0) + 1; },
+      userChoice: Promise.resolve({ outcome: "accepted" as const }),
+    });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(promptPrevented).toBe(true);
+
+  await page.getByTestId("input-username").fill("driver");
+  await page.getByTestId("input-password").fill("fake-test-password");
+  await page.getByTestId("button-local-login").click();
+  await expect(page.getByRole("heading", { name: "Enable offline access" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
+  await page.getByRole("button", { name: "Enable on this device" }).click();
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+
+  const installButton = page.getByRole("button", { name: "Install driver app" });
+  await expect(installButton).toHaveAttribute("data-service-worker-state", "registered");
+  await expect(installButton).toContainText("Install app");
+  await installButton.click();
+  await expect(page.getByText("Driver app installed.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Install driver app" })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as Window & { __installPromptCalls?: number }).__installPromptCalls)).toBe(1);
+});
+
+test("driver install options explain when the browser cannot install the app", async ({ page }) => {
+  await stubDriverApi(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 Firefox/123.0" });
+    Object.defineProperty(navigator.serviceWorker, "register", {
+      configurable: true,
+      value: () => Promise.resolve({}),
+    });
+  });
+  await signInDriver(page, "app.localhost");
+  await expect(page.getByRole("heading", { name: "Enable offline access" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
+  await page.getByRole("button", { name: "Enable on this device" }).click();
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+  const installButton = page.getByRole("button", { name: "Install driver app" });
+  await expect(installButton).toHaveAttribute("data-service-worker-state", "registered");
+  await expect(installButton).toContainText("Install options");
+  await installButton.click();
+  await expect(page.getByText(/This browser does not offer app installation/)).toBeVisible();
+});
+
+test("driver workspace fits phone, tablet and desktop widths in RTL", async ({ page }) => {
+  await stubDriverApi(page);
+  await page.addInitScript(() => localStorage.setItem("freight-locale", "ar"));
+  await signInDriver(page, "app.localhost");
+  await expect(page.locator(".driver-app")).toHaveAttribute("dir", "rtl");
+  await page.getByRole("checkbox").check();
+  await page.locator(".driver-form .driver-primary").click();
+  await expect(page.locator(".driver-section-head h2")).toBeVisible();
+
+  for (const viewport of [
+    { width: 375, height: 812 },
+    { width: 768, height: 900 },
+    { width: 1280, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const dimensions = await page.evaluate(() => ({
+      viewportWidth: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
+  }
+});
+
 test("the synced legacy PIN cache is cleared for its owner and replaced with device-managed access", async ({ page }) => {
   await stubDriverApi(page);
   await page.goto("http://app.localhost:4193/login");
@@ -213,6 +363,31 @@ test("the synced legacy PIN cache is cleared for its owner and replaced with dev
     };
   }));
   expect(managedKeyStored).toBe(true);
+});
+
+test("driver handoff requires confirmation and clears the vault only after approval", async ({ page }) => {
+  await stubDriverApi(page);
+  await signInDriver(page, "app.localhost");
+  await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
+  await page.getByRole("button", { name: "Enable on this device" }).click();
+  await expect(page.getByRole("heading", { name: "Shipments in your care" })).toBeVisible();
+
+  const endShift = page.getByRole("button", { name: "End shift and prepare device handoff" });
+  await endShift.click();
+  await expect(page.getByRole("heading", { name: "End shift and prepare this device?" })).toBeVisible();
+  await expect(page.getByText(/removes their saved offline data from this device/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "End shift and prepare this device?" })).toHaveCount(0);
+  await expect(endShift).toBeEnabled();
+
+  await endShift.click();
+  await page.getByRole("button", { name: "End shift and clear this device" }).click();
+  await page.waitForURL("**/api/logout", { waitUntil: "commit" });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ge-driver-vault-user"))).toBeNull();
+  await expect.poll(async () => page.evaluate(async () => {
+    const databases = await indexedDB.databases();
+    return databases.some((database) => database.name === "global-express-driver-vault");
+  })).toBe(false);
 });
 
 test("a different driver cannot clear the previous owner's offline cache", async ({ page }) => {

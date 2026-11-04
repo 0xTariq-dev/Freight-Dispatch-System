@@ -383,6 +383,12 @@ test("a failed driver assignment can be retried and confirmed from refreshed shi
   });
 
   await signInStaff(page, "admin");
+  await page.goto("/driver");
+  await expect(page.getByRole("heading", { name: "Enable offline access" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /I confirmed the previous driver address/ }).check();
+  await page.getByRole("button", { name: "Enable on this device" }).click();
+  await expect(page.getByRole("heading", { name: "No active assignments" })).toBeVisible();
+
   await page.goto("/deliveries/303");
   const driverSelect = page.getByRole("combobox", { name: "Driver assigned to shipment" });
   await expect(driverSelect).toBeVisible();
