@@ -117,7 +117,7 @@ Only variable **names** are listed here. Set the values in Replit Secrets or a l
 | `REPL_ID` | API | Replit Auth (OIDC) client ID |
 | `ISSUER_URL` | API | OIDC issuer (defaults to `https://replit.com/oidc`) |
 | `REPLIT_DEV_DOMAIN` | API | Dev domain used for trusted-origin and redirect checks |
-| `PORTAL_CANONICAL_HOST` | API, web build | Canonical host for the driver offline-data cutover link |
+| `PORTAL_CANONICAL_HOST` | Web build | Canonical host for the driver offline-data cutover link |
 | `GLOBAL_EXPRESS_PUBLIC_URL` | API | Public URL used in customer emails |
 | `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_EMAIL` | API startup seed | On startup, creates an admin account when no admin exists and both the username and password are set (bcrypt-hashed password) |
 | `CLOUDFLARE_R2_ACCOUNT_ID`, `CLOUDFLARE_R2_BUCKET`, `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY` | API | Private file storage (see `docs/cloudflare-r2-storage.md`) |
