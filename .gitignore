@@ -49,3 +49,8 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Local environment files. .env and .env.* are ignored at any depth.
+.env
+.env.*
+!.env.example
